@@ -1,0 +1,105 @@
+import { collection } from '../storage/collection';
+import { canPerform, completeAction, redactSession } from './engine';
+import { LocalBackend } from './localBackend';
+import type { DispatchResult, KnownAction, SessionBackend, SessionEvent, SessionState, Verdict, Viewer } from './types';
+import { refuse } from './types';
+
+/**
+ * The one session that is open on this device, whichever backend runs it. The UI follows a swap
+ * of the backend without a reload, so a local table can go online while people play.
+ */
+let backend: SessionBackend | null = null;
+let stopFollowing: (() => void) | null = null;
+const listeners = new Set<() => void>();
+const eventListeners = new Set<(event: SessionEvent) => void>();
+
+const notify = () => {
+  for (const listener of [...listeners]) listener();
+};
+
+/** Makes this backend the open session and closes the one before it. null closes the session. */
+export function setBackend(next: SessionBackend | null) {
+  if (next === backend) return;
+  stopFollowing?.();
+  const old = backend;
+  backend = next;
+  if (next) {
+    const stopState = next.subscribe(notify);
+    const stopEvents = next.onEvent((event) => {
+      for (const listener of [...eventListeners]) listener(event);
+    });
+    stopFollowing = () => {
+      stopState();
+      stopEvents();
+    };
+  } else {
+    stopFollowing = null;
+  }
+  old?.close();
+  notify();
+}
+
+export function getBackend(): SessionBackend | null {
+  return backend;
+}
+
+export function subscribeSession(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** The open session as the person holding this device may see it. */
+export function getSession(): SessionState | null {
+  return backend ? redactSession(backend.getState(), backend.getViewer()) : null;
+}
+
+export function getViewer(): Viewer | null {
+  return backend?.getViewer() ?? null;
+}
+
+/** Changes the session. Never throws. The result says whether it was allowed. */
+export async function dispatch(action: KnownAction): Promise<DispatchResult> {
+  if (!backend) return refuse('No session is open.');
+  return backend.dispatch(action);
+}
+
+/** Would this be allowed now? For disabling buttons. */
+export function allowed(action: KnownAction): Verdict {
+  if (!backend) return refuse('No session is open.');
+  const actor = action.actorId ?? backend.getViewer().id;
+  return canPerform(backend.getState(), actor, completeAction(action, actor));
+}
+
+/** For things that never enter the saved state: pings, live drags, rulers, typing. */
+export function sendEvent(event: Parameters<SessionBackend['sendEvent']>[0]) {
+  backend?.sendEvent(event);
+}
+
+export function onSessionEvent(listener: (event: SessionEvent) => void): () => void {
+  eventListeners.add(listener);
+  return () => {
+    eventListeners.delete(listener);
+  };
+}
+
+/** Hands this device to another person at the table. */
+export function setViewer(id: string): Verdict {
+  return backend?.setViewer?.(id) ?? refuse('This device belongs to one person.');
+}
+
+/** Opens a saved session for local play. Resolves to false when it does not exist. */
+export async function openLocalSession(id: string): Promise<boolean> {
+  if (backend && backend.getState().id === id) return true;
+  const saved = await collection<SessionState>('sessions').get(id);
+  if (!saved) return false;
+  setBackend(new LocalBackend(saved));
+  return true;
+}
+
+/** Saves a new session and opens it for local play. */
+export async function startLocalSession(state: SessionState): Promise<void> {
+  await collection<SessionState>('sessions').put(state);
+  setBackend(new LocalBackend(state));
+}

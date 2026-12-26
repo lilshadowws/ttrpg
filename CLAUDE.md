@@ -1,0 +1,67 @@
+# Tabletop web app
+
+One browser app for many tabletop games: make characters, throw 3D dice, build boards, play at one
+table or online. Desktop first. Everything is saved on the device, no account needed.
+
+## Commands
+
+- `npm run dev` starts the app on http://localhost:5173
+- `npm run check` runs types, lint and unit tests. Run it before you push.
+- `npm run build` builds to `dist/`, which works on any static host (relative paths, hash routes)
+- `npm run e2e` runs the browser tests in `tests/e2e`
+
+## Where things live, and who owns them
+
+| Folder | What | Owner |
+| --- | --- | --- |
+| `src/rules/**` | Game rules and data. No React, no three.js | rules research |
+| `src/features/characters/**`, `src/figures/humanoid/**`, `src/figures/*.ts` | Creator, sheet, figures | character creator |
+| `src/features/dice/**`, `src/core/dice/types.ts` | Dice engine, tray, workshop | dice roller |
+| `src/features/board/**`, `src/figures/creatures/**`, `src/figures/props/**` | Boards, entities, encounters | game master board |
+| `src/features/online/**`, `src/core/sync/**` | Host and client, second window, chat, room | online play |
+| everything else | Shell, design, storage, session engine, shared 3D, play screen | foundation |
+
+Change files you own freely. In someone else's folder, ask them. In shared files (`src/core/session/slices.ts`,
+`src/app/setup.ts`, `src/app/routes.tsx`, `src/figures/builders.ts`) add only your own lines.
+
+Every feature exports page components as the default export of the files named in `src/app/routes.tsx`.
+The stand-in pages are there to be replaced.
+
+## Building blocks
+
+- **Chosen game**: `useActiveGame()` (name, colours, instant) and `useRuleset(gameId)` (all data, suspends) from
+  `@/core/game`. Every list, picker and preset is filtered by the chosen game. The field is always called `gameId`.
+- **Saved records**: `collection<T>('characters')` with `list/get/put/save/remove/subscribe`, or the hooks
+  `useCollection` and `useDoc`, from `@/core/storage`. Records are plain JSON with
+  `{ id, name, gameId?, createdAt, updatedAt }`. Pictures go in `putAsset(blob)`, records keep the id, and
+  `useAssetUrl(id)` shows it. Personal settings: `usePref(key, fallback)`.
+- **Ids and chance**: `newId()` from `@/core/ids`, `rollDie`, `randomInt` and `seeded` from `@/core/random`.
+  `Math.random` and `crypto.randomUUID` are lint errors.
+- **Dice**: `requestRoll(request)` or `requestSpec(rollSpec, extra)` from `@/core/dice`. The dice never change a
+  character. Apply `result.outcome.effects` yourself, through session actions.
+- **A running session**: read with `useSession()`, `useSlice('turns')`, `useViewer()`, `useIsGm()`, change with
+  `dispatch({ type: 'turns/next', payload: {} })`, all from `@/core/session`. What you read is already
+  redacted for the person holding the device, so never show anything from another source.
+- **Adding to the session state**: write a `Slice` in your folder (see `src/core/session/slices/turns.ts`), declare its
+  actions and state on `SessionActions` and `SessionSlices`, and register it in `src/core/session/slices.ts`.
+  Reducers are pure. Dice, ids and times are made before dispatch. Hidden things carry `visibility`.
+- **Live things that are not saved** (pings, drags, rulers): `sendEvent` and `useSessionEvent`.
+- **Figures**: `buildFigure(spec, options)` from `@/figures` gives a three.js Group with `play`, `update`, `dispose`.
+  1 unit is one 5-foot square, the origin is between the feet, looking towards +Z.
+- **Shell slots**: `registerShellSlot('root' | 'status' | 'session', part)` from `@/core/shell`.
+
+## Design
+
+Tokens are in `src/styles/index.css`, and Tailwind's own colours are switched off. Use `bg-panel`, `bg-raised`,
+`text-ink`, `text-soft`, `border-line`, `bg-accent text-accent-ink`, `text-accent-text`, `bg-second` and the meaning colours
+`good`, `warn`, `bad`, `info` (each with `-soft`). Accent and second follow the chosen game. Shared components are in
+`@/ui`: use them before you write your own button.
+
+Words in the interface are short and plain: verbs on buttons, no exclamation marks, no jargon without help.
+Explain a rule the moment a beginner needs it. Label games with `GameMeta.name` only.
+
+## Git
+
+Work on your own branch, based on `claude/project-thread-0qb4de`, and merge that branch into yours often. Push small,
+working steps. The foundation merges finished parts into the shared branch. If you add a dependency, commit
+`package.json` and `package-lock.json` on their own.

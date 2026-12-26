@@ -1,0 +1,424 @@
+/**
+ * Rules data contract. Owned by the "Research rulesets and playability" thread.
+ * Lives at src/rules/types.ts in the repo. Plain TypeScript, no React, no three.js.
+ *
+ * Everything here is plain JSON (no Dates, Maps, classes or functions) except the
+ * functions on `Ruleset`, which are pure: same input, same output, no randomness.
+ */
+
+/* ------------------------------------------------------------------ games */
+
+export type BuiltInGameId =
+  | 'dnd5e-2024' // fifth edition, 2024 rules (SRD 5.2.1)
+  | 'dnd5e-2014' // fifth edition, 2014 rules (SRD 5.1)
+  | 'daggerheart'
+  | 'twilight-sword'
+  | 'cairn'
+  | 'basic-fantasy'
+  | 'dungeon-world'
+  | 'freeform'; // no fixed rules: any dice, any sheet
+
+/** Open string so that a homebrew system can have its own id. */
+export type GameId = BuiltInGameId | (string & {});
+
+export interface Licence {
+  name: string; // "CC BY 4.0"
+  url: string;
+  /** Must be shown, word for word, on the credits page. */
+  attribution: string;
+  /** Extra lines the licence asks for (compatibility line, disclaimer). */
+  notices?: string[];
+}
+
+/** Small and synchronous: `GAMES` is in the main bundle and drives the game picker. */
+export interface GameMeta {
+  id: GameId;
+  name: string;
+  edition?: string;
+  tagline: string; // one line
+  pitch: string; // two or three sentences for someone who has never played
+  tone: string[];
+  complexity: 1 | 2 | 3 | 4 | 5;
+  players: { min: number; max: number; ideal: string };
+  sessionLength: string;
+  needsGameMaster: boolean;
+  /** What the game calls the person running it: "Dungeon Master", "Game Master"... */
+  gameMasterTitle: string;
+  coreDice: string; // "2d12", "d20", "d12 roll-under"
+  dice: DieKind[]; // the dice worth showing for this game
+  levels: { min: number; max: number; label: string };
+  theme: { primary: string; secondary: string; accent: string; surface: string; ink: string };
+  coverage: 'complete' | 'core' | 'mechanics-only';
+  /** Plain words: what is included and what the player has to add from their own book. */
+  coverageNote: string;
+  licence: Licence;
+}
+
+/* ------------------------------------------------------------------- dice */
+
+export type DieKind = 'd2' | 'd3' | 'd4' | 'd6' | 'd8' | 'd10' | 'd12' | 'd20' | 'd100' | 'fate' | (string & {});
+
+/** One group of identical dice in a roll. `role` lets the tray colour them and lets rules read them. */
+export interface DiceGroup {
+  sides: number;
+  count: number;
+  role: string; // "main", "hope", "fear", "advantage", "disadvantage", "damage", "bonus"
+  label?: string;
+  color?: string; // suggested hex
+  keep?: { mode: 'highest' | 'lowest'; count: number };
+  sign?: 1 | -1; // -1 for a die that is subtracted (Daggerheart disadvantage)
+}
+
+/** A request to roll. Sheets, stat blocks and boards all hand this to the dice tray. */
+export interface RollSpec {
+  label: string;
+  gameId: GameId;
+  rollType: string; // a RollType id of that game, or "damage" / "free"
+  dice: DiceGroup[];
+  modifier: number;
+  /** Named parts of the modifier, so the result can explain itself. */
+  parts?: { label: string; value: number }[];
+  target?: { label: string; value: number };
+  damageType?: string;
+  notation: string; // "2d12+2", always filled in, for the log
+}
+
+export interface RollType {
+  id: string;
+  label: string;
+  help: string;
+  dice: DiceGroup[];
+  /** What advantage and disadvantage do to this roll. */
+  edge: 'keep-of-two-d20' | 'add-d6' | 'keep-of-two' | 'plus-minus' | 'none';
+  compare: 'total-at-least' | 'at-most' | 'bands' | 'none';
+  targetLabel?: string; // "DC", "Difficulty", "Attribute"
+  targets?: { label: string; value: number }[]; // difficulty ladder
+}
+
+export interface RolledDie {
+  sides: number;
+  value: number;
+  role: string;
+  dropped?: boolean;
+}
+
+export interface RollOutcome {
+  tone: 'critical' | 'success' | 'mixed' | 'failure' | 'fumble' | 'neutral';
+  total: number;
+  title: string; // "Success with Hope"
+  detail: string; // one sentence a beginner understands
+  /** What to change at the table because of this roll. */
+  effects: { resource: string; amount: number; who: 'roller' | 'game-master' | 'party' }[];
+}
+
+/* ---------------------------------------------------- options (compendium) */
+
+/** One thing a player or GM can pick or look up: a class, a spell, a sword, a domain card. */
+export interface RuleOption {
+  id: string; // kebab-case, unique inside its collection
+  name: string;
+  /** One plain sentence. Always present. */
+  summary: string;
+  /** Full rules text in Markdown, where the licence allows it. */
+  text?: string;
+  source: string; // key into Ruleset.sources
+  tags: string[];
+  /** Values the filter UI uses: { level: 3, school: "Evocation", domain: "Arcana" }. */
+  facets: Record<string, string | number | boolean | string[]>;
+  features?: Feature[];
+  /** Parent option, such as the class of a subclass. */
+  parent?: string;
+  beginner?: { difficulty: 1 | 2 | 3; playstyle: string; tip?: string };
+  icon?: string;
+  /** Only on species, ancestry and kin: how the 3D figure should differ. */
+  look?: LookHint;
+  /** Game-specific numbers used by `derive`. */
+  data?: Record<string, unknown>;
+  homebrew?: boolean;
+}
+
+export interface Feature {
+  id: string;
+  name: string;
+  text: string;
+  level?: number;
+  source?: string; // "Wizard", "Elf"
+  /** Limited uses, shown as pips on the sheet. */
+  uses?: { max: number; per: string };
+  roll?: RollSpec;
+}
+
+export interface CollectionDef {
+  id: string; // "classes", "spells", "domain-cards", "weapons"
+  label: string;
+  singular: string;
+  help: string;
+  /** Order matters: this is the order of the filter bar. */
+  facets: { key: string; label: string; type: 'choice' | 'number' | 'toggle' }[];
+}
+
+export interface LookHint {
+  build: 'small' | 'slim' | 'average' | 'stocky' | 'tall' | 'huge';
+  heightCm: [number, number];
+  skinTones: string[]; // hex
+  hairColors?: string[];
+  eyeColors?: string[];
+  /** "pointed-ears", "horns", "tail", "scales", "fur", "beak", "wings", "tusks", "beard", "snout", "cat-ears"... */
+  features: string[];
+}
+
+/* ------------------------------------------------------ character creation */
+
+/** Values are plain JSON. Key = Field.id. */
+export type ChoiceValue = string | number | boolean | string[] | Record<string, number> | Record<string, string>;
+export type Choices = Record<string, ChoiceValue>;
+
+/** `steps(choices)` returns these in order. They change as earlier choices are made. */
+export interface CreationStep {
+  id: string;
+  title: string;
+  help: string; // what this step means, for a beginner
+  fields: Field[];
+  optional?: boolean;
+}
+
+export type Field = PickField | AssignField | PointsField | TextField | NumberField;
+
+interface FieldBase {
+  id: string;
+  label: string;
+  help?: string;
+  optional?: boolean;
+}
+/** Choose `min` to `max` options. Value: string[] of option ids. */
+export interface PickField extends FieldBase {
+  kind: 'pick';
+  collection: string;
+  /** The ids allowed now, already filtered by earlier choices. */
+  options: string[];
+  min: number;
+  max: number;
+  /** The same option may be taken more than once. */
+  repeat?: boolean;
+  layout: 'cards' | 'list' | 'chips';
+  suggested?: string[];
+}
+/** Put each number on one slot. Value: Record<slotId, number>. */
+export interface AssignField extends FieldBase {
+  kind: 'assign';
+  slots: { id: string; label: string; help: string }[];
+  values: number[];
+  suggested?: Record<string, number>;
+  /** Other ways to get the numbers, such as rolling 4d6 or point buy. */
+  methods?: { id: string; label: string; values?: number[]; roll?: RollSpec; points?: PointsRule }[];
+}
+/** Spend a budget. Value: Record<slotId, number>. */
+export interface PointsField extends FieldBase {
+  kind: 'points';
+  slots: { id: string; label: string; help: string }[];
+  rule: PointsRule;
+  suggested?: Record<string, number>;
+}
+export interface PointsRule {
+  budget: number;
+  min: number;
+  max: number;
+  start: number;
+  /** cost[value] = total cost of having that value. Without it each step costs 1. */
+  cost?: Record<string, number>;
+}
+export interface TextField extends FieldBase {
+  kind: 'text';
+  multiline?: boolean;
+  placeholder?: string;
+  suggestions?: string[];
+}
+export interface NumberField extends FieldBase {
+  kind: 'number';
+  min: number;
+  max: number;
+  start: number;
+}
+
+export interface Problem {
+  stepId: string;
+  fieldId?: string;
+  message: string; // plain words: "Choose 1 more skill."
+  severity: 'todo' | 'error' | 'warning';
+}
+
+/** Every number on the sheet, worked out from the choices. Never stored: always recomputed. */
+export interface DerivedSheet {
+  gameId: GameId;
+  level: number;
+  headline: string; // "Level 1 Elf Wizard"
+  traits: { id: string; label: string; short: string; score?: number; modifier: number; help: string; roll: RollSpec }[];
+  /** Things that go up and down in play. The sheet stores the current value under the same id. */
+  vitals: Vital[];
+  stats: { id: string; label: string; value: string; detail?: string; help: string }[]; // AC, Evasion, Speed...
+  skills: { id: string; label: string; trait: string; modifier: number; trained: 0 | 0.5 | 1 | 2; roll: RollSpec }[];
+  attacks: { id: string; name: string; attack?: RollSpec; damage?: RollSpec; range: string; text: string }[];
+  features: Feature[];
+  /** Spells, domain cards, songs... grouped for display. Ids point into `collection`. */
+  powers: { label: string; collection: string; ids: string[]; note?: string }[];
+  proficiencies: { label: string; values: string[] }[];
+  inventory: { id?: string; name: string; quantity: number; note?: string }[];
+  /** Movement on the board. */
+  speedFeet: number;
+  size: Size;
+}
+
+export interface Vital {
+  id: string; // "hp", "stress", "hope", "armor", "stamina", "slots-1"
+  label: string;
+  max: number;
+  start: number;
+  /** "damage" counts marks up from 0 (Daggerheart HP); "pool" counts down from max (5E HP). */
+  style: 'pool' | 'damage';
+  display: 'bar' | 'pips';
+  color: string;
+  help: string;
+  recovers?: string; // "Long rest"
+}
+
+/* ---------------------------------------------------- entities on the board */
+
+export type Size = 'tiny' | 'small' | 'medium' | 'large' | 'huge' | 'gargantuan';
+
+export interface Entity {
+  id: string;
+  gameId: GameId;
+  name: string;
+  summary: string;
+  category: string; // "Undead", "Dragon", "Solo", "Npc"
+  role?: string; // Daggerheart type: "Bruiser", "Minion"...
+  size: Size;
+  squares: number; // footprint per side: 1, 2, 3, 4
+  /** Sort and filter by `value`, show `text`: { label: "CR", value: 0.25, text: "1/4" }. */
+  challenge: { label: string; value: number; text: string };
+  tags: string[];
+  source: string;
+  model: ModelHint;
+  description?: string;
+  vitals: Vital[];
+  stats: { id: string; label: string; value: string; detail?: string }[];
+  traits: { id: string; label: string; short: string; score?: number; modifier: number }[];
+  speedFeet: number;
+  speeds?: Record<string, number>; // fly, swim, climb, burrow
+  actions: EntityAction[];
+  homebrew?: boolean;
+}
+
+export interface EntityAction {
+  id: string;
+  name: string;
+  kind: 'trait' | 'action' | 'bonus' | 'reaction' | 'legendary' | 'lair' | 'passive' | 'fear';
+  text: string;
+  attack?: RollSpec;
+  damage?: RollSpec[];
+  save?: { trait: string; target: number };
+  reachFeet?: number;
+  rangeFeet?: number;
+  area?: { shape: 'cone' | 'line' | 'sphere' | 'cube' | 'cylinder' | 'emanation'; feet: number };
+  recharge?: string; // "5-6", "3/day"
+  cost?: { resource: string; amount: number };
+}
+
+/** Enough for a figure builder to make a fitting 3D model without knowing the monster by name. */
+export interface ModelHint {
+  archetype: ModelArchetype;
+  colors: { primary: string; secondary: string; accent: string };
+  features: string[]; // "horns", "wings", "tail", "spikes", "glow", "tentacles", "shell", "mane"...
+  held?: string[]; // "sword", "bow", "staff", "shield", "axe", "club", "spear"
+  heightFeet: number;
+}
+
+export type ModelArchetype =
+  | 'humanoid' | 'giant' | 'skeleton' | 'ghost' | 'winged-humanoid' | 'quadruped' | 'hoofed'
+  | 'dragon' | 'dinosaur' | 'serpent' | 'worm' | 'avian' | 'insect' | 'spider' | 'crab' | 'aquatic'
+  | 'tentacled' | 'ooze' | 'cube' | 'plant' | 'tree' | 'elemental' | 'construct' | 'swarm'
+  | 'centaur' | 'orb' | 'object';
+
+/* --------------------------------------------------------------- at the table */
+
+export interface Condition {
+  id: string;
+  name: string;
+  summary: string;
+  text: string;
+  icon: string;
+  color: string;
+  good?: boolean;
+}
+
+export interface PlayRules {
+  turns: 'initiative' | 'spotlight' | 'sides' | 'free';
+  turnHelp: string;
+  /** Initiative roll for a creature with this modifier, when the game has one. */
+  initiative?: RollSpec;
+  grid: { feetPerSquare: number; ranges: { id: string; label: string; feet: number; help: string }[] };
+  /** Table-wide counters, such as the GM's Fear or a doom clock. */
+  tableResources: { id: string; label: string; owner: 'game-master' | 'party'; start: number; max: number; help: string }[];
+  rests: { id: string; label: string; help: string; restores: string[] }[];
+  difficulties: { label: string; value: number }[];
+  /** What a player can do on a turn, as short cards. */
+  actions: { id: string; name: string; summary: string; text: string }[];
+}
+
+export interface Guide {
+  /** Read in five minutes before the first game. */
+  sections: { id: string; title: string; body: string; tryRoll?: RollSpec }[];
+  glossary: { term: string; meaning: string }[];
+  playerTips: string[];
+  gameMasterTips: string[];
+  /** The order of a first session, step by step. */
+  firstSession: { title: string; body: string }[];
+}
+
+/* ----------------------------------------------------------------- ruleset */
+
+export interface RulesetData {
+  meta: GameMeta;
+  sources: Record<string, { label: string; licence: Licence }>;
+  collectionDefs: CollectionDef[];
+  collections: Record<string, RuleOption[]>;
+  entities: Entity[];
+  conditions: Condition[];
+  rollTypes: RollType[];
+  play: PlayRules;
+  guide: Guide;
+}
+
+/** What `loadRuleset(gameId)` resolves to. */
+export interface Ruleset extends RulesetData {
+  steps(choices: Choices): CreationStep[];
+  check(choices: Choices): Problem[];
+  derive(choices: Choices): DerivedSheet;
+  /** A complete, legal character. `pick(n)` returns an integer from 0 to n-1; the caller supplies the randomness. */
+  quickBuild(pick: (n: number) => number, fixed?: Choices): Choices;
+  interpret(spec: RollSpec, dice: RolledDie[]): RollOutcome;
+  /** Applies advantage (+n), disadvantage (-n) or neither to a roll the way this game does it. */
+  withEdge(spec: RollSpec, edge: number): RollSpec;
+  /** Suggested strength of an encounter for a party. */
+  encounter?(party: { level: number }[], foes: Entity[]): { label: string; detail: string; points: number; budget: number };
+}
+
+/** A file the user can import: homebrew, or content typed in from their own book. */
+export interface ContentPack {
+  format: 'tabletop-content-pack';
+  version: 1;
+  id: string;
+  name: string;
+  gameId: GameId;
+  author?: string;
+  collections: Record<string, RuleOption[]>;
+  entities: Entity[];
+  conditions?: Condition[];
+}
+
+/* The module exports (src/rules/index.ts):
+ *   GAMES: GameMeta[]                                  sync, tiny
+ *   loadRuleset(gameId): Promise<Ruleset>              lazy, one chunk per game, cached
+ *   withPacks(ruleset, packs: ContentPack[]): Ruleset  adds homebrew
+ *   validatePack(json: unknown): { pack?: ContentPack; errors: string[] }
+ */

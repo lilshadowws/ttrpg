@@ -1,0 +1,114 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/grenze-gotisch';
+@import '@fontsource-variable/hanken-grotesk';
+
+/*
+ * DESIGN TOKENS
+ * Tailwind's own colours are switched off, so that every screen uses the same names:
+ * bg-table, bg-panel, bg-raised, bg-sunken, text-ink, text-soft, text-faint, border-line,
+ * bg-accent, text-accent-ink, text-accent-text, bg-second, text-good, bg-bad-soft …
+ * The chosen game sets --game-* on <html>, and the accent colours follow.
+ */
+@theme {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-white: #fff;
+  --color-black: #000;
+
+  /* Surfaces, from the table up */
+  --color-table: var(--ui-table);
+  --color-panel: var(--ui-panel);
+  --color-raised: var(--ui-raised);
+  --color-sunken: var(--ui-sunken);
+  --color-line: var(--ui-line);
+  --color-line-strong: var(--ui-line-strong);
+
+  /* Text */
+  --color-ink: var(--ui-ink);
+  --color-soft: var(--ui-soft);
+  --color-faint: var(--ui-faint);
+
+  /* The colours of the chosen game */
+  --color-accent: var(--ui-accent);
+  --color-accent-ink: var(--ui-accent-ink);
+  --color-accent-soft: var(--ui-accent-soft);
+  --color-accent-text: var(--ui-accent-text);
+  --color-second: var(--ui-second);
+  --color-second-ink: var(--ui-second-ink);
+  --color-second-soft: var(--ui-second-soft);
+  --color-second-text: var(--ui-second-text);
+
+  /* Meaning */
+  --color-good: var(--ui-good);
+  --color-good-soft: var(--ui-good-soft);
+  --color-warn: var(--ui-warn);
+  --color-warn-soft: var(--ui-warn-soft);
+  --color-bad: var(--ui-bad);
+  --color-bad-soft: var(--ui-bad-soft);
+  --color-info: var(--ui-info);
+  --color-info-soft: var(--ui-info-soft);
+
+  --font-display: 'Grenze Gotisch Variable', 'Grenze Gotisch', serif;
+  --font-sans: 'Hanken Grotesk Variable', 'Hanken Grotesk', system-ui, sans-serif;
+
+  --radius-control: 0.5rem;
+  --radius-card: 0.875rem;
+  --radius-panel: 1.125rem;
+
+  --shadow-card: 0 1px 0 0 rgb(255 255 255 / 0.04) inset, 0 8px 24px -12px rgb(0 0 0 / 0.6);
+  --shadow-pop: 0 1px 0 0 rgb(255 255 255 / 0.06) inset, 0 24px 64px -16px rgb(0 0 0 / 0.75);
+}
+
+:root {
+  --game-primary: #d9632b;
+  --game-secondary: #e9b949;
+
+  --ui-table: #12100e;
+  --ui-panel: #1b1815;
+  --ui-raised: #25211d;
+  --ui-sunken: #0d0b0a;
+  --ui-line: #35302a;
+  --ui-line-strong: #51493f;
+  --ui-ink: #f4eee4;
+  --ui-soft: #bfb4a4;
+  --ui-faint: #8a7f70;
+
+  --ui-accent: var(--game-primary);
+  --ui-accent-ink: #fff;
+  --ui-accent-soft: color-mix(in oklab, var(--game-primary) 20%, var(--ui-panel));
+  --ui-accent-text: color-mix(in oklab, var(--game-primary) 55%, #fff);
+  --ui-second: var(--game-secondary);
+  --ui-second-ink: #1a1408;
+  --ui-second-soft: color-mix(in oklab, var(--game-secondary) 18%, var(--ui-panel));
+  --ui-second-text: color-mix(in oklab, var(--game-secondary) 75%, #fff);
+
+  --ui-good: #6cc08b;
+  --ui-good-soft: #1c3325;
+  --ui-warn: #e6b450;
+  --ui-warn-soft: #382c12;
+  --ui-bad: #ef7a6d;
+  --ui-bad-soft: #3d1c18;
+  --ui-info: #7db4e6;
+  --ui-info-soft: #172c3f;
+
+  color-scheme: dark;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    background: var(--ui-table);
+    color: var(--ui-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ui-second);
+    outline-offset: 2px;
+  }
+}

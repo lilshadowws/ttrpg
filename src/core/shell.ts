@@ -1,0 +1,45 @@
+import { useSyncExternalStore, type ComponentType } from 'react';
+
+/**
+ * Places in the app shell that a feature can fill without the shell knowing about it.
+ *  - 'root'    one instance above every screen, such as the dice tray overlay
+ *  - 'status'  small badge in the top bar, such as the online connection
+ *  - 'session' tab in the side panel of a running session, such as chat
+ */
+export type ShellSlot = 'root' | 'status' | 'session';
+
+export interface ShellPart {
+  id: string;
+  component: ComponentType;
+  /** Name on the tab, for 'session' parts. */
+  label?: string;
+  icon?: ComponentType<{ size?: number | string }>;
+  /** Lower comes first. Default 50. */
+  order?: number;
+}
+
+const parts: Record<ShellSlot, readonly ShellPart[]> = { root: [], status: [], session: [] };
+const listeners = new Set<() => void>();
+
+/** Adds a component to the shell. Call it when your feature's setup file loads. Returns a way to remove it. */
+export function registerShellSlot(slot: ShellSlot, part: ShellPart): () => void {
+  parts[slot] = [...parts[slot].filter((old) => old.id !== part.id), part].sort(
+    (a, b) => (a.order ?? 50) - (b.order ?? 50),
+  );
+  for (const listener of [...listeners]) listener();
+  return () => {
+    parts[slot] = parts[slot].filter((old) => old !== part);
+    for (const listener of [...listeners]) listener();
+  };
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+
+export function useShellSlot(slot: ShellSlot): readonly ShellPart[] {
+  return useSyncExternalStore(subscribe, () => parts[slot]);
+}
