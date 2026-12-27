@@ -60,8 +60,8 @@ export interface Binding {
   roll(talent: Talent, hard: Hardness, label: string): { name?: string; trait?: string; roll: RollSpec };
   /** The creature for each role. */
   foes: Record<string, string>;
-  /** Games in which small foes fall quickly need more of them: 2 is twice as many. */
-  crowd?: number;
+  /** Games in which small foes fall quickly need more of them, by role: 2 is twice as many. */
+  crowd?: Record<string, number>;
   /** Fills {words} in the texts: a rest, a scrape, a reward. */
   words: Record<string, string>;
   lessons: Record<Lesson, string>;
@@ -69,7 +69,13 @@ export interface Binding {
 }
 
 /** Puts the words of the game into a text. An unknown word stays visible, and a test finds it. */
-const fill = (text: string, words: Record<string, string>) => text.replace(/\{([a-z]+)\}/g, (all, word: string) => words[word] ?? all);
+const fill = (text: string, words: Record<string, string>) =>
+  text.replace(/(^|[.!?] |\n)?\{([a-z]+)\}/g, (all, before: string | undefined, word: string) => {
+    const found = words[word];
+    if (found === undefined) return all;
+    // At the beginning of a sentence it needs a capital letter.
+    return before === undefined ? found : before + found.charAt(0).toUpperCase() + found.slice(1);
+  });
 
 export function tell(story: Story, binding: Binding): Adventure {
   const say = (text: string) => fill(text, binding.words);
@@ -90,7 +96,7 @@ export function tell(story: Story, binding: Binding): Adventure {
         const { name, ...how } = binding.roll(check.try, check.hard ?? 'normal', check.label);
         return { label: name ? `${check.label} (${name})` : check.label, when: say(check.when), ...how, success: say(check.success), failure: say(check.failure) };
       }),
-      foes: scene.foes.map(({ who, ...foe }) => ({ entity: binding.foes[who] ?? who, ...foe, ...(foe.perHero ? { perHero: foe.perHero / (binding.crowd ?? 1) } : {}), ...(foe.note ? { note: say(foe.note) } : {}) })),
+      foes: scene.foes.map(({ who, ...foe }) => ({ entity: binding.foes[who] ?? who, ...foe, ...(foe.perHero ? { perHero: foe.perHero / (binding.crowd?.[who] ?? 1) } : {}), ...(foe.note ? { note: say(foe.note) } : {}) })),
     })),
     heroes: first ? binding.heroes : [],
   };

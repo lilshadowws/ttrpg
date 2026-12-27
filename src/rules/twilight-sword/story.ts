@@ -35,15 +35,17 @@ export const STORY: Binding = {
       roll: spec({ label, gameId: GAME, rollType: 'test', dice: [group(1, 12, 'main', { color: '#1fa79c' })], ...(change ? { parts: [{ label: change > 0 ? 'Easier here' : 'Harder here', value: change }] } : {}) }),
     };
   },
-  foes: { toad: 'belching-toad', rat: 'cellar-rat', wolf: 'pass-wolf', mother: 'cliff-mother', bones: 'rattling-guard', armor: 'clockwork-sentry', bandit: 'road-bandit', boss: 'bandit-captain' },
-  crowd: 4,
+  foes: { toad: 'belching-toad', rat: 'cellar-rat', wolf: 'pass-wolf', mother: 'cliff-mother', bandit: 'road-bandit', boss: 'bandit-captain' },
+  crowd: { rat: 4, wolf: 2, bandit: 2 },
   words: {
     coins: '30 Zin',
-    group: 'Everybody makes one test, each with the ability that fits their idea. **If at least half of them make it, the wheel turns.**',
+    group: 'Everybody makes one test, each with the ability that fits their idea. **If at least half of them make it, it works.**',
+    armor: 'Clockwork Sentry',
     scrape: 'loses 1 Heart',
     water: 'At the end of every round it stands a hand higher. From the third round on nobody gets farther than Close in the middle of the hall, unless they dash. In the fifth round it reaches the altar. As soon as the toad is off the drain, it sinks again.',
     half: 'take 3 of its Hearts away before it begins.',
-    reward: 'the village collects 20 Zin for each champion, and Gesa brings two jars of berry jam. The quest is finished: everybody gains 1 Hope, and the region loses 1 Despair.',
+    pay: '20 Zin for each champion and two jars of berry jam',
+    grow: 'The quest is finished: everybody gains 1 Hope, and the region loses 1 Despair.',
   },
   lessons: {
     roll: '**Your first test.** Say which ability it is: *Charisma.* The player rolls a d12, and it works when the die shows that ability **or less**. Low is good. A 1 is perfect, a 12 always goes wrong. When something is easy or hard, the ability counts as 1 more or 2 less for this test.',
