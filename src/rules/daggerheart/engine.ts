@@ -545,9 +545,9 @@ function restMovesOf(tier: number, companion: boolean): Record<string, RestChoic
       pick: 2,
       repeat: true,
       moves: [
-        { id: 'wounds', label: 'Patch up wounds', help: `Clear 1d4 + ${tier} Hit Points, yours or a friend’s.`, gives: [{ vital: 'hp', amount: some('Patch up wounds') }] },
+        { id: 'wounds', label: 'Patch up wounds', help: `Clear 1d4 + ${tier} Hit Points, yours or a friend’s.`, gives: [{ vital: 'hp', amount: some('Patch up wounds') }], friend: true },
         { id: 'stress', label: 'Calm down', help: `Clear 1d4 + ${tier} Stress.${companion ? ' Your companion clears as many.' : ''}`, gives: calm(some('Calm down')) },
-        { id: 'armor', label: 'Mend your armor', help: `Clear 1d4 + ${tier} Armor Slots, yours or a friend’s.`, gives: [{ vital: 'armor', amount: some('Mend your armor') }] },
+        { id: 'armor', label: 'Mend your armor', help: `Clear 1d4 + ${tier} Armor Slots, yours or a friend’s.`, gives: [{ vital: 'armor', amount: some('Mend your armor') }], friend: true },
         prepare,
       ],
     },
@@ -555,9 +555,9 @@ function restMovesOf(tier: number, companion: boolean): Record<string, RestChoic
       pick: 2,
       repeat: true,
       moves: [
-        { id: 'wounds', label: 'Treat every wound', help: 'Clear all Hit Points, yours or a friend’s.', gives: [{ vital: 'hp', amount: 'all' }] },
+        { id: 'wounds', label: 'Treat every wound', help: 'Clear all Hit Points, yours or a friend’s.', gives: [{ vital: 'hp', amount: 'all' }], friend: true },
         { id: 'stress', label: 'Find some peace', help: `Clear all Stress.${companion ? ' Your companion clears all of its own.' : ''}`, gives: calm('all') },
-        { id: 'armor', label: 'Repair your armor', help: 'Clear all Armor Slots, yours or a friend’s.', gives: [{ vital: 'armor', amount: 'all' }] },
+        { id: 'armor', label: 'Repair your armor', help: 'Clear all Armor Slots, yours or a friend’s.', gives: [{ vital: 'armor', amount: 'all' }], friend: true },
         prepare,
         { id: 'project', label: 'Work on something big', help: 'Agree on a goal with your Game Master and count down towards it, a step each time you work on it.', gives: [] },
       ],
