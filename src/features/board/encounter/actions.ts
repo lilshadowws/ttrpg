@@ -30,8 +30,12 @@ export interface HitInput {
   half?: boolean;
   /** Ignores armour. */
   direct?: boolean;
+  /** Takes twice as much. */
+  double?: boolean;
   /** Marks exactly this many hit points, whatever the thresholds say (Daggerheart). */
   marks?: number;
+  /** Armour slots it marks to soften the blow (Daggerheart). */
+  armor?: number;
 }
 
 export interface EncounterActions {

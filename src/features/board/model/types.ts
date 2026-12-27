@@ -406,6 +406,8 @@ export interface Token {
   healthHint?: number | 'fresh' | 'hurt' | 'bloodied' | 'dying' | 'gone';
   /** Colour variant of a foe (Twilight Sword). */
   variant?: string;
+  /** Stays where it is until the game master lets go of it. */
+  locked?: boolean;
   /** Game master only. */
   notes?: string;
   addedAt: number;

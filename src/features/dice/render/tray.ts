@@ -85,7 +85,7 @@ export const STAGE_MOODS: Record<
   daylight: { mood: 'day', beam: '#fff2d0', power: 1.1, from: [10, 19, -8], bright: 1, lamp: 0 },
   moon: { mood: 'moonlight', beam: '#a9c4ff', power: 1.1, from: [-9, 19, -8], bright: 1.35, lamp: 24 },
   twilight: { mood: 'twilight', beam: '#ffb08a', power: 1, from: [-12, 14, -7], bright: 1.15, lamp: 15 },
-  arcane: { mood: 'astral', beam: '#c9a4ff', power: 1.1, from: [8, 18, -10], bright: 1.25, lamp: 30 },
+  arcane: { mood: 'astral', beam: '#c9a4ff', power: 1.1, from: [14, 15.5, -7], bright: 1.25, lamp: 30 },
   forest: { mood: 'forest', beam: '#f3f0b8', power: 1.2, from: [8, 19, -9], bright: 1.2, lamp: 10 },
   inferno: { mood: 'volcano', beam: '#ff8a4a', power: 1, from: [9, 16, -10], bright: 1.25, lamp: 24, grade: { temperature: 0.1, contrast: 1.06, shadowAmount: 0.12, vignette: 0.32 } },
   frost: { mood: 'snow', beam: '#e2f1ff', power: 0.65, from: [-10, 18, -8], bright: 1, lamp: 0 },

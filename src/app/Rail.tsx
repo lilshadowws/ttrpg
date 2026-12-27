@@ -8,6 +8,7 @@ import { useShellSlot } from '@/core/shell';
 import { keyNames } from '@/core/shortcuts';
 import { cx, Dialog, GameEmblem } from '@/ui';
 import { GamePicker } from './GamePicker';
+import { preload } from './preload';
 import { openSearch } from './Search';
 
 const PLACES: readonly [to: string, label: string, icon: IconType][] = [
@@ -25,6 +26,8 @@ function Place({ to, label, icon: Icon }: { to: string; label: string; icon: Ico
     <NavLink
       to={to}
       end={to === '/'}
+      onPointerEnter={() => preload(to)}
+      onFocus={() => preload(to)}
       className={({ isActive }) =>
         cx(
           'flex items-center gap-3 rounded-control font-semibold transition-colors max-md:min-w-19 max-md:flex-col max-md:gap-0.5 max-md:px-2 max-md:py-1.5 max-md:text-xs md:h-11 md:px-3',

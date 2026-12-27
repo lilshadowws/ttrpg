@@ -87,11 +87,12 @@ export interface Padding {
 }
 
 /** How many dice lie in a row, so that the last row is not left with a lonely one. */
-function rowLength(count: number): number {
-  if (count <= 5) return count;
+function rowLength(count: number, most: number): number {
+  if (count <= 5) return Math.min(count, most);
   const usual = Math.ceil(Math.sqrt(count * 1.8));
   const gaps = (n: number) => Math.ceil(count / n) * n - count;
-  return gaps(usual + 1) < gaps(usual) ? usual + 1 : usual;
+  const [first = most, ...others] = [usual, usual + 1, usual - 1].filter((n) => n <= most);
+  return others.reduce((best, n) => (gaps(n) < gaps(best) ? n : best), first);
 }
 const ease = (t: number) => t * t * (3 - 2 * t);
 const out = (t: number) => 1 - (1 - t) ** 3;
@@ -221,7 +222,7 @@ export class DiceTable {
     const size = this.dieSize(some.length) * 1.02;
     const gap = size * 2.55;
     const extent = this.tray ? arenaExtent(this.tray.arena) : { x: 9, z: 6.5 };
-    const columns = Math.min(some.length, Math.max(1, Math.floor((extent.x * 1.72) / gap)), rowLength(some.length));
+    const columns = Math.max(1, rowLength(some.length, Math.max(1, Math.floor((extent.x * 1.72) / gap))));
     const rows = Math.ceil(some.length / columns);
     const free = [...this.lying];
     const next: Lying[] = some.map((die, i) => {
@@ -560,7 +561,7 @@ export class DiceTable {
     const strong = tone === 'triumph' || tone === 'disaster';
     this.moment.color.set(color);
     this.moment.position.set(x, 4.6, z - 0.6);
-    const peak = strong ? 80 : 24;
+    const peak = strong ? 58 : 24;
     this.tween(strong ? 2.6 : 1.8, (t) => (this.moment.intensity = peak * Math.min(1, t * 9) * (1 - t) ** 1.6 + peak * 0.1 * Math.min(1, t * 4)));
     if (motion === 'off' || this.calm) return;
     if (tone === 'triumph') {
@@ -731,7 +732,9 @@ export class DiceTable {
     return new Promise((done) => this.tween(seconds, () => {}, 0, done));
   }
 
-  private frame(delta: number, time: number) {
+  private frame(passed: number, time: number) {
+    // The clock of the first picture can lie before the moment the view was started.
+    const delta = Math.max(0, passed);
     if (this.stage.quality.level !== this.level && !this.busy && !this.hand) this.rebuild();
     this.tray?.update(delta, time);
     for (const t of [...this.tweens]) {

@@ -53,7 +53,7 @@ function Library({ gameId }: { gameId: string }) {
   return (
     <div className="flex h-full max-lg:flex-col">
       {/* Shelves */}
-      <nav aria-label="Shelves" className="flex w-60 shrink-0 flex-col overflow-y-auto px-3 py-6 max-lg:hidden">
+      <nav aria-label="Shelves" className="flex w-66 shrink-0 flex-col overflow-y-auto px-3 py-6 max-lg:hidden">
         <h1 className="px-3 pb-4 font-display text-4xl">Compendium</h1>
         <ul className="grid grid-cols-1 gap-0.5">
           {shelves.map(({ id: shelfId, label, icon: Icon, entries }) => (
@@ -61,7 +61,7 @@ function Library({ gameId }: { gameId: string }) {
               <Link
                 to={`/compendium/${shelfId}`}
                 aria-current={shelfId === shelf.id ? 'page' : undefined}
-                className={cx('flex h-10 items-center gap-3 rounded-control px-3 font-medium', shelfId === shelf.id ? 'paper bg-panel text-ink' : 'text-soft hover:bg-raised hover:text-ink')}
+                className={cx('flex h-10 items-center gap-2.5 rounded-control px-3 font-medium', shelfId === shelf.id ? 'paper bg-panel text-ink' : 'text-soft hover:bg-raised hover:text-ink')}
               >
                 <Icon size={20} className="shrink-0" />
                 <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -72,7 +72,7 @@ function Library({ gameId }: { gameId: string }) {
         </ul>
       </nav>
 
-      <div className={cx('flex min-h-0 w-full flex-col border-line lg:w-96 lg:shrink-0 lg:border-x', entry && 'max-lg:hidden')}>
+      <div className={cx('flex min-h-0 w-full flex-col border-line lg:w-90 lg:shrink-0 lg:border-x', entry && 'max-lg:hidden')}>
         <div className="grid gap-3 p-4 lg:pt-6">
           <Select className="lg:hidden" aria-label="Shelf" value={shelf.id} onChange={(next) => void navigate(`/compendium/${next}`)} options={shelves.map((one) => ({ value: one.id, label: `${one.label} (${one.entries.length})` }))} />
           <div className="flex gap-2">

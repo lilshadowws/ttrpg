@@ -16,6 +16,8 @@ export default defineConfig({
     baseURL: 'http://localhost:4173',
     viewport: { width: 1440, height: 900 },
     trace: 'off',
+    // Otherwise every test would download the whole app. The offline test turns it on for itself.
+    serviceWorkers: 'block',
     launchOptions: {
       ...(existsSync(sandboxChromium) ? { executablePath: sandboxChromium } : {}),
       // Software WebGL, so the 3D screens also run on machines without a graphics card.

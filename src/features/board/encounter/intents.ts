@@ -13,7 +13,7 @@ import { boardProfile } from '../model/games';
 import { moveOptionsFor, opportunities, reachOf } from '../model/movement';
 import type { Beat, EncounterState, Id, MoveMode, Scene, Token } from '../model/types';
 import type { EncounterActions } from './actions';
-import { applyHeal, applyHit, vitalOf } from './health';
+import { applyHeal, applyHit, healthVital, vitalOf } from './health';
 import { characterOf, sceneWith, turnsOf, valuesOf } from './people';
 import { encounterSlice } from './slice';
 
@@ -153,6 +153,9 @@ const resolveAttack: IntentResolver = (action, state) => {
 
 /* ------------------------------------------------------- damage and healing */
 
+/** "Hit Points" as one: "Hit Point". */
+const singular = (label: string) => label.replace(/s$/, '');
+
 /** New values for a figure, on its sheet or on the board. */
 function writeValues(token: Token, vitals: Record<string, number>, status: Token['status']): ActionInput[] {
   const steps: ActionInput[] = [];
@@ -176,7 +179,8 @@ const resolveDamage: IntentResolver = (action, state) => {
     if (!scene || !token || token.status === 'dead') continue;
     const values = valuesOf(state, token);
     const result = applyHit(token.stats, values, hit);
-    const hasHealth = vitalOf(token.stats, 'hp') !== undefined;
+    const hp = healthVital(token.stats);
+    const hasHealth = hp !== undefined;
     const status: Token['status'] = result.falls ? (token.kind === 'character' ? 'down' : 'dead') : token.status;
     steps.push(...writeValues(token, result.vitals, status));
     const list = beats.get(scene.id) ?? [];
@@ -192,11 +196,11 @@ const resolveDamage: IntentResolver = (action, state) => {
     if (status !== token.status) list.push({ id: newId(), kind: 'fall', to: token.id, at: action.at });
     beats.set(scene.id, list);
 
-    const marks = vitalOf(token.stats, 'hp')?.style === 'damage';
+    const marks = hp?.style === 'damage';
     const why = result.because.length ? ` (${result.because.join(', ')})` : '';
     const source = label ? ` from ${label}` : '';
     const what = marks
-      ? `marks ${result.lost} hit ${result.lost === 1 ? 'point' : 'points'}${source}${why}.`
+      ? `marks ${result.lost} ${result.lost === 1 ? singular(hp.label) : hp.label}${source}${why}.`
       : `takes ${hasHealth ? result.lost : hit.amount} ${hit.type ? `${hit.type} ` : ''}damage${source}${why}.`;
     steps.push(line(state, action, token, what));
     if (status !== token.status) {
@@ -218,7 +222,7 @@ const resolveDamage: IntentResolver = (action, state) => {
 };
 
 const resolveHeal: IntentResolver = (action, state) => {
-  const { ids, amount, vital = 'hp', label } = action.payload as Payload<'encounter/heal'>;
+  const { ids, amount, vital, label } = action.payload as Payload<'encounter/heal'>;
   const slice = encounterOf(state);
   const steps: ActionInput[] = [];
   const beats = new Map<Id, Beat[]>();
@@ -226,12 +230,13 @@ const resolveHeal: IntentResolver = (action, state) => {
     const scene = sceneWith(slice, id);
     const token = scene?.tokens[id];
     if (!scene || !token) continue;
-    const def = vitalOf(token.stats, vital);
+    const health = healthVital(token.stats);
+    const def = vital ? vitalOf(token.stats, vital) : health;
     if (!def) continue;
     const { vitals, gained } = applyHeal(token.stats, valuesOf(state, token), amount, vital);
-    const rises = vital === 'hp' && gained > 0 && token.status !== 'up';
+    const rises = def === health && gained > 0 && token.status !== 'up';
     if (!gained && !rises) {
-      steps.push(line(state, action, token, `is already at full ${def.label.toLowerCase()}.`));
+      steps.push(line(state, action, token, `already has all ${def.label}.`));
       continue;
     }
     steps.push(...writeValues(token, vitals, rises ? 'up' : token.status));
@@ -242,8 +247,8 @@ const resolveHeal: IntentResolver = (action, state) => {
     const source = label ? ` from ${label}` : '';
     const what =
       def.style === 'damage'
-        ? `clears ${gained} ${def.label.toLowerCase()}${source}.`
-        : `gets back ${gained} ${def.label.toLowerCase()}${source}.`;
+        ? `clears ${gained} ${gained === 1 ? singular(def.label) : def.label}${source}.`
+        : `gets back ${gained} ${gained === 1 ? singular(def.label) : def.label}${source}.`;
     steps.push(line(state, action, token, what));
     if (rises) steps.push(line(state, action, token, 'is back on their feet.'));
   }

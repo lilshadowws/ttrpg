@@ -254,6 +254,8 @@ export function FigurePage({ paper, game, size, pictures }: { paper: Paper; game
   const half = 58;
   const reminders = ruleset.play.turnStart?.slice(0, 2) ?? [];
   const actions = ruleset.play.actions.slice(0, reminders.length ? 5 : 6);
+  const words = [...reminders, ...actions.map((action) => action.name + action.summary)].join('').length;
+  const type = words < 330 ? '9.4pt' : words < 520 ? '8.4pt' : '7.4pt';
   return (
     <Page size={size} foot={<Foot name={character.name} game={game} note="Thick paper works best" />}>
       <div style={{ display: 'flex', gap: '8mm', alignItems: 'flex-start' }}>
@@ -269,11 +271,11 @@ export function FigurePage({ paper, game, size, pictures }: { paper: Paper; game
                 ))}
               </div>
               {reminders.map((line) => (
-                <p key={line} style={{ fontSize: '7.4pt', fontWeight: 600 }}>
+                <p key={line} style={{ fontSize: type, fontWeight: 600 }}>
                   {line}
                 </p>
               ))}
-              <ul style={{ fontSize: '7.2pt', lineHeight: 1.28, marginTop: '0.8mm' }}>
+              <ul style={{ fontSize: type, lineHeight: 1.3, marginTop: '0.8mm', display: 'grid', gap: '0.5mm' }}>
                 {actions.map((action) => (
                   <li key={action.id}>
                     <strong>{action.name}.</strong> {action.summary}

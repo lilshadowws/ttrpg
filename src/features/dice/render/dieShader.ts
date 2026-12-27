@@ -695,7 +695,7 @@ DieLook dieShade() {
   if ( vState.z < 0.999 ) {
     float e = dieN( vObj * 0.55 + dieSeed() ).r * 0.9 + 0.05 - ( 1.0 - vState.z );
     if ( e < 0.0 ) discard;
-    s.glow += ( uC2 * 0.7 + uInk * 0.3 + 0.1 ) * smoothstep( 0.12, 0.0, e ) * 6.0;
+    s.glow += ( uC2 * 0.7 + uInk * 0.3 + 0.05 ) * smoothstep( 0.075, 0.0, e ) * 2.6;
   }
   s.rough = clamp( s.rough, 0.04, 1.0 );
   return s;
