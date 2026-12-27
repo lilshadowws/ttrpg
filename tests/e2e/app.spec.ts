@@ -44,10 +44,10 @@ for (const game of GAMES) {
     const page = await person(browser, { game });
     for (const screen of SCREENS) {
       await page.goto(`/#${screen}`);
-      await expect(page.locator('main, [role=main]').first()).toBeVisible();
-      await expect(page.locator('main, [role=main]').first()).not.toBeEmpty();
-      await page.waitForLoadState('networkidle');
-      await expect(page.getByText('This screen did not open')).toHaveCount(0);
+      const main = page.locator('main, [role=main]').first();
+      await expect(main.getByRole('heading').first(), screen).toBeVisible();
+      await expect(main.getByText('Loading', { exact: true }), screen).toHaveCount(0);
+      await expect(page.getByText('This screen did not open'), screen).toHaveCount(0);
     }
     expectNoProblems(page);
     await page.context().close();
@@ -56,8 +56,9 @@ for (const game of GAMES) {
 
 test('characters move to another browser as one file', async ({ browser }) => {
   const old = await person(browser, { game: 'dnd5e-2024' });
-  await old.goto('/#/characters');
-  await old.getByRole('button', { name: 'Surprise me' }).click();
+  await old.goto('/#/characters/new');
+  await old.getByRole('button', { name: /^Take / }).first().click();
+  await old.getByRole('button', { name: 'Save hero' }).click();
   await old.waitForURL(/#\/characters\/(?!new).+/);
   const name = (await old.getByRole('heading', { level: 1 }).first().innerText()).trim();
   await old.goto('/#/settings');
@@ -69,7 +70,8 @@ test('characters move to another browser as one file', async ({ browser }) => {
   await fresh.goto('/#/settings');
   const [chooser] = await Promise.all([fresh.waitForEvent('filechooser'), fresh.getByRole('button', { name: 'Open a file' }).click()]);
   await chooser.setFiles({ name: download.suggestedFilename(), mimeType: 'application/octet-stream', buffer: readFileSync(file) });
-  await fresh.getByRole('dialog').getByRole('button', { name: /^(Add|Bring|Open|Import)/ }).click();
+  await fresh.getByRole('dialog').getByRole('button', { name: 'Save on this device' }).click();
+  await expect(fresh.getByRole('dialog')).toBeHidden();
   await fresh.goto('/#/characters');
   await expect(fresh.getByText(name).first()).toBeVisible();
   expectNoProblems(old, fresh);

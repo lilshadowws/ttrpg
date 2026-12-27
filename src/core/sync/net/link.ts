@@ -69,10 +69,12 @@ const TUNING: Record<Path['kind'], [control: StreamTuning, files: StreamTuning]>
   ],
 };
 const RANK: Record<Path['kind'], number> = { tab: 0, direct: 1, relay: 2 };
+const rankOf = (path: Path) => (path.spare ? 3 : RANK[path.kind]);
 
 const BEAT = 1_000;
 const PING_ACTIVE = 4_000;
 const PING_STANDBY = 20_000;
+const PING_SPARE = 60_000;
 const PONG_TIMEOUT: Record<Path['kind'], number> = { direct: 2_500, tab: 2_500, relay: 4_500 };
 /** Missed answers in a row after which a path counts as dead. */
 const MISSES = 2;
@@ -370,7 +372,7 @@ export class Link {
       if (this.healthy(info) && (!best || better(info, best))) best = info;
     }
     if (best && old && old !== best && this.healthy(old) && this.paths.get(old.path.id) === old) {
-      const sameKind = RANK[old.path.kind] === RANK[best.path.kind];
+      const sameKind = rankOf(old.path) === rankOf(best.path);
       // Two relays that are about as fast would otherwise take turns.
       if (sameKind && (best.delay ?? Infinity) > (old.delay ?? Infinity) * 0.6 - 10) best = old;
     }
@@ -428,14 +430,19 @@ export class Link {
         }
       }
       if (info.ping) continue;
-      const wait =
-        info.misses > 0 || stalled ? 0 : info === this.active ? PING_ACTIVE : PING_STANDBY;
-      if (now - info.pingedAt >= wait) this.ping(info);
+      if (now - info.pingedAt >= this.pingPause(info, stalled)) this.ping(info);
     }
     if (this.quiet && !this.wasQuiet) {
       this.wasQuiet = true;
       this.options.handlers.onStatus();
     }
+  }
+
+  private pingPause(info: PathInfo, stalled: boolean): number {
+    if (stalled || !this.active || !this.healthy(this.active)) return 0;
+    if (info === this.active) return info.misses > 0 ? 0 : PING_ACTIVE;
+    // Paths in reserve cost strangers' relays something, so they are asked seldom while all is well.
+    return info.path.spare ? PING_SPARE : info.misses === 1 ? 0 : PING_STANDBY;
   }
 
   private pump(): void {
@@ -492,7 +499,7 @@ export class Link {
 }
 
 function better(a: PathInfo, b: PathInfo): boolean {
-  const rank = RANK[a.path.kind] - RANK[b.path.kind];
+  const rank = rankOf(a.path) - rankOf(b.path);
   if (rank !== 0) return rank < 0;
   return (a.delay ?? Infinity) < (b.delay ?? Infinity);
 }

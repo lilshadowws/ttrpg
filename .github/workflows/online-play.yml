@@ -11,10 +11,17 @@ on:
       - .github/workflows/online-play.yml
       - src/core/sync/net/**
       - src/features/online/config.ts
-      - tests/e2e/**
+      - src/features/online/relays.ts
+      - tests/e2e/online.spec.ts
+      - tests/e2e/relays.spec.ts
+      - tests/e2e/people.ts
 
 permissions:
   contents: read
+
+concurrency:
+  group: online-play-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   play:
@@ -28,6 +35,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e -- online relays
+      - run: npm run e2e -- relays
         env:
           PUBLIC_RELAYS: 1

@@ -4,6 +4,8 @@ export interface Path {
   /** 'direct' goes from browser to browser, 'tab' stays in this browser, 'relay' takes a detour. */
   readonly kind: 'direct' | 'tab' | 'relay';
   readonly label: string;
+  /** Only used while there is nothing better. */
+  readonly spare?: boolean;
   readonly up: boolean;
   /**
    * Hands over one frame. False means "not now": the path is down or full.

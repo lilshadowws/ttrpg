@@ -154,6 +154,8 @@ const CARD = { width: 63, height: 88 };
 export const CARD_TEXT = { width: 55, height: 63 };
 
 export interface CardData {
+  /** The same spell in two lists is one card. */
+  id: string;
   key: string;
   title: string;
   facts: string;
@@ -169,8 +171,9 @@ export const cardsOf = (paper: Paper): CardData[] =>
       facts: keyFacts(paper.ruleset, group.collection, option, 4).join(' · '),
       group: group.label,
       text: textOf(option),
+      id: `${group.collection}-${option.id}`,
     })),
-  );
+  ).filter((card, i, all) => all.findIndex((one) => one.id === card.id) === i);
 
 /** The text of all cards in pieces, so that a long spell can go on on a second card. */
 export const cardPieces = (cards: readonly CardData[]): Piece[] =>

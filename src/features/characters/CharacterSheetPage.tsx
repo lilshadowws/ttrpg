@@ -61,7 +61,7 @@ function Sheet({ game }: { game: GameMeta }) {
   const root = useRef<HTMLDivElement>(null);
   const { width } = useBox(root);
   const [section, setSection] = useState<Section>('now');
-  const [part, setPart] = useState<'powers' | 'features' | 'things' | 'story'>(sheet.powers.length ? 'powers' : 'features');
+  const [part, setPart] = useState<'powers' | 'features' | 'things' | 'story'>(sheet.powers.length ? 'powers' : sheet.features.length ? 'features' : 'things');
   const phone = width > 0 && width < 720;
   const columns = width >= 1180 ? 3 : 2;
 
@@ -103,7 +103,7 @@ function Sheet({ game }: { game: GameMeta }) {
             <Card>
               {sheet.powers.length > 0 && <Powers />}
               <Block title="What you can do">
-                <Features />
+                <Features open={sheet.features.length <= 5} />
               </Block>
             </Card>
           )}
@@ -124,7 +124,7 @@ function Sheet({ game }: { game: GameMeta }) {
             </Card>
           )}
         </div>
-        <nav aria-label="Parts of the sheet" className="sticky bottom-0 z-20 grid grid-cols-4 border-t border-line bg-table">
+        <nav aria-label="Parts of the sheet" className="sticky bottom-0 z-20 grid grid-cols-4 border-t border-line bg-table pr-20">
           {(
             [
               ['now', 'Now', HeartPulse],
@@ -147,7 +147,7 @@ function Sheet({ game }: { game: GameMeta }) {
     <>
       <Card>
         <Block title="Roll" aside={<EdgeSwitch />}>
-          <Traits className={sheet.traits.length % 4 === 0 ? '!grid-cols-4' : undefined} />
+          <Traits className={sheet.traits.length % 4 === 0 && (columns === 2 || width >= 1500) ? '!grid-cols-4' : undefined} />
         </Block>
       </Card>
       {sheet.attacks.length > 0 && (
@@ -171,7 +171,7 @@ function Sheet({ game }: { game: GameMeta }) {
     <div ref={root} className="mx-auto max-w-[1720px] px-6 py-7 lg:px-9">
       <Header game={game} />
       <PackNotice ruleset={ruleset} className="mt-5" />
-      <div className={cx('mt-7 grid items-start gap-5', columns === 3 ? 'grid-cols-[19.5rem_minmax(0,1fr)_minmax(0,1.12fr)]' : 'grid-cols-[17.5rem_minmax(0,1fr)]')}>
+      <div className={cx('mt-7 grid items-start gap-5', columns === 3 ? 'grid-cols-[21.5rem_minmax(0,1fr)_minmax(0,1.12fr)]' : 'grid-cols-[21.5rem_minmax(0,1fr)]')}>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
           <Card>
             <Vitals />
@@ -202,12 +202,13 @@ function Side({ part, setPart }: { part: 'powers' | 'features' | 'things' | 'sto
   return (
     <Card className="!pt-2">
       <Tabs
+        compact
         label="More of the sheet"
         value={part}
         onChange={setPart}
         tabs={[
           ...(sheet.powers.length ? [{ value: 'powers' as const, label: sheet.powers.length === 1 ? sheet.powers[0]!.label : 'Powers' }] : []),
-          ...(sheet.features.length ? [{ value: 'features' as const, label: 'What you can do', count: sheet.features.length }] : []),
+          ...(sheet.features.length ? [{ value: 'features' as const, label: 'Features', count: sheet.features.length }] : []),
           { value: 'things' as const, label: 'Things', count: sheet.inventory.length + character.sheet.inventory.length || undefined },
           { value: 'story' as const, label: 'Story' },
         ]}
