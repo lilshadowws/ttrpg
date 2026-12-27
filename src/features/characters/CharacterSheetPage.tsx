@@ -61,7 +61,7 @@ function Sheet({ game }: { game: GameMeta }) {
   const root = useRef<HTMLDivElement>(null);
   const { width } = useBox(root);
   const [section, setSection] = useState<Section>('now');
-  const [part, setPart] = useState<'powers' | 'features' | 'things' | 'story'>(sheet.powers.length ? 'powers' : 'features');
+  const [part, setPart] = useState<'powers' | 'features' | 'things' | 'story'>(sheet.powers.length ? 'powers' : sheet.features.length ? 'features' : 'things');
   const phone = width > 0 && width < 720;
   const columns = width >= 1180 ? 3 : 2;
 
@@ -103,7 +103,7 @@ function Sheet({ game }: { game: GameMeta }) {
             <Card>
               {sheet.powers.length > 0 && <Powers />}
               <Block title="What you can do">
-                <Features />
+                <Features open={sheet.features.length <= 5} />
               </Block>
             </Card>
           )}
@@ -124,7 +124,7 @@ function Sheet({ game }: { game: GameMeta }) {
             </Card>
           )}
         </div>
-        <nav aria-label="Parts of the sheet" className="sticky bottom-0 z-20 grid grid-cols-4 border-t border-line bg-table">
+        <nav aria-label="Parts of the sheet" className="sticky bottom-0 z-20 grid grid-cols-4 border-t border-line bg-table pr-20">
           {(
             [
               ['now', 'Now', HeartPulse],
@@ -147,7 +147,7 @@ function Sheet({ game }: { game: GameMeta }) {
     <>
       <Card>
         <Block title="Roll" aside={<EdgeSwitch />}>
-          <Traits className={sheet.traits.length % 4 === 0 ? '!grid-cols-4' : undefined} />
+          <Traits className={sheet.traits.length % 4 === 0 && (columns === 2 || width >= 1500) ? '!grid-cols-4' : undefined} />
         </Block>
       </Card>
       {sheet.attacks.length > 0 && (
