@@ -46,6 +46,8 @@ export interface TableOptions {
   table: boolean;
   /** 2 for close-ups. */
   detail?: 1 | 2;
+  /** Has a lamp over the tray, for the workshop. Set its power with `lamp`. */
+  lamp?: boolean;
 }
 
 /** Most dice that are drawn. The rest of a huge roll only counts. */
@@ -86,6 +88,13 @@ export interface Padding {
   left: number;
 }
 
+/** How many dice lie in a row, so that the last row is not left with a lonely one. */
+function rowLength(count: number): number {
+  if (count <= 5) return count;
+  const usual = Math.ceil(Math.sqrt(count * 1.8));
+  const gaps = (n: number) => Math.ceil(count / n) * n - count;
+  return gaps(usual + 1) < gaps(usual) ? usual + 1 : usual;
+}
 const ease = (t: number) => t * t * (3 - 2 * t);
 const out = (t: number) => 1 - (1 - t) ** 3;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -107,6 +116,8 @@ export class DiceTable {
   padding: Padding = { top: 12, right: 12, bottom: 12, left: 12 };
   /** Degrees above the table, degrees around it, and how close. */
   readonly view = { height: 60, turn: 0, zoom: 1 };
+  /** Power of the lamp, when there is one. */
+  lamp = 0;
   /** Follows the pointer a little, from -1 to 1. */
   readonly lean = { x: 0, y: 0 };
   /** Moves the camera towards the dice when they lie still. */
@@ -119,6 +130,7 @@ export class DiceTable {
   private readonly stage: Stage;
   private readonly options: TableOptions;
   private readonly moment = new PointLight('#ffffff', 0, 16, 1.6);
+  private readonly bulb: PointLight | null;
   private readonly random = seeded(4711);
   private readonly stopFrames: () => void;
   private lying: Lying[] = [];
@@ -146,6 +158,11 @@ export class DiceTable {
     this.level = stage.quality.level;
     this.field = new DiceField(stage.quality.level, options.detail ?? 1);
     this.moment.position.set(0, 4, 0);
+    this.bulb = options.lamp ? new PointLight('#fff0dc', 0, 40, 1.5) : null;
+    if (this.bulb) {
+      this.bulb.position.set(-3.5, 8, 5);
+      stage.scene.add(this.bulb);
+    }
     stage.scene.add(this.field.group, this.bursts.points, this.moment);
     stage.addGlow(this.moment, 0.5);
     this.stopFrames = stage.onFrame((delta, time) => this.frame(delta, time));
@@ -212,7 +229,7 @@ export class DiceTable {
     const size = this.dieSize(some.length) * 1.02;
     const gap = size * 2.55;
     const extent = this.tray ? arenaExtent(this.tray.arena) : { x: 9, z: 6.5 };
-    const columns = Math.min(some.length, Math.max(1, Math.floor((extent.x * 1.72) / gap)), some.length <= 5 ? 5 : Math.ceil(Math.sqrt(some.length * 1.8)));
+    const columns = Math.min(some.length, Math.max(1, Math.floor((extent.x * 1.72) / gap)), rowLength(some.length));
     const rows = Math.ceil(some.length / columns);
     const free = [...this.lying];
     const next: Lying[] = some.map((die, i) => {
@@ -736,6 +753,7 @@ export class DiceTable {
         t.end?.();
       }
     }
+    if (this.bulb) this.bulb.intensity += (this.lamp - this.bulb.intensity) * (1 - Math.exp(-delta * 5));
     if (this.hand) this.moveHeld(delta);
     if (this.grabbed) this.moveGrabbed(delta);
     for (const f of [...this.flights]) this.fly(f, delta);
@@ -932,6 +950,7 @@ export class DiceTable {
     this.tray?.dispose();
     this.stage.volumetrics.remove(this.moment);
     this.stage.scene.remove(this.field.group, this.bursts.points, this.moment);
+    this.bulb?.removeFromParent();
     this.field.dispose();
     this.bursts.dispose();
   }

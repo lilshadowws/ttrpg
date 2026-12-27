@@ -5,7 +5,7 @@ import { trayOutline } from '../../design/trayShapes';
 import { FLOOR_COLORS, RIM_COLORS } from '../../design/suggest';
 import { AIRS, FLOORS, MOODS, ORNAMENTS, RIMS, TRAY_SHAPES, type AirId, type DiceTray, type FaceMark, type MoodId, type OrnamentId, type TrayDesign, type TrayShapeId } from '../../design/types';
 import { MarkPicker } from './MarkPicker';
-import { ColorWell, MarkGlyph, Range, Section, Swatches, Tile } from './parts';
+import { ColorWell, MarkGlyph, Range, Section, Sheet, Swatches, Tile } from './parts';
 import type { Bench } from './useBench';
 
 export type TrayTab = 'shape' | 'floor' | 'picture' | 'rim' | 'light';
@@ -30,9 +30,10 @@ export function TrayControls({ bench, tab, onTab }: { bench: Bench<DiceTray>; ta
   const set = (part: Partial<TrayDesign>, tag = Object.keys(part).join()) => bench.change((old) => ({ ...old, design: { ...old.design, ...part } }), tag);
   const emblem: FaceMark | null = design.emblem.kind === 'none' ? null : design.emblem;
   return (
-    <div className="grid gap-5">
+    <>
       <Tabs<TrayTab>
         compact
+        className="shrink-0 !gap-0 px-2 pt-2.5"
         label="What to change"
         value={tab}
         onChange={onTab}
@@ -44,6 +45,7 @@ export function TrayControls({ bench, tab, onTab }: { bench: Bench<DiceTray>; ta
           { value: 'light', label: 'Light' },
         ]}
       />
+      <Sheet key={tab}>
 
       {tab === 'shape' && (
         <>
@@ -84,10 +86,8 @@ export function TrayControls({ bench, tab, onTab }: { bench: Bench<DiceTray>; ta
         <>
           <Section title="In the middle">
             <div className="flex items-center gap-3">
-              <MarkPicker value={emblem} none="No picture" label="Picture in the middle" longText={40} onChange={(mark) => set({ emblem: mark ?? { kind: 'none' } }, 'emblem')}>
-                <span className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-control bg-raised hover:bg-line" style={{ color: design.emblemColor }}>
-                  {emblem ? <MarkGlyph mark={emblem} size={54} /> : <span className="text-sm text-soft">None</span>}
-                </span>
+              <MarkPicker value={emblem} none="No picture" label="Picture in the middle" longText={40} onChange={(mark) => set({ emblem: mark ?? { kind: 'none' } }, 'emblem')} className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-control bg-raised hover:bg-line">
+                {emblem ? <MarkGlyph mark={emblem} size={54} /> : <span className="text-sm text-soft">None</span>}
               </MarkPicker>
               <p className="text-sm text-soft">Click to choose a picture, a word or an own image.</p>
             </div>
@@ -184,7 +184,8 @@ export function TrayControls({ bench, tab, onTab }: { bench: Bench<DiceTray>; ta
           </Section>
         </>
       )}
-    </div>
+      </Sheet>
+    </>
   );
 }
 

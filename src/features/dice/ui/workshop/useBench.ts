@@ -21,11 +21,11 @@ export function useBench<T extends Design>(first: T, shelf: Collection<T>) {
   const unsaved = useRef<T | null>(null);
   const timer = useRef(0);
 
-  const flush = useCallback(() => {
+  const flush = useCallback(async () => {
     clearTimeout(timer.current);
     const doc = unsaved.current;
     unsaved.current = null;
-    if (doc) void shelf.put(doc);
+    if (doc) await shelf.put(doc);
   }, [shelf]);
 
   const put = useCallback(
@@ -35,7 +35,7 @@ export function useBench<T extends Design>(first: T, shelf: Collection<T>) {
       if (!save || next.doc.builtIn) return;
       unsaved.current = next.doc;
       clearTimeout(timer.current);
-      timer.current = window.setTimeout(flush, 400);
+      timer.current = window.setTimeout(() => void flush(), 400);
     },
     [flush],
   );
@@ -43,18 +43,18 @@ export function useBench<T extends Design>(first: T, shelf: Collection<T>) {
   // Nothing gets lost when the page is left in the middle of a change.
   useEffect(() => {
     const leave = () => {
-      if (document.hidden) flush();
+      if (document.hidden) void flush();
     };
     document.addEventListener('visibilitychange', leave);
     return () => {
       document.removeEventListener('visibilitychange', leave);
-      flush();
+      void flush();
     };
   }, [flush]);
 
   const open = useCallback(
     (doc: T) => {
-      flush();
+      void flush();
       put({ doc, past: [], future: [], tag: '', at: 0 }, false);
     },
     [flush, put],
