@@ -32,8 +32,10 @@ export interface Hit {
   amount: number;
   type?: string;
   half?: boolean;
+  double?: boolean;
   direct?: boolean;
   marks?: number;
+  armor?: number;
 }
 
 export interface HitResult {
@@ -45,6 +47,14 @@ export interface HitResult {
   falls: boolean;
   /** Why the number differs from the roll, in plain words. */
   because: string[];
+}
+
+/** Armour slots that can still be marked (Daggerheart). */
+export function armorLeft(stats: TokenStats, values: Values): number {
+  const armor = vitalOf(stats, 'armor');
+  if (!armor) return 0;
+  const value = valueOf(values, armor);
+  return Math.max(0, armor.style === 'damage' ? armor.max - value : value);
 }
 
 const TEMP = ['temp', 'temp-hp', 'temporary'];
@@ -60,8 +70,12 @@ export function applyHit(stats: TokenStats, values: Values, hit: Hit): HitResult
 
   let amount = Math.max(0, Math.floor(hit.amount));
   if (hit.half) {
-    amount = Math.floor(amount / 2);
-    because.push('half for the save');
+    amount = hp.style === 'damage' ? Math.ceil(amount / 2) : Math.floor(amount / 2);
+    because.push('half');
+  }
+  if (hit.double) {
+    amount *= 2;
+    because.push('double');
   }
   if (has(stats.immune, hit.type)) {
     amount = 0;
@@ -98,6 +112,14 @@ export function applyHit(stats: TokenStats, values: Values, hit: Hit): HitResult
         marks = 1;
         because.push('minor damage');
       }
+    }
+    const spare = armorLeft(stats, values);
+    const used = Math.min(Math.max(0, hit.armor ?? 0), marks, spare);
+    if (used > 0) {
+      const armor = vitalOf(stats, 'armor')!;
+      vitals[armor.id] = valueOf(values, armor) + (armor.style === 'damage' ? used : -used);
+      marks -= used;
+      because.push(used === 1 ? 'one armour slot' : `${used} armour slots`);
     }
     const next = Math.min(hp.max, now + marks);
     if (next !== now) vitals[hp.id] = next;

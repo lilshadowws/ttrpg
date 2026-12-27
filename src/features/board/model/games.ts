@@ -21,6 +21,10 @@ export interface BoardProfile {
   deathSaves: boolean;
   /** Holding on to a spell takes a save after damage. */
   concentration: boolean;
+  /** What a figure can spend once in each turn or round, shown as marks. */
+  marks: readonly ('action' | 'bonus' | 'reaction')[];
+  /** Dash, dodge and disengage are things you can do on a turn. */
+  maneuvers: boolean;
   /** Foes at 0 are gone; heroes at 0 are down. */
   rules: Partial<TableRules>;
 }
@@ -32,6 +36,8 @@ const FIFTH: BoardProfile = {
   opportunityAttacks: true,
   deathSaves: true,
   concentration: true,
+  marks: ['action', 'bonus', 'reaction'],
+  maneuvers: true,
   rules: { diagonals: 'equal', limitMoves: true, turnLock: true, foeHealth: 'words' },
 };
 
@@ -46,6 +52,8 @@ const PROFILES: Record<string, BoardProfile> = {
     opportunityAttacks: false,
     deathSaves: false,
     concentration: false,
+    marks: [],
+    maneuvers: false,
     rules: { diagonals: 'true', limitMoves: false, turnLock: false, foeHealth: 'words' },
   },
   'twilight-sword': {
@@ -56,6 +64,8 @@ const PROFILES: Record<string, BoardProfile> = {
     opportunityAttacks: false,
     deathSaves: false,
     concentration: false,
+    marks: ['action'],
+    maneuvers: false,
     rules: { diagonals: 'true', limitMoves: false, turnLock: true, foeHealth: 'bar' },
   },
 };
@@ -67,6 +77,8 @@ const OTHER: BoardProfile = {
   opportunityAttacks: false,
   deathSaves: false,
   concentration: false,
+  marks: [],
+  maneuvers: false,
   rules: { diagonals: 'equal', limitMoves: false, turnLock: false, foeHealth: 'words' },
 };
 

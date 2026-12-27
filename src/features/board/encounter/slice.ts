@@ -422,6 +422,8 @@ function round(n: number): number {
 /* ------------------------------------------------------------ permissions */
 
 const REACH = 1.8;
+/** What players may change on their own figure. */
+const OWN_PATCH = new Set(['deathSaves', 'concentration', 'light', 'lift', 'facing', 'aura']);
 
 function nearOwnFigure(scene: Scene, state: SessionState, person: Viewer, p: { x: number; z: number }, reach = REACH): boolean {
   return Object.values(scene.tokens).some(
@@ -457,6 +459,8 @@ function canPerform(slice: EncounterState, actor: Viewer, action: SessionAction,
     case 'encounter/useTurn':
     case 'encounter/condition':
       return own(known.payload.id);
+    case 'encounter/patchToken':
+      return Object.keys(known.payload.patch).every((key) => OWN_PATCH.has(key)) ? own(known.payload.id) : refuse('Only the game master can do that.');
     case 'encounter/attack':
       return own(known.payload.from);
     case 'encounter/damage': {
