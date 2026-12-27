@@ -9,7 +9,7 @@ import {
   type SessionState,
   type Verdict,
 } from '@/core/session';
-import { assets } from '@/core/storage';
+import { assets, getPref } from '@/core/storage';
 import { db } from '@/core/storage/db';
 import { HostBackend } from '@/core/sync/host';
 import { TabBus } from '@/core/sync/net/bus';
@@ -21,7 +21,7 @@ import { MqttBus } from '@/core/sync/net/mqtt';
 import { createRoomCode } from '@/core/sync/net/roomCode';
 import { deriveRoomKeys } from '@/core/sync/net/roomKeys';
 import { claim, type Claim } from './claims';
-import { iceServers, invitePath, relayServers } from './config';
+import { iceServers, invitePath, OWN_RELAY, parseRelay, relayServers, type Invite } from './config';
 import { followTablePacks, shareOwnPacks } from './packs';
 import { createHostedTable } from './newRecords';
 import { hostedTables, setWindowVisit, type HostedTable } from './records';
@@ -32,6 +32,7 @@ import { keepAwake, whenNetworkChanges, whenPageCloses } from './surroundings';
 
 interface Hosting {
   table: HostedTable;
+  invite: Invite;
   backend: HostBackend;
   claim: Claim;
   stops: (() => void)[];
@@ -53,8 +54,15 @@ const keysOf = (table: HostedTable): KeyPair => {
   return keyPairFrom(secret);
 };
 
-/** What players check the table by. Part of the invite link. */
-export const tableFingerprint = (table: HostedTable): string => fingerprint(keysOf(table).public);
+/** With the fingerprint in the link, nobody else can answer for this table. */
+function inviteTo(table: HostedTable): Invite {
+  const relay = getPref(OWN_RELAY, '');
+  return {
+    code: table.code,
+    host: fingerprint(keysOf(table).public),
+    ...(relay && parseRelay(relay) ? { relay } : {}),
+  };
+}
 
 const publicBuses = () => relayServers().map((server) => new MqttBus(server, realClock));
 
@@ -141,7 +149,13 @@ async function start(
     });
     // Another session of this window may still be online.
     forget();
-    const hosting: Hosting = { table, backend, claim: claimed, stops: [] };
+    const hosting: Hosting = {
+      table,
+      invite: inviteTo(table),
+      backend,
+      claim: claimed,
+      stops: [],
+    };
     current = hosting;
     setWindowVisit(null);
     setBackend(backend);
@@ -181,7 +195,8 @@ function update(change: Partial<HostedTable>): void {
   if (!current) return;
   current.table = { ...current.table, ...change, updatedAt: Date.now() };
   void hostedTables.put(current.table);
-  useOnline.setState({ host: { table: current.table, backend: current.backend } });
+  const { table, backend, invite } = current;
+  useOnline.setState({ host: { table, backend, invite } });
 }
 
 /* ---------------------------------------------------------------- stopping */
@@ -191,7 +206,7 @@ function detach(): Hosting | null {
   const old = current;
   current = null;
   for (const undo of old?.stops ?? []) undo();
-  if (old) useOnline.setState({ host: null });
+  if (old) useOnline.setState({ host: null, inviting: false });
   return old;
 }
 
@@ -272,8 +287,6 @@ export async function showTableIn(target: Window): Promise<Verdict> {
     target.close();
     return verdict.ok ? refuse('This table is not open.') : verdict;
   }
-  const { table } = current;
-  const path = invitePath({ code: table.code, host: tableFingerprint(table) }, 'watch');
-  target.location.hash = `${path}&here=1`;
+  target.location.hash = `${invitePath(current.invite, 'watch')}&here=1`;
   return ALLOWED;
 }

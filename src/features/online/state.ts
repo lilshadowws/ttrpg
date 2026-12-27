@@ -4,11 +4,12 @@ import type { Character } from '@/core/types/character';
 import type { EndReason, GuestPhase } from '@/core/sync/client';
 import type { GuestInfo, HostBackend } from '@/core/sync/host';
 import type { LinkStatus } from '@/core/sync/net/link';
+import type { Invite } from './config';
 import type { HostedTable, Visit } from './records';
 
 /** What this window does online right now. Light on purpose: the engines load when they are needed. */
 export interface OnlineState {
-  host: { table: HostedTable; backend: HostBackend } | null;
+  host: { table: HostedTable; backend: HostBackend; invite: Invite } | null;
   guest: {
     visit: Visit;
     phase: GuestPhase;
@@ -16,6 +17,8 @@ export interface OnlineState {
     /** When the present phase began, for "this takes longer than usual". */
     since: number;
   } | null;
+  /** The game master looks at the code for the players. */
+  inviting: boolean;
   /** Something ended without this person asking for it, and they have not seen it yet. */
   farewell: Farewell | null;
   /** Own characters that changed at home since they were last at the table. */
@@ -23,13 +26,15 @@ export interface OnlineState {
 }
 
 export type Farewell =
-  | { why: Exclude<EndReason, 'left'>; visit: Visit }
+  /** `playing` is false when the person never got in. The join page tells them then. */
+  | { why: Exclude<EndReason, 'left'>; visit: Visit; playing: boolean }
   /** Another window of this browser took the table over. */
   | { why: 'moved'; table: HostedTable };
 
 export const useOnline = create<OnlineState>()(() => ({
   host: null,
   guest: null,
+  inviting: false,
   farewell: null,
   changedAtHome: [],
 }));

@@ -16,6 +16,8 @@ export interface ShellPart {
   icon?: ComponentType<{ size?: number | string }>;
   /** Lower comes first. Default 50. */
   order?: number;
+  /** For 'session' parts: a hook that counts the new things behind the tab, such as unread messages. */
+  useCount?: () => number;
 }
 
 const parts: Record<ShellSlot, readonly ShellPart[]> = { root: [], status: [], session: [] };
@@ -42,4 +44,21 @@ const subscribe = (listener: () => void) => {
 
 export function useShellSlot(slot: ShellSlot): readonly ShellPart[] {
   return useSyncExternalStore(subscribe, () => parts[slot]);
+}
+
+let sessionTab: string | null = null;
+
+/**
+ * Opens a tab in the side panel of the running session, by the id of its part. Works from anywhere, so that a
+ * message can lead to the place where it is answered.
+ */
+export function openSessionTab(id: string | null): void {
+  if (id === sessionTab) return;
+  sessionTab = id;
+  for (const listener of [...listeners]) listener();
+}
+
+/** The tab that was opened last. null until somebody opens one: then the first tab shows. */
+export function useSessionTab(): string | null {
+  return useSyncExternalStore(subscribe, () => sessionTab);
 }

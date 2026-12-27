@@ -1,5 +1,4 @@
 import { getBackend, setBackend } from '@/core/session';
-import { sliceOf } from '@/core/session/engine';
 import { assets, setPref } from '@/core/storage';
 import { GuestConnection, type ClientBackend } from '@/core/sync/client';
 import { TabBus } from '@/core/sync/net/bus';
@@ -9,11 +8,10 @@ import { keyPairFrom } from '@/core/sync/net/crypto';
 import { Exchange } from '@/core/sync/net/exchange';
 import { MqttBus } from '@/core/sync/net/mqtt';
 import { deriveRoomKeys } from '@/core/sync/net/roomKeys';
-import type { Character } from '@/core/types/character';
 import { claim, type Claim } from './claims';
 import { iceServers, relayServers } from './config';
 import { keepHomeCopies, type HomeCopies } from './homeCopies';
-import { followTablePacks, sharePacksFor } from './packs';
+import { followTablePacks } from './packs';
 import { rememberPerson, setWindowVisit, visits, windowVisit, type Visit } from './records';
 import { useOnline } from './state';
 import { whenNetworkChanges, whenPageCloses } from './surroundings';
@@ -181,7 +179,8 @@ function follow(stay: Stay, connection: GuestConnection): void {
     return;
   }
   // The table stays on the screen behind the message. Nothing in it can be changed any more.
-  useOnline.setState({ guest: null, farewell: { why: phase.why, visit } });
+  const playing = connection.backend !== null;
+  useOnline.setState({ guest: null, farewell: { why: phase.why, visit, playing } });
 }
 
 /* ---------------------------------------------------------------- going home */
@@ -211,40 +210,7 @@ export function leave(): void {
   else connection?.leave();
 }
 
-/* ------------------------------------------------------------- own characters */
-
-/** Brings a character from the player's library to the table, with the packs it needs. */
-export async function bringCharacter(character: Character) {
-  const backend = getBackend();
-  if (!backend) return { ok: false, reason: 'You are not at a table.' } as const;
-  if (backend.kind === 'client') {
-    await sharePacksFor(backend, character).catch((error: unknown) =>
-      console.error('Could not share the packs of this character', error),
-    );
-  }
-  const { id } = backend.getViewer();
-  const verdict = await backend.dispatch({
-    type: 'characters/add',
-    payload: { character, ownerId: id },
-  });
-  if (!verdict.ok) return verdict;
-  const me = backend.getState().participants[id];
-  const owned = Object.values(sliceOf(backend.getState(), 'characters'))
-    .filter((entry) => entry.ownerId === id)
-    .map((entry) => entry.character.id);
-  const characterIds = [
-    ...(me?.characterIds ?? []).filter((known) => owned.includes(known) && known !== character.id),
-    character.id,
-  ];
-  return backend.dispatch({
-    type: 'session/updateParticipant',
-    payload: { id, patch: { characterIds } },
-  });
-}
-
 /** The person decided which version of their character counts. */
 export async function settleCharacter(id: string, use: 'home' | 'table'): Promise<void> {
-  await (use === 'home'
-    ? current?.homeCopies?.bring(id)
-    : current?.homeCopies?.keepTable(id));
+  await (use === 'home' ? current?.homeCopies?.bring(id) : current?.homeCopies?.keepTable(id));
 }
