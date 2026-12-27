@@ -66,7 +66,7 @@ export function expectNoProblems(...pages: Page[]): void {
 
 /** Sets up a table and opens it to others. Leaves the invitation open. */
 export async function hostTable(gm: Page, name = 'Mara'): Promise<{ code: string; link: string }> {
-  await gm.goto('/#/play');
+  await gm.goto('./#/play');
   await gm.getByRole('button', { name: /Set up a table/ }).first().click();
   await gm.getByRole('textbox', { name: /Name of the (Dungeon|Game)/i }).fill(name);
   await gm.getByRole('button', { name: 'Open the table' }).click();
@@ -88,7 +88,7 @@ export async function fillIn(page: Page, name: string): Promise<void> {
 }
 
 export async function join(page: Page, code: string, name: string): Promise<void> {
-  await page.goto(`/#/join/${code}`);
+  await page.goto(`./#/join/${code}`);
   await fillIn(page, name);
   await page.waitForURL(/#\/play\/.+/);
 }
