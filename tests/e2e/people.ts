@@ -7,6 +7,8 @@ export interface PersonOptions {
   context?: BrowserContext;
   /** This browser can't connect directly, so everything goes through the relay. */
   relayOnly?: boolean;
+  /** Lets this browser use the public relays. The tests of the game itself need no strangers. */
+  publicRelays?: boolean;
   game?: string;
   viewport?: { width: number; height: number };
 }
@@ -16,7 +18,7 @@ const NOISE =
   /cannot show 3D|WebGL|WebSocket connection to 'wss:|ERR_(TUNNEL|PROXY|NAME_NOT|INTERNET|CONNECTION)|Failed to load resource/i;
 
 export async function person(browser: Browser, options: PersonOptions = {}): Promise<Page> {
-  const { game = 'daggerheart', relayOnly = false, viewport = { width: 1440, height: 900 } } = options;
+  const { game = 'daggerheart', relayOnly = false, publicRelays = false, viewport = { width: 1440, height: 900 } } = options;
   const context = options.context ?? (await browser.newContext({ viewport }));
   await context.addInitScript(
     ([chosen, noDirect]) => {
@@ -37,6 +39,10 @@ export async function person(browser: Browser, options: PersonOptions = {}): Pro
     },
     [game, relayOnly] as const,
   );
+  // Either the relay of this computer or those of strangers, never both, so that a test knows what it tests.
+  if (!options.context) {
+    await context.routeWebSocket(publicRelays ? /\/relay$/ : /^wss:/, (socket) => void socket.close());
+  }
   const page = await context.newPage();
   watch(page);
   return page;

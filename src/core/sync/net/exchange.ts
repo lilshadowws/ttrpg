@@ -11,6 +11,8 @@ export type PacketHandler = (packet: Uint8Array, bus: Bus) => void;
 /** The public relays are shared with strangers, so each gets a polite share: a burst, then a steady trickle. */
 const BURST = 60;
 const PER_SECOND = 30;
+/** The relays that are only there for introductions get less. */
+const SPARE_PER_SECOND = 12;
 
 export class Exchange {
   readonly buses: Bus[] = [];
@@ -77,7 +79,8 @@ export class Exchange {
     const now = this.clock.now();
     let budget = this.budgets.get(bus);
     if (!budget) this.budgets.set(bus, (budget = { tokens: BURST, at: now }));
-    budget.tokens = Math.min(BURST, budget.tokens + ((now - budget.at) / 1_000) * PER_SECOND);
+    const perSecond = bus.spare ? SPARE_PER_SECOND : PER_SECOND;
+    budget.tokens = Math.min(BURST, budget.tokens + ((now - budget.at) / 1_000) * perSecond);
     budget.at = now;
     if (budget.tokens < 1) return false;
     budget.tokens--;
@@ -90,6 +93,7 @@ export class Exchange {
       id: bus.id,
       kind: bus.kind,
       label: bus.label,
+      spare: bus.spare,
       get up() {
         return bus.up;
       },

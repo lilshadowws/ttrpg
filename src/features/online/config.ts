@@ -17,6 +17,18 @@ const PUBLIC_RELAYS: readonly MqttServer[] = [
   { url: 'wss://public.cloud.shiftr.io', username: 'public', password: 'public' },
 ];
 
+/**
+ * A second network of open relays, run by different people. They answer fast, so they introduce players who would
+ * otherwise wait for a slow relay above. They carry messages only while nothing else works.
+ */
+const MEETING_POINTS: readonly string[] = [
+  'wss://bucket.coracle.social',
+  'wss://relay.primal.net',
+  'wss://relay.snort.social',
+  'wss://nos.lol',
+  'wss://yabu.me',
+];
+
 /** Tell a browser its own public address, which a direct connection needs. They never see what is sent. */
 const STUN_SERVERS: RTCIceServer[] = [
   { urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
@@ -84,6 +96,11 @@ export function relayServers(extra?: string | null): MqttServer[] {
     seen.add(new URL(server.url).host);
     return true;
   });
+}
+
+/** Whoever builds the app with relays of their own wants only those. */
+export function meetingPoints(): readonly string[] {
+  return import.meta.env.VITE_RELAY_URLS ? [] : MEETING_POINTS;
 }
 
 export function iceServers(): RTCIceServer[] {
