@@ -18,6 +18,8 @@ export interface DieMeshData {
   cell: Float32Array;
   /** Distance to the nearest edge of the flat face, in die radii. Below 0 on the rounded part. */
   rim: Float32Array;
+  /** Place along that edge, -1 and 1 at its two corners. */
+  along: Float32Array;
   index: Uint32Array;
 }
 
@@ -29,14 +31,16 @@ class Builder {
   local: number[] = [];
   cell: number[] = [];
   rim: number[] = [];
+  along: number[] = [];
   index: number[] = [];
 
-  corner(p: V3, n: V3, x = OUTSIDE, y = OUTSIDE, cell = -1, rim = -1): number {
+  corner(p: V3, n: V3, x = OUTSIDE, y = OUTSIDE, cell = -1, rim = -1, along = 0): number {
     this.position.push(...p);
     this.normal.push(...n);
     this.local.push(x, y);
     this.cell.push(cell);
     this.rim.push(rim);
+    this.along.push(along);
     return this.cell.length - 1;
   }
 
@@ -51,8 +55,16 @@ class Builder {
   }
 }
 
+/** `d` is the distance to the nearest edge, `s` the place along that edge from -1 to 1. */
+interface SkeletonPoint {
+  x: number;
+  y: number;
+  d: number;
+  s: number;
+}
+
 /** Splits a convex polygon so that the distance to its nearest edge is linear on every piece. */
-function skeleton(points: [number, number][]): { x: number; y: number; d: number }[][] {
+function skeleton(points: [number, number][]): SkeletonPoint[][] {
   const n = points.length;
   const lines = points.map((p, i) => {
     const q = points[(i + 1) % n];
@@ -83,7 +95,14 @@ function skeleton(points: [number, number][]): { x: number; y: number; d: number
   const parallel = (a: number, b: number) =>
     Math.abs(lines[a].m[0] * lines[b].m[1] - lines[a].m[1] * lines[b].m[0]) < 1e-9;
 
-  const out: { x: number; y: number; d: number }[][] = [];
+  const along = (e: number, [x, y]: [number, number]): number => {
+    const p = points[e];
+    const q = points[(e + 1) % n];
+    const [dx, dy] = [(q[0] - p[0]) / 2, (q[1] - p[1]) / 2];
+    return ((x - p[0] - dx) * dx + (y - p[1] - dy) * dy) / (dx * dx + dy * dy || 1);
+  };
+
+  const out: SkeletonPoint[][] = [];
   let active = lines.map((_, i) => i);
   let t = 0;
   for (let guard = 0; guard < n && active.length >= 3; guard++) {
@@ -96,12 +115,8 @@ function skeleton(points: [number, number][]): { x: number; y: number; d: number
     const end = active.map((e, i) => meet(active[(i + k - 1) % k], e, next));
     for (let i = 0; i < k; i++) {
       const j = (i + 1) % k;
-      out.push([
-        { x: start[i][0], y: start[i][1], d: t },
-        { x: start[j][0], y: start[j][1], d: t },
-        { x: end[j][0], y: end[j][1], d: next },
-        { x: end[i][0], y: end[i][1], d: next },
-      ]);
+      const point = (p: [number, number], d: number): SkeletonPoint => ({ x: p[0], y: p[1], d, s: along(active[i], p) });
+      out.push([point(start[i], t), point(start[j], t), point(end[j], next), point(end[i], next)]);
     }
     active = active.filter((_, i) => {
       const j = (i + 1) % k;
@@ -168,6 +183,7 @@ function build(shape: DieShape, edge: number, detail: 1 | 2): DieMeshData {
           found ? q.y / half : OUTSIDE,
           found ? found.i : -1,
           q.d,
+          q.s,
         ),
       );
       b.triangle(ids[0], ids[1], ids[2]);
@@ -255,6 +271,7 @@ function build(shape: DieShape, edge: number, detail: 1 | 2): DieMeshData {
     local: new Float32Array(b.local),
     cell: new Float32Array(b.cell),
     rim: new Float32Array(b.rim),
+    along: new Float32Array(b.along),
     index: new Uint32Array(b.index),
   };
 }
