@@ -5,7 +5,8 @@ import { dispatch, getSession, subscribeSession } from '@/core/session';
 import { sliceOf } from '@/core/session/engine';
 import { kindsFor, prepareRules, resolveRequest, rulesFor } from './engine/resolve';
 import { addLook } from './designs';
-import { playRoll } from './player';
+import { remember } from './history';
+import { playRoll, replayRoll } from './player';
 
 type Listener = (result: RollResult) => void;
 const decided = new Set<Listener>();
@@ -28,6 +29,7 @@ async function roll(input: RollRequest): Promise<RollResult> {
   tell(decided, result);
   await playRoll(result);
   tell(settled, result);
+  void remember(result);
   return result;
 }
 
@@ -63,7 +65,7 @@ export const diceApi: DiceApi = {
   },
   roll,
   resolve: (request) => resolveRequest({ ...request, id: request.id ?? newId() }),
-  show: playRoll,
+  show: replayRoll,
   onDecided: listen(decided),
   onSettled: listen(settled),
   kinds: (gameId) => kindsFor(rulesFor(gameId)),

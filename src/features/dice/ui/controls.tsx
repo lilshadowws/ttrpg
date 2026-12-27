@@ -1,4 +1,4 @@
-import { Minus } from 'lucide-react';
+import { Minus, X } from 'lucide-react';
 import { useMemo, type MouseEvent } from 'react';
 import type { RollType } from '@/rules/types';
 import { cx, NumberStepper, Segmented, Select, TextInput } from '@/ui';
@@ -82,8 +82,13 @@ export function FormulaInput({ tools, onEnter, className }: { tools: DraftTools;
         onKeyDown={(event) => {
           if (event.key === 'Enter') onEnter();
         }}
-        className="nums font-medium"
+        className="nums pr-10 font-medium"
       />
+      {draft.formula && (
+        <button type="button" aria-label="Start with an empty tray" data-tip="Start with an empty tray" onClick={tools.clear} className="absolute top-0 right-0 grid h-11 w-10 place-items-center rounded-control text-soft hover:text-ink">
+          <X size={17} />
+        </button>
+      )}
       {problem && <p className="paper absolute top-full left-0 z-10 mt-1 max-w-full rounded-control bg-bad-soft px-3 py-1 text-sm text-bad shadow-card">{problem}</p>}
     </div>
   );
@@ -119,6 +124,7 @@ export function TargetControl({ tools, className }: { tools: DraftTools; classNa
   return (
     <div className={cx('flex items-center gap-2', className)}>
       {ladder.length > 0 ? (
+        <span className="w-44 shrink-0">
         <Select
           aria-label={word}
           value={draft.target === null ? 'open' : ladder.some((t) => t.value === draft.target) ? String(draft.target) : 'own'}
@@ -128,8 +134,8 @@ export function TargetControl({ tools, className }: { tools: DraftTools; classNa
             ...ladder.map((t) => ({ value: String(t.value), label: `${t.label} (${t.value})` })),
             { value: 'own', label: 'Other number' },
           ]}
-          className="w-48"
         />
+        </span>
       ) : (
         <button type="button" onClick={() => set(draft.target === null ? 12 : null)} aria-pressed={draft.target !== null} className={cx('h-11 rounded-control px-3.5 font-medium transition-colors', draft.target === null ? 'bg-raised text-soft hover:text-ink' : 'bg-accent-soft text-accent-text')}>
           {word}

@@ -1,4 +1,4 @@
-import { EyeOff, Play, Send, Trash2 } from 'lucide-react';
+import { BookText, EyeOff, Play, Send, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { showRoll, type RollResult } from '@/core/dice';
 import { newId } from '@/core/ids';
@@ -6,6 +6,7 @@ import { dispatch, useSlice, type LogEntry } from '@/core/session';
 import { confirm, cx, IconButton, Segmented, TextInput } from '@/ui';
 import { useTable } from './context';
 import { PanelTitle } from './parts';
+import { RecapDialog } from './Recap';
 
 const TONE: Record<RollResult['outcome']['tone'], string> = {
   triumph: 'bg-good text-white',
@@ -25,6 +26,7 @@ export function LogPanel() {
   const log = useSlice('log');
   const [show, setShow] = useState<'all' | 'rolls'>('all');
   const [text, setText] = useState('');
+  const [recap, setRecap] = useState(false);
   const end = useRef<HTMLLIElement>(null);
   const entries = (log ?? []).filter((entry) => show === 'all' || entry.kind === 'roll');
   const last = entries.at(-1)?.id;
@@ -60,6 +62,7 @@ export function LogPanel() {
                 { value: 'rolls', label: 'Rolls' },
               ]}
             />
+            <IconButton icon={BookText} label="The story so far" size="sm" onClick={() => setRecap(true)} />
             {isGm && <IconButton icon={Trash2} label="Empty the log" size="sm" onClick={() => void clear()} disabled={!log?.length} />}
           </span>
         }
@@ -81,6 +84,7 @@ export function LogPanel() {
         <TextInput aria-label="Write down what happened" placeholder="Write down what happened" value={text} onChange={(event) => setText(event.target.value)} maxLength={500} />
         <IconButton icon={Send} label="Add to the log" type="submit" variant="secondary" disabled={!text.trim()} />
       </form>
+      {recap && <RecapDialog onClose={() => setRecap(false)} />}
     </div>
   );
 }

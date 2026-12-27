@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { useLocation } from 'react-router';
 import type { RollResult } from '@/core/dice';
 import { useSession, useSlice } from '@/core/session';
+import { lessMotion } from '@/core/comfort';
 import { useActiveGameId } from '@/core/game';
 import type { Stage } from '@/three';
 import { cx } from '@/ui';
@@ -10,7 +11,7 @@ import { sampleDice } from '../design/collection';
 import { chosenIds, lookOf, stableLook, stableTray, useChosen } from '../designs';
 import { addRollScreen, playRoll, skipRoll } from '../player';
 import { canDraw, getMotion, useOverlayPlace } from '../prefs';
-import type { DiceTable } from '../render/table';
+import type { DiceTable, Motion } from '../render/table';
 import { QuickRoll } from './QuickRoll';
 import { ResultCard } from './ResultCard';
 
@@ -24,8 +25,8 @@ interface Shown {
   still: boolean;
 }
 
-/** Without 3D for this long, the result is shown as a card. */
-const PATIENCE = 9000;
+/** Without 3D for this long, the card with the result comes first and the dice join it when they can. */
+const PATIENCE = 6000;
 
 /**
  * The tray that pops up on every screen when somebody rolls. It also throws the dice of the other people at the
@@ -47,6 +48,7 @@ export default function RollOverlay() {
   const waiting = useRef<((value: { table: DiceTable; stage: Stage }) => void)[]>([]);
   const timer = useRef(0);
   const held = useRef(false);
+  const showing = useRef<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
   useWatchLog();
@@ -65,6 +67,7 @@ export default function RollOverlay() {
 
   const close = useCallback(() => {
     clearTimeout(timer.current);
+    showing.current = null;
     setOpen(false);
     const now = table.current;
     now?.table.finish();
@@ -87,6 +90,7 @@ export default function RollOverlay() {
       priority: 0,
       async play(result, rush) {
         clearTimeout(timer.current);
+        showing.current = result.id;
         const motion = getMotion();
         const { dice, tray } = await lookOf(result);
         const readFor = rush ? 700 : 3000 + Math.min(3000, (result.outcome.detail?.length ?? 0) * 25);
@@ -99,14 +103,18 @@ export default function RollOverlay() {
           return;
         }
         setShown({ result, look: dice, still: false });
-        const ready = await Promise.race([whenReady(), sleep(PATIENCE).then(() => null)]);
-        if (ready) {
-          await ready.table.setTray(tray);
-          ready.stage.setVisible(true);
+        const throwOn = async (how: Motion) => {
+          const { table: on, stage } = await whenReady();
+          await on.setTray(tray);
+          if (showing.current !== result.id) return;
+          on.calm = lessMotion();
+          stage.setVisible(true);
           setOpen(true);
-          if (document.hidden) await sleep(0);
-          else await Promise.race([ready.table.play(result, { look: dice, motion, rush }), sleep(PATIENCE + 3000)]);
-        }
+          await on.play(result, { look: dice, motion: how, rush });
+        };
+        const ready = await Promise.race([whenReady().then(() => true), sleep(PATIENCE).then(() => false)]);
+        if (ready) await Promise.race([throwOn(motion), sleep(PATIENCE + 6000)]);
+        else void throwOn('off');
         setOpen(true);
         setShown({ result, look: dice, still: true });
         closeIn(readFor);
@@ -170,6 +178,7 @@ export default function RollOverlay() {
       <div
         ref={box}
         popover="manual"
+        inert={!open}
         aria-live="polite"
         className="pointer-events-none fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0"
       >

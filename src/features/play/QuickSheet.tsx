@@ -1,13 +1,15 @@
-import { ChevronsDown, ChevronsUp, Dices } from 'lucide-react';
+import { BedDouble, ChevronsDown, ChevronsUp, Dices } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { requestSpec } from '@/core/dice';
 import { dispatch, useSession } from '@/core/session';
 import type { Character, CharacterSheetState } from '@/core/types/character';
 import type { RollSpec } from '@/rules/types';
-import { Button, cx, Disclosure, Markdown, Pips, Popover, Segmented, TextArea } from '@/ui';
+import { Button, cx, Disclosure, Markdown, Menu, Pips, Popover, Segmented, TextArea } from '@/ui';
 import { useTable } from './context';
 import { mayEdit } from './lib';
 import { ConditionTags, Portrait, VitalMeter } from './parts';
+import type { Rest } from './rest';
+import { RestDialog } from './RestDialog';
 
 const signed = (value: number) => (value < 0 ? `−${-value}` : `+${value}`);
 
@@ -16,6 +18,7 @@ export function QuickSheet({ character }: { character: Character }) {
   const { ruleset, viewer } = useTable();
   const session = useSession()!;
   const [edge, setEdge] = useState<'-1' | '0' | '1'>('0');
+  const [resting, setResting] = useState<Rest | null>(null);
   const sheet = useMemo(() => ruleset.derive(character.choices), [ruleset, character.choices]);
   const editable = mayEdit(session, viewer, character.id);
   const patch = (value: Partial<CharacterSheetState>) => void dispatch({ type: 'characters/sheet', payload: { id: character.id, patch: value } });
@@ -34,10 +37,13 @@ export function QuickSheet({ character }: { character: Character }) {
     <article className="paper plaque grid gap-5 bg-panel p-5 shadow-card">
       <header className="flex items-center gap-4">
         <Portrait character={character} size={64} />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h2 className="font-display text-3xl">{character.name}</h2>
           <p className="text-soft">{sheet.headline}</p>
         </div>
+        {editable && ruleset.play.rests.length > 0 && (
+          <Menu label="Rest" icon={BedDouble} size="sm" items={ruleset.play.rests.map((rest) => ({ label: rest.label, hint: 'Only this hero', onSelect: () => setResting(rest) }))} />
+        )}
       </header>
 
       <div className="grid gap-4">
@@ -125,7 +131,7 @@ export function QuickSheet({ character }: { character: Character }) {
                 data-tip={trait.help}
                 className="group rounded-control border-2 border-line bg-sunken px-1 py-2 text-center transition-colors hover:border-accent hover:bg-accent hover:text-accent-ink"
               >
-                <span className="nums block text-2xl leading-tight font-bold">{signed(trait.modifier)}</span>
+                <span className="nums block text-2xl leading-tight font-bold">{trait.shown ?? signed(trait.modifier)}</span>
                 <span className="block truncate text-sm text-soft group-hover:text-accent-ink">{trait.label}</span>
               </button>
             ))}
@@ -173,7 +179,7 @@ export function QuickSheet({ character }: { character: Character }) {
                 <button type="button" disabled={!editable} onClick={() => roll(skill.roll)} className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-raised">
                   <span className={cx('size-2.5 rounded-full border-2 border-accent', skill.trained > 0 && 'bg-accent')} />
                   <span className="min-w-0 flex-1 truncate">{skill.label}</span>
-                  <span className="nums font-semibold">{signed(skill.modifier)}</span>
+                  <span className="nums font-semibold">{skill.shown ?? signed(skill.modifier)}</span>
                 </button>
               </li>
             ))}
@@ -218,6 +224,15 @@ export function QuickSheet({ character }: { character: Character }) {
             {options.map((option) => (
               <Disclosure key={option.id} title={option.name}>
                 <Markdown small>{option.text ?? option.summary}</Markdown>
+                {editable && group.rolls?.[option.id] && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {group.rolls[option.id]!.map((spec) => (
+                      <Button key={spec.label + spec.notation} size="sm" icon={Dices} onClick={() => roll(spec)}>
+                        {spec.label === option.name ? 'Roll' : spec.label.replace(`${option.name}, `, '')} {spec.notation}
+                      </Button>
+                    ))}
+                  </div>
+                )}
               </Disclosure>
             ))}
           </section>
@@ -237,6 +252,7 @@ export function QuickSheet({ character }: { character: Character }) {
         </Disclosure>
       )}
 
+      {resting && <RestDialog rest={resting} only={character.id} onClose={() => setResting(null)} />}
       {editable && (
         <Disclosure title="Notes">
           <TextArea aria-label="Notes" rows={5} value={character.sheet.notes} onChange={(event) => patch({ notes: event.target.value })} placeholder="Names, promises, clues" />
