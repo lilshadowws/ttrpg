@@ -428,8 +428,8 @@ gd.color *= mix( 1.0, 0.55, gdWet );
 gd.rough = mix( gd.rough, gd.rough * 0.45, gdWet );
 if ( vGdWet > 0.0 && gdIsTop ) {
   float a = bdNoise( vBdPos.xz * 2.6 + bdTime * 0.35 ), b = bdNoise( vBdPos.zx * 2.9 - bdTime * 0.31 );
-  float web = pow( 1.0 - abs( a - b ) * 1.7, 9.0 );
-  gd.color += gd.color * web * 1.5 * smoothstep( 0.0, 0.12, vGdWet ) * ( 1.0 - smoothstep( 0.25, 0.9, vGdWet ) );
+  float web = pow( 1.0 - abs( a - b ) * 1.7, 16.0 );
+  gd.color += gd.color * web * 0.85 * smoothstep( 0.0, 0.12, vGdWet ) * ( 1.0 - smoothstep( 0.25, 0.9, vGdWet ) );
 }
 gd.color *= mix( vec3( 1.0 ), vec3( 0.5, 0.78, 0.86 ), smoothstep( 0.05, 0.8, vGdWet ) );
 if ( gdIsTop ) mkAll( vBdPos.xz, gd.color, gdLight, gd.rough );

@@ -6,8 +6,6 @@
  * never see these changes, and the textures themselves are not copied.
  */
 
-import type {
-  Vector3} from 'three';
 import {
   DataTexture,
   DataUtils,
@@ -22,10 +20,20 @@ import {
   type MeshStandardMaterial,
   type Object3D,
   type Mesh,
+  type Vector3,
 } from 'three';
+import { propMaterial, type PropMaterial } from '@/figures/props/materials';
 import { cloneWithPatches, patchMaterial, surface, type SurfaceName, type SurfaceOptions } from '@/three';
 import { noise2 } from '../model/rng';
 import { clearLine, type PlacedLight, type SightGrid } from '../model/sight';
+
+/** What one figure can change about its own look. */
+export interface FigureState extends Record<string, IUniform> {
+  /** 1 solid, 0 gone. Drawn as fine grain, so nothing has to be sorted. */
+  bdFade: IUniform<number>;
+  /** A colour laid over the whole figure (rgb) and how much of it (a). */
+  bdFlash: IUniform<Vector4>;
+}
 
 export interface LookUniforms extends Record<string, IUniform> {
   bdSize: IUniform<Vector2>;
@@ -174,6 +182,17 @@ export class BoardLook {
     return material;
   }
 
+  /** The material of a prop or wall part, made ready for the board. */
+  part(name: PropMaterial, wall = false): MeshStandardMaterial {
+    const key = `part|${name}|${wall}`;
+    let material = this.materials.get(key);
+    if (!material) {
+      material = this.adopt(cloneWithPatches(propMaterial(name, wall ? 'world' : 'triplanar')), wall);
+      this.materials.set(key, material);
+    }
+    return material;
+  }
+
   /** Adds the board's light and veil to a material that belongs to this board alone. */
   adopt<M extends Material>(material: M, sinks = false): M {
     const fragment: [string, string][] = [
@@ -187,7 +206,7 @@ export class BoardLook {
   }
 
   /** Lights a figure like the rest of the board. Its own shader changes stay. */
-  dress(object: Object3D) {
+  dress(object: Object3D, state: FigureState = { bdFade: { value: 1 }, bdFlash: { value: new Vector4() } }) {
     object.traverse((child) => {
       const mesh = child as Mesh;
       if (!mesh.isMesh) return;
@@ -196,7 +215,7 @@ export class BoardLook {
         wrapped.add(material);
         const compile = material.onBeforeCompile.bind(material);
         const key = material.customProgramCacheKey.bind(material);
-        const { uniforms } = this;
+        const uniforms = { ...this.uniforms, ...state };
         material.onBeforeCompile = (shader, renderer) => {
           compile(shader, renderer);
           Object.assign(shader.uniforms, uniforms);
@@ -204,8 +223,10 @@ export class BoardLook {
             edits.reduce((text, [find, to]) => text.replace(find, () => to.replaceAll('$&', find)), source);
           shader.vertexShader = edit(shader.vertexShader, VERTEX);
           shader.fragmentShader = edit(shader.fragmentShader, [
-            ['#include <common>', `$&\n${LOOK_COMMON}\nvarying vec3 vBdPos;\nvarying vec3 vBdNormal;`],
+            ['#include <common>', `$&\n${LOOK_COMMON}\nvarying vec3 vBdPos;\nvarying vec3 vBdNormal;\nuniform float bdFade;\nuniform vec4 bdFlash;`],
+            ['#include <map_fragment>', 'if ( bdFade < 0.995 && bdHash( floor( gl_FragCoord.xy ) ) > bdFade ) discard;\n$&'],
             ['#include <lights_fragment_end>', LAMPS],
+            ['#include <opaque_fragment>', 'outgoingLight = mix( outgoingLight, bdFlash.rgb, bdFlash.a );\n$&'],
           ]);
         };
         material.customProgramCacheKey = () => `${key()}|board-figure`;
@@ -293,7 +314,7 @@ export class LampMap {
   readonly light = halfTexture(1, 1);
   readonly way = byteTexture(1, 1);
   /** Brightness of all lamps together. */
-  gain = 7;
+  gain = 4.6;
   private width = 1;
   private depth = 1;
   private pools: Pool[] = [];
@@ -465,6 +486,13 @@ export class ViewMap {
     for (let i = 0; i < this.goal.length; i++) this.goal[i] = cells ? (cells[i] ? 1 : 0) : 1;
     if (instant) this.now.set(this.goal);
     this.moving = true;
+  }
+
+  /** Cells the players have ever seen, as '0' and '1'. Null when there is no fog. */
+  setKnown(cells: string | null) {
+    const data = (this.texture.image as unknown as { data: Uint8Array }).data;
+    for (let i = 0; i < this.goal.length; i++) data[i * 4 + 1] = !cells || cells[i] === '1' ? 255 : 0;
+    this.texture.needsUpdate = true;
   }
 
   update(delta: number) {
