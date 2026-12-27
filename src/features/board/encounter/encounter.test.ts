@@ -215,6 +215,14 @@ describe('health', () => {
     expect(applyHit(stats, { hp: 1 }, { amount: 9 })).toMatchObject({ lost: 2, vitals: { hp: 3 } });
     expect(applyHit(stats, { hp: 4 }, { amount: 20 })).toMatchObject({ lost: 2, falls: true });
   });
+
+  it('lets damage beyond the health hit STR in Cairn', () => {
+    const pool = { style: 'pool', display: 'bar', color: '#f00' } as const;
+    const stats: TokenStats = { vitals: [{ id: 'hp', label: 'HP', max: 4, start: 4, ...pool }, { id: 'str', label: 'STR', max: 10, start: 10, ...pool }], speeds: {}, soak: 1, overflow: 'str' };
+    expect(applyHit(stats, {}, { amount: 5 })).toMatchObject({ lost: 4, vitals: { hp: 0 }, falls: false });
+    expect(applyHit(stats, {}, { amount: 8 })).toMatchObject({ lost: 7, vitals: { hp: 0, str: 7 }, falls: false });
+    expect(applyHit(stats, { hp: 0, str: 3 }, { amount: 9 })).toMatchObject({ lost: 3, vitals: { str: 0 }, falls: true });
+  });
 });
 
 describe('attacks and conditions', () => {

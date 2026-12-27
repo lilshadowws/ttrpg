@@ -233,7 +233,7 @@ function SidePanel() {
   const mine = own.includes(open);
   return (
     <aside className="cloth z-10 flex w-100 shrink-0 flex-col bg-panel shadow-pop max-md:h-[55%] max-md:w-full">
-      <div role="tablist" aria-label="Side panel" className="flex shrink-0 gap-0.5 border-b border-line p-1.5">
+      <div role="tablist" aria-label="Side panel" className={cx('shrink-0 gap-0.5 border-b border-line p-1.5', panels.length > 8 ? 'grid grid-cols-5' : 'flex')}>
         {panels.map((panel) => (
           <PanelTab key={panel.id} panel={panel} open={panel.id === open.id} onOpen={() => setTab(panel.id)} />
         ))}

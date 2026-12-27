@@ -147,6 +147,16 @@ export function applyHit(stats: TokenStats, values: Values, hit: Hit): HitResult
   }
   const next = Math.max(0, now - amount);
   if (next !== now) vitals[hp.id] = next;
+  const second = stats.overflow ? vitalOf(stats, stats.overflow) : undefined;
+  if (second) {
+    const before = valueOf(values, second);
+    const more = Math.min(before, Math.max(0, amount - now));
+    if (more > 0) {
+      vitals[second.id] = before - more;
+      because.push(`${more} off ${second.label}${before > more ? `, now a ${second.label} save at ${before - more}` : ''}`);
+    }
+    return { vitals, lost: now - next + more, falls: before - more <= 0, because };
+  }
   return { vitals, lost: now - next, falls: next <= 0, because };
 }
 
