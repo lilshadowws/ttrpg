@@ -28,7 +28,7 @@ import type { KeyPair } from './net/crypto';
 import type { DirectOptions } from './net/direct';
 import type { Exchange } from './net/exchange';
 import type { Link, LinkHandlers, LinkStatus } from './net/link';
-import type { RoomKeys } from './net/roomCode';
+import type { RoomKeys } from './net/roomKeys';
 import {
   ACTION_LIMIT,
   cleanColor,
