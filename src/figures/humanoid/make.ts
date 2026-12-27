@@ -1,5 +1,6 @@
 import { sculpt, type SculptData } from '../sculpt';
 import { loadBody } from './real/data';
+import { type Fur, growFur } from './real/fur';
 import { growStrands, isStrandy, type Strands } from './real/strands';
 import { type Detail, humanoidRecipe, type Recipe } from './recipe';
 import type { HumanoidLook } from './types';
@@ -9,6 +10,8 @@ export interface Built {
   rest: Omit<Recipe, 'input'>;
   /** Hair, brows and beard as strands, on real heads. */
   strands?: Strands;
+  /** Fur on furry skin and pelts. */
+  fur?: Fur;
 }
 
 /** Makes everything that takes long. Runs in the worker, or here when there is none. */
@@ -17,6 +20,7 @@ export async function make(look: HumanoidLook, detail: Detail, solid: boolean): 
   const strandy = body !== undefined && !solid && isStrandy(look);
   const { input, ...rest } = humanoidRecipe(look, detail, body, strandy);
   const data = sculpt(input);
-  const strands = strandy && rest.eyes ? growStrands(look, rest.frame, data, detail === 'preview') : undefined;
-  return { data, rest, ...(strands ? { strands } : {}) };
+  const strands = strandy && !rest.covered ? growStrands(look, rest.frame, data, detail === 'preview') : undefined;
+  const fur = solid ? undefined : growFur(data, rest.frame, look, detail === 'preview');
+  return { data, rest, ...(strands ? { strands } : {}), ...(fur ? { fur } : {}) };
 }

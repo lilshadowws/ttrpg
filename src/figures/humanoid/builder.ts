@@ -26,7 +26,8 @@ import { type EyeFlash, makeEye } from './real/eyes';
 import { makeFlex } from './real/flex';
 import { addSkin, type SkinUniforms } from './real/skinMaterial';
 import { type Built, make } from './make';
-import { dropStrands, type Hair, makeHair } from './real/strandMaterial';
+import type { Fur } from './real/fur';
+import { dropFur, dropStrands, type Hair, makeFur, makeHair } from './real/strandMaterial';
 import type { Strands } from './real/strands';
 import { clamp } from './frame';
 import type { Detail, Recipe } from './recipe';
@@ -53,12 +54,12 @@ function getWorker(): Worker | null {
   }
   if (worker) {
     worker.onmessage = (
-      event: MessageEvent<{ id: number; data?: SculptData; rest?: Rest; strands?: Strands; error?: string }>,
+      event: MessageEvent<{ id: number; data?: SculptData; rest?: Rest; strands?: Strands; fur?: Fur; error?: string }>,
     ) => {
-      const { id, data, rest, strands, error } = event.data;
+      const { id, data, rest, strands, fur, error } = event.data;
       const job = waiting.get(id);
       waiting.delete(id);
-      if (data && rest) job?.resolve({ data, rest, ...(strands ? { strands } : {}) });
+      if (data && rest) job?.resolve({ data, rest, ...(strands ? { strands } : {}), ...(fur ? { fur } : {}) });
       else job?.reject(new Error(error ?? 'The figure could not be built'));
     };
     worker.onerror = () => {
@@ -242,6 +243,7 @@ export async function buildHumanoid(
     (b) => {
       geometryOf(b.data).dispose();
       dropStrands(b.strands);
+      dropFur(b.fur);
     },
   );
   const { data, rest, strands } = built;
@@ -376,6 +378,11 @@ export async function buildHumanoid(
       sculpture.bones.head!.add(tie);
       own.push(tie.material);
     }
+  }
+  if (built.fur) {
+    const fur = makeFur(built.fur, sculpture.mesh, material.figure);
+    inner.add(fur.mesh);
+    own.push(fur);
   }
   const flex = skin && makeFlex(sculpture.bones, data.bones, rest.frame.armDir, rest.frame.headH / 2.33, look.body.muscle, 0.6 + 0.6 * clamp(look.body.belly), skin.uMuscle.value, skin.uShake.value);
   /** Everything soft follows the bones: muscles and hair. */

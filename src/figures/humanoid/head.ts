@@ -177,8 +177,8 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean, real
     });
   };
 
-  // The neck runs into the head on every shape.
-  shapes.push({
+  // The neck runs into the head on every sculpted shape. A real body has its own.
+  if (!real) shapes.push({
     ...skin,
     bone: 'neck',
     kind: 'limb',

@@ -3,7 +3,7 @@ import type { SculptData, V3 } from '../../sculpt';
 import { linearRgb } from '../../sculpt/field';
 import type { Frame } from '../frame';
 import { coversHair } from '../outfit';
-import type { BeardStyle, BrowShape, HairStyle, HumanoidLook } from '../types';
+import type { BeardStyle, BrowShape, HeadShape, HairStyle, HumanoidLook } from '../types';
 
 /**
  * Hair as strands, the way films do it: a few hundred guide hairs grow out of the scalp along a direction map, push
@@ -41,7 +41,8 @@ const REAL: ReadonlySet<HairStyle> = new Set<HairStyle>([
   'bald', 'short', 'messy', 'swept', 'curly', 'afro', 'bob', 'long', 'wavy', 'ponytail', 'topknot', 'bun', 'braids', 'braid', 'twintails',
   'mohawk', 'undercut', 'dreads', 'spiky', 'tonsure', 'mane', 'crest',
 ]);
-export const isStrandy = (look: HumanoidLook) => look.head.shape === 'human' && REAL.has(look.hair.style);
+const BALD_HEADS = new Set<HeadShape>(['mushroom', 'skull', 'machine']);
+export const isStrandy = (look: HumanoidLook) => !BALD_HEADS.has(look.head.shape) && REAL.has(look.hair.style);
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const sat = (v: number) => Math.max(0, Math.min(1, v));
@@ -366,17 +367,38 @@ export function browAt(kind: Exclude<BrowShape, 'none'>, t: number): { x: number
   };
 }
 
+/** Neutral places for a sculpted head, and which corners belong to its skin rather than to horns, eyes or a hat. */
+function skullMap(look: HumanoidLook, f: Frame, data: SculptData): { canon: Float32Array; onHead: Uint8Array } {
+  const { position, color, skinIndex, skinWeight, bones, surf } = data;
+  const count = position.length / 3;
+  const canon = new Float32Array(count * 3);
+  const onHead = new Uint8Array(count);
+  const head = bones.findIndex((b) => b.name === 'head');
+  const colors = [look.skin.color, look.skin.second].map((c) => linearRgb(c).map(Math.sqrt));
+  for (let i = 0; i < count; i++) {
+    for (const k of [0, 1, 2] as const) canon[i * 3 + k] = [0, 7.42, 0.45][k]! + ((position[i * 3 + k]! - f.skull[k]) / f.skullR[k]) * [0.77, 1.07, 1.05][k]!;
+    let share = 0;
+    for (let k = 0; k < 4; k++) if (skinIndex[i * 4 + k] === head) share += skinWeight[i * 4 + k]!;
+    const near = colors.some((c) => Math.hypot(...c.map((v, k) => v - color[i * 4 + k]! / 255)) < 0.16);
+    onHead[i] = share > 0.4 && near && surf[i * 4 + 2]! < 90 ? 1 : 0;
+  }
+  return { canon, onHead };
+}
+
 export function growStrands(look: HumanoidLook, f: Frame, data: SculptData, fine: boolean): Strands | undefined {
-  const { canon, blink, surf, position, normal, index } = data;
-  if (!canon || !blink) return undefined;
+  const { surf, position, normal, index } = data;
   const S = f.headH / 2.33;
+  const human = look.head.shape === 'human' && data.canon !== undefined;
+  // A sculpted head has no neutral body behind it, so places on it are measured from the middle of its skull.
+  const { canon, onHead } = human ? { canon: data.canon!, onHead: undefined } : skullMap(look, f, data);
+  const blink = data.blink ?? new Float32Array(position.length);
   const rnd = seeded(look.seed + 71);
   const SKIN = 15;
   const points = fine ? 16 : 8;
 
   // Which way the neutral head became this one: a scale and a shift per axis, plus what is left at the closest corners.
   const face: number[] = [];
-  const isSkin = (i: number) => surf[i * 4 + 3] === SKIN && canon[i * 3 + 1]! > 6;
+  const isSkin = (i: number) => (onHead ? onHead[i] === 1 : surf[i * 4 + 3] === SKIN) && canon[i * 3 + 1]! > 6;
   for (let i = 0; i < canon.length / 3; i++) if (isSkin(i)) face.push(i);
   if (face.length < 60) return undefined;
   const scale: P = [1, 1, 1];
@@ -725,7 +747,7 @@ export function growStrands(look: HumanoidLook, f: Frame, data: SculptData, fine
 
   // ------------------------------------------------------------------ Brows and lashes
   const dark = hair.map((v) => v * 0.45 + 0.004);
-  if (look.face.brows !== 'none') {
+  if (human && look.face.brows !== 'none') {
     const kind = look.face.brows;
     cover(
       (c) => {
@@ -745,7 +767,7 @@ export function growStrands(look: HumanoidLook, f: Frame, data: SculptData, fine
       fine ? 90 : 20, Math.round(1500 * (fine ? 1 : 0.2)), dark, 0.6,
     );
   }
-  if (fine) {
+  if (fine && human) {
     // The skin along the rim of the lids moves most when the eyes shut.
     const long = look.face.lashes ? 0.15 : 0.085;
     for (const s of [1, -1] as const) {

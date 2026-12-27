@@ -1,8 +1,9 @@
 import {
   BufferAttribute, type Color, DataTexture, DoubleSide, FloatType, InstancedBufferAttribute, InstancedBufferGeometry, type IUniform, Matrix4, Mesh, MeshDepthMaterial, MeshDistanceMaterial,
-  MeshStandardMaterial, NearestFilter, type Object3D, type PerspectiveCamera, RGBADepthPacking, RGBAFormat, Vector2, Vector3,
+  MeshStandardMaterial, NearestFilter, type Object3D, type PerspectiveCamera, RGBADepthPacking, RGBAFormat, SkinnedMesh, Sphere, Vector2, Vector3,
 } from 'three';
 import { patchMaterial } from '@/three/patch';
+import type { Fur } from './fur';
 import type { Strands } from './strands';
 
 /**
@@ -123,6 +124,41 @@ const VERTEX_PROJECT = /* glsl */ `
 	transformed += ( inverse( mat3( modelViewMatrix ) ) * strandSide ) * position.x * 0.5 * strandWide;
 `;
 
+/** Fur: every hair grows from the skin, leans over along the direction map, and joins the tuft next to it. */
+const FUR_HEAD = /* glsl */ `
+attribute vec3 root;
+attribute vec3 grow;
+attribute vec3 flow;
+attribute vec4 dye;
+uniform float uWidth;
+uniform float uPixel;
+uniform float uTuft;
+varying vec4 vDye;
+varying vec3 vAlong;
+varying vec3 vOut;
+varying vec3 vHair;
+float strandRandom( float seed ) { return fract( sin( float( gl_InstanceID ) * 12.9898 + seed * 78.233 ) * 43758.5453 ); }
+vec3 furAt( float t, float size ) {
+	vec3 stray = vec3( strandRandom( 1.0 ), strandRandom( 2.0 ), strandRandom( 3.0 ) ) - 0.5;
+	vec3 cell = ( floor( root / uTuft ) + 0.5 ) * uTuft + flow * 0.8;
+	vec3 pull = cell - root;
+	pull -= grow * dot( pull, grow );
+	return root + grow * size * ( 0.62 * t - 0.3 * t * t ) + flow * t * ( 0.35 + 0.65 * t ) + stray * size * 0.55 * t + pull * 0.42 * t * t;
+}
+`;
+const FUR_BODY = /* glsl */ `
+	float strandT = position.y;
+	float furSize = length( flow );
+	vec3 transformed = furAt( strandT, furSize );
+	vec3 strandWay = normalize( furAt( strandT + 0.05, furSize ) - furAt( strandT - 0.05, furSize ) + vec3( 0.0, 1e-7, 0.0 ) );
+	vec3 furOut = grow;
+	#ifdef USE_SKINNING
+		mat4 furSkin = bindMatrixInverse * ( skinWeight.x * boneMatX + skinWeight.y * boneMatY + skinWeight.z * boneMatZ + skinWeight.w * boneMatW ) * bindMatrix;
+		strandWay = normalize( ( furSkin * vec4( strandWay, 0.0 ) ).xyz );
+		furOut = normalize( ( furSkin * vec4( grow, 0.0 ) ).xyz );
+	#endif
+`;
+
 const FRAGMENT_HEAD = /* glsl */ `
 varying vec4 vDye;
 varying vec3 vAlong;
@@ -190,6 +226,73 @@ void RE_Direct_Strand( const in IncidentLight directLight, const in vec3 geometr
 #define RE_Direct RE_Direct_Strand
 `;
 
+interface Flash {
+  uFlash: IUniform<Color>;
+  uFlashAmount: IUniform<number>;
+  uGrey: IUniform<number>;
+}
+
+/** The material that shows strands and the two that draw their shadows. */
+function strandMaterials(uniforms: Record<string, IUniform>, flash: Flash, fur: boolean) {
+  const [vertexHead, vertexBody] = fur ? [FUR_HEAD, FUR_BODY] : [VERTEX_HEAD, VERTEX_BODY];
+  const passOn = fur
+    ? `vDye = vec4( dye.rgb * dye.rgb, dye.a );
+	vAlong = strandView;
+	vOut = normalize( normalMatrix * furOut );
+	vHair = vec3( position.y, strandRandom( 5.0 ), 1.0 );`
+    : `vDye = vec4( dye.rgb * dye.rgb, dye.a );
+	vAlong = strandView;
+	vOut = normalize( normalMatrix * ( transformed - uMiddle ) );
+	if ( strandMore.w > 0.5 ) vOut = normalize( vOut * 0.35 + normalMatrix * gRope );
+	vHair = vec3( position.y, strandRandom( 5.0 ), strandMore.y );`;
+  const material = new MeshStandardMaterial({ roughness: fur ? 0.55 : 0.42, metalness: 0, side: DoubleSide });
+  patchMaterial(material, {
+    id: fur ? 'fur:v1' : 'strands:v1',
+    uniforms: { ...uniforms, uFlash: flash.uFlash, uFlashAmount: flash.uFlashAmount, uGrey: flash.uGrey },
+    vertex: [
+      ['#include <common>', `$&\n${vertexHead}`],
+      ['#include <beginnormal_vertex>', 'vec3 objectNormal = vec3( 0.0, 0.0, 1.0 );'],
+      ['#include <begin_vertex>', vertexBody],
+      [
+        '#include <project_vertex>',
+        `${VERTEX_PROJECT}\n\t${passOn}`,
+      ],
+    ],
+    fragment: [
+      ['#include <common>', `$&\n${FRAGMENT_HEAD}`],
+      [
+        '#include <map_fragment>',
+        `$&
+	gAlong = normalize( vAlong );
+	gOut = normalize( vOut );
+	// Little light reaches the roots, and strands that lie deep in a lock.
+	gInside = mix( 0.42, 1.0, smoothstep( 0.0, 0.5, vHair.x ) ) * mix( 0.6, 1.0, vHair.y );
+	diffuseColor.rgb = vDye.rgb;
+	diffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ), uGrey );`,
+      ],
+      ['#include <normal_fragment_begin>', `vec3 normal = normalize( normalize( normalize( vViewPosition ) - gAlong * dot( normalize( vViewPosition ), gAlong ) ) + 1.4 * gOut );\nvec3 nonPerturbedNormal = normal;`],
+      ['#include <lights_physical_pars_fragment>', `$&\n${LIGHT}`],
+      ['#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= gInside * 0.85;\nreflectedLight.indirectSpecular *= gInside * 0.4;`],
+      ['#include <emissivemap_fragment>', 'totalEmissiveRadiance = mix( totalEmissiveRadiance, uFlash, uFlashAmount );'],
+    ],
+  });
+  // Shadows need the same curves.
+  const casts = <M extends MeshDepthMaterial | MeshDistanceMaterial>(m: M) =>
+    patchMaterial(m, {
+      id: fur ? 'fur-shadow:v1' : 'strand-shadow:v1',
+      uniforms,
+      vertex: [
+        ['#include <common>', `$&\n${vertexHead}`],
+        ['#include <begin_vertex>', vertexBody],
+        ['#include <project_vertex>', VERTEX_PROJECT.replace('uWidth *', 'uWidth * 2.2 *')],
+      ],
+    });
+  const depth = casts(new MeshDepthMaterial({ depthPacking: RGBADepthPacking, side: DoubleSide }));
+  const distance = casts(new MeshDistanceMaterial({ side: DoubleSide }));
+
+  return { material, depth, distance };
+}
+
 const ribbons = new Map<number, { position: BufferAttribute; index: BufferAttribute }>();
 /** A strip of the given number of pieces: x is the side, y runs from root to tip. */
 function ribbon(pieces: number) {
@@ -241,6 +344,23 @@ export function dropStrands(s: Strands | undefined) {
   shared.delete(s);
 }
 
+/** From far away a part of the strands is enough, each a little wider. `full` is how many pixels tall it is with all of them. */
+function fewer(mesh: Mesh<InstancedBufferGeometry>, uniforms: { uWidth: IUniform<number>; uPixel: IUniform<number> }, width: number, strands: number, tall: number, full: number): Mesh['onBeforeRender'] {
+  const size = new Vector2();
+  const at = new Vector3();
+  return (renderer, _scene, camera) => {
+    const target = renderer.getRenderTarget();
+    const height = target ? target.height : renderer.getDrawingBufferSize(size).y;
+    const lens = (camera as PerspectiveCamera).projectionMatrix.elements[5]!;
+    uniforms.uPixel.value = (0.75 * 2) / (lens * height);
+    at.setFromMatrixPosition(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+    const pixels = (tall * mesh.matrixWorld.getMaxScaleOnAxis() * lens * height) / (2 * Math.max(0.01, -at.z));
+    const share = Math.min(1, Math.max(0.12, pixels / full));
+    mesh.geometry.instanceCount = Math.ceil(strands * share);
+    uniforms.uWidth.value = width / Math.sqrt(share);
+  };
+}
+
 export interface Hair {
   mesh: Mesh<InstancedBufferGeometry, MeshStandardMaterial>;
   blink: IUniform<number>;
@@ -253,7 +373,7 @@ export function makeHair(
   s: Strands,
   headAt: readonly [number, number, number],
   chestAt: readonly [number, number, number],
-  flash: { uFlash: IUniform<Color>; uFlashAmount: IUniform<number>; uGrey: IUniform<number> },
+  flash: Flash,
 ): Hair {
   const { geometry, guide } = share(s);
   const fine = s.points > 10;
@@ -268,55 +388,7 @@ export function makeHair(
     uHeadAt: { value: new Vector3(...headAt) },
     uMiddle: { value: new Vector3(0, 0.55 * s.unit, 0) },
   };
-  const material = new MeshStandardMaterial({ roughness: 0.42, metalness: 0, side: DoubleSide });
-  patchMaterial(material, {
-    id: 'strands:v1',
-    uniforms: { ...uniforms, uFlash: flash.uFlash, uFlashAmount: flash.uFlashAmount, uGrey: flash.uGrey },
-    vertex: [
-      ['#include <common>', `$&\n${VERTEX_HEAD}`],
-      ['#include <beginnormal_vertex>', `${VERTEX_BODY}\nvec3 objectNormal = vec3( 0.0, 0.0, 1.0 );`],
-      ['#include <begin_vertex>', ''],
-      [
-        '#include <project_vertex>',
-        `${VERTEX_PROJECT}
-	vDye = vec4( dye.rgb * dye.rgb, dye.a );
-	vAlong = strandView;
-	vOut = normalize( normalMatrix * ( transformed - uMiddle ) );
-	if ( strandMore.w > 0.5 ) vOut = normalize( vOut * 0.35 + normalMatrix * gRope );
-	vHair = vec3( position.y, strandRandom( 5.0 ), strandMore.y );`,
-      ],
-    ],
-    fragment: [
-      ['#include <common>', `$&\n${FRAGMENT_HEAD}`],
-      [
-        '#include <map_fragment>',
-        `$&
-	gAlong = normalize( vAlong );
-	gOut = normalize( vOut );
-	// Little light reaches the roots, and strands that lie deep in a lock.
-	gInside = mix( 0.42, 1.0, smoothstep( 0.0, 0.5, vHair.x ) ) * mix( 0.6, 1.0, vHair.y );
-	diffuseColor.rgb = vDye.rgb;
-	diffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ), uGrey );`,
-      ],
-      ['#include <normal_fragment_begin>', `vec3 normal = normalize( normalize( normalize( vViewPosition ) - gAlong * dot( normalize( vViewPosition ), gAlong ) ) + 1.4 * gOut );\nvec3 nonPerturbedNormal = normal;`],
-      ['#include <lights_physical_pars_fragment>', `$&\n${LIGHT}`],
-      ['#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= gInside * 0.85;\nreflectedLight.indirectSpecular *= gInside * 0.4;`],
-      ['#include <emissivemap_fragment>', 'totalEmissiveRadiance = mix( totalEmissiveRadiance, uFlash, uFlashAmount );'],
-    ],
-  });
-  // Shadows need the same curves.
-  const casts = <M extends MeshDepthMaterial | MeshDistanceMaterial>(m: M) =>
-    patchMaterial(m, {
-      id: 'strand-shadow:v1',
-      uniforms,
-      vertex: [
-        ['#include <common>', `$&\n${VERTEX_HEAD}`],
-        ['#include <begin_vertex>', VERTEX_BODY],
-        ['#include <project_vertex>', VERTEX_PROJECT.replace('uWidth *', 'uWidth * 2.2 *')],
-      ],
-    });
-  const depth = casts(new MeshDepthMaterial({ depthPacking: RGBADepthPacking, side: DoubleSide }));
-  const distance = casts(new MeshDistanceMaterial({ side: DoubleSide }));
+  const { material, depth, distance } = strandMaterials(uniforms, flash, false);
 
   const mesh = new Mesh(geometry, material);
   mesh.customDepthMaterial = depth;
@@ -325,21 +397,9 @@ export function makeHair(
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.raycast = () => {};
-  const size = new Vector2();
+  const wide = uniforms.uWidth.value;
+  mesh.onBeforeRender = fewer(mesh, uniforms, wide, s.strands, 2.4 * s.unit, fine ? 420 : 90);
   const at = new Vector3();
-  mesh.onBeforeRender = (renderer, _scene, camera) => {
-    const target = renderer.getRenderTarget();
-    const height = target ? target.height : renderer.getDrawingBufferSize(size).y;
-    const lens = (camera as PerspectiveCamera).projectionMatrix.elements[5]!;
-    uniforms.uPixel.value = (0.75 * 2) / (lens * height);
-    // From far away a part of the strands is enough, each a little wider.
-    at.setFromMatrixPosition(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
-    const scale = mesh.matrixWorld.getMaxScaleOnAxis();
-    const pixels = (2.4 * s.unit * scale * lens * height) / (2 * Math.max(0.01, -at.z));
-    const share = Math.min(1, Math.max(0.12, pixels / (fine ? 420 : 90)));
-    geometry.instanceCount = Math.ceil(s.strands * share);
-    uniforms.uWidth.value = (s.unit * (fine ? 0.0088 : 0.036)) / Math.sqrt(share);
-  };
 
   const inverse = new Matrix4();
   const back = new Matrix4().makeTranslation(-chestAt[0], -chestAt[1], -chestAt[2]);
@@ -380,6 +440,56 @@ export function makeHair(
       }
       before.copy(now);
     },
+    dispose() {
+      material.dispose();
+      depth.dispose();
+      distance.dispose();
+    },
+  };
+}
+
+const pelts = new WeakMap<Fur, InstancedBufferGeometry>();
+function furGeometry(fur: Fur): InstancedBufferGeometry {
+  let geometry = pelts.get(fur);
+  if (geometry) return geometry;
+  geometry = new InstancedBufferGeometry();
+  const strip = ribbon(fur.fine ? 4 : 2);
+  geometry.setAttribute('position', strip.position);
+  geometry.setIndex(strip.index);
+  geometry.setAttribute('root', new InstancedBufferAttribute(fur.root, 3));
+  geometry.setAttribute('grow', new InstancedBufferAttribute(fur.normal, 3));
+  geometry.setAttribute('flow', new InstancedBufferAttribute(fur.flow, 3));
+  geometry.setAttribute('dye', new InstancedBufferAttribute(fur.tint, 4, true));
+  geometry.setAttribute('skinIndex', new InstancedBufferAttribute(fur.skinIndex, 4));
+  geometry.setAttribute('skinWeight', new InstancedBufferAttribute(fur.skinWeight, 4));
+  geometry.instanceCount = fur.strands;
+  geometry.boundingSphere = new Sphere(new Vector3(), 1e4);
+  pelts.set(fur, geometry);
+  return geometry;
+}
+export function dropFur(fur: Fur | undefined) {
+  if (!fur) return;
+  pelts.get(fur)?.dispose();
+  pelts.delete(fur);
+}
+
+/** Fur on a figure. It shares the bones of the body. */
+export function makeFur(fur: Fur, body: SkinnedMesh, flash: Flash): { mesh: SkinnedMesh; dispose(): void } {
+  const geometry = furGeometry(fur);
+  const width = fur.unit * (fur.fine ? 0.0011 : 0.0055);
+  const uniforms = { uWidth: { value: width }, uPixel: { value: 0 }, uTuft: { value: fur.unit * (fur.fine ? 0.011 : 0.03) } };
+  const { material, depth, distance } = strandMaterials(uniforms, flash, true);
+  const mesh = new SkinnedMesh(geometry, material);
+  mesh.bind(body.skeleton, body.bindMatrix);
+  mesh.customDepthMaterial = depth;
+  mesh.customDistanceMaterial = distance;
+  mesh.frustumCulled = false;
+  mesh.castShadow = fur.fine;
+  mesh.receiveShadow = true;
+  mesh.raycast = () => {};
+  mesh.onBeforeRender = fewer(mesh, uniforms, width, fur.strands, 2.6 * fur.unit, fur.fine ? 900 : 260);
+  return {
+    mesh,
     dispose() {
       material.dispose();
       depth.dispose();

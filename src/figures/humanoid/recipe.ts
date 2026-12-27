@@ -35,6 +35,8 @@ export interface Recipe {
   face?: { map: FaceMap; drape: DrapeData };
   /** Real eyeballs, left and right, when the head is a real one. */
   eyes?: { at: V3; r: number }[];
+  /** A helmet or mask hides the whole head. */
+  covered: boolean;
   carry: { main: Carry; off: Carry };
   /** Bones that swing by themselves, from root to tip. */
   chains: { tail: string[]; cape: string[]; wings: string[] };
@@ -602,7 +604,7 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyDa
         head: { ...look.head, ears: 'none', horns: look.head.horns },
         hair: { ...look.hair, style: 'bald', beard: 'none' },
       }
-    : strandy && realHead
+    : strandy
       ? { ...look, hair: { ...look.hair, style: 'bald', beard: 'none' } }
       : look;
   const shapes: Shape[] = [];
@@ -827,6 +829,7 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyDa
     input,
     frame: f,
     ...(face ? { face } : {}),
+    covered: cap.hidesFace,
     carry: {
       main: CARRY[look.gear.main],
       off: look.gear.main === 'lute' ? 'empty' : CARRY[look.gear.off],
