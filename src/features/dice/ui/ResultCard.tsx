@@ -95,10 +95,14 @@ export function ResultCard({ result, look, who, color, onClose, children, classN
   const title = outcome.title === String(result.total) ? '' : outcome.title.replace(new RegExp(`^${result.total} `), '');
   // Often the sentence already says what changes.
   const effects = effectLines(result).filter((line) => !outcome.detail?.includes(line.split(' ').at(-1)!));
+  // A few dice stand beside the words, many get a line of their own.
+  const parts = (request.spec?.parts ?? request.modifiers ?? []).filter((p) => p.value !== 0).length;
+  const beside = result.dice.length > 0 && result.dice.length + parts <= 4;
+  const dice = <DiceLine result={result} look={look} size={beside ? 52 : title ? 36 : 42} />;
   return (
     <div className={cx('paper plaque plaque-frame relative bg-panel shadow-pop', className)}>
-      <div className="flex items-stretch gap-6 px-7 py-5">
-        <div className="grid min-w-24 content-center justify-items-center">
+      <div className="flex items-center gap-6 px-7 py-5">
+        <div className="grid min-w-20 content-center justify-items-center">
           <span className={cx('nums text-7xl leading-none font-extrabold tracking-tight', TITLE[outcome.tone])}>{result.total}</span>
           {request.target !== undefined && (
             <span className="mt-1 text-sm whitespace-nowrap text-soft">
@@ -107,14 +111,14 @@ export function ResultCard({ result, look, who, color, onClose, children, classN
           )}
         </div>
         <div className="grid min-w-0 flex-1 content-center gap-1.5">
-          <p className="flex items-center gap-2 pr-9 text-soft">
+          <p className={cx('flex items-center gap-2 text-soft', !beside && 'pr-9')}>
             {color && <span className="size-3 shrink-0 rounded-full" style={{ background: color }} />}
             {name && <strong className="truncate font-semibold text-ink">{name}</strong>}
             <span className="truncate">{label}</span>
             {result.typed && <span className="rounded-full bg-raised px-2 text-sm whitespace-nowrap">Real dice</span>}
           </p>
           {title && <h2 className={cx('font-display text-4xl', TITLE[outcome.tone])}>{title}</h2>}
-          <DiceLine result={result} look={look} size={title ? 36 : 42} />
+          {!beside && result.dice.length + parts > 0 && dice}
           {(outcome.detail || effects.length > 0) && (
             <p className="max-w-[60ch] text-soft">
               {outcome.detail}
@@ -123,6 +127,7 @@ export function ResultCard({ result, look, who, color, onClose, children, classN
           )}
           {children}
         </div>
+        {beside && <div className="shrink-0 pr-7">{dice}</div>}
       </div>
       {onClose && <IconButton icon={X} label="Put the dice away" size="sm" onClick={onClose} className="absolute top-2 right-2" />}
     </div>
