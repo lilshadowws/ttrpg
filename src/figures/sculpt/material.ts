@@ -9,6 +9,7 @@ import {
   type Side,
   UnsignedByteType,
 } from 'three';
+import { patchMaterial } from '@/three/patch';
 
 /**
  * One physically based material for everything the toolkit makes. Colour, roughness, metalness, glow
@@ -334,25 +335,26 @@ export function createFigureMaterial(o: FigureMaterialOptions = {}): FigureMater
     uFlashAmount: { value: 0 },
     uGrey: { value: 0 },
   };
-  m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, m.figure, { uDetail: { value: detailVolume() } });
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_BODY}`);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${FRAGMENT_HEAD}`)
-      .replace('#include <color_fragment>', FRAGMENT_COLOR)
-      .replace(
+  return patchMaterial(m, {
+    id: 'figure:v1',
+    uniforms: { ...m.figure, uDetail: { value: detailVolume() } },
+    vertex: [
+      ['#include <common>', `$&\n${VERTEX_HEAD}`],
+      ['#include <begin_vertex>', `$&\n${VERTEX_BODY}`],
+    ],
+    fragment: [
+      ['#include <common>', `$&\n${FRAGMENT_HEAD}`],
+      ['#include <color_fragment>', FRAGMENT_COLOR],
+      [
         '#include <roughnessmap_fragment>',
         'float roughnessFactor = clamp( roughness * vSurf.x + figureD.z * uDetailAmount, 0.05, 1.0 );',
-      )
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * vSurf.y;')
-      .replace('#include <normal_fragment_maps>', FRAGMENT_NORMAL)
-      .replace('#include <emissivemap_fragment>', FRAGMENT_EMISSIVE)
-      .replace('#include <aomap_fragment>', FRAGMENT_AO);
-  };
-  m.customProgramCacheKey = () => 'figure-v1';
-  return m;
+      ],
+      ['#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * vSurf.y;'],
+      ['#include <normal_fragment_maps>', FRAGMENT_NORMAL],
+      ['#include <emissivemap_fragment>', FRAGMENT_EMISSIVE],
+      ['#include <aomap_fragment>', FRAGMENT_AO],
+    ],
+  });
 }
 
 let shared: FigureMaterial | undefined;

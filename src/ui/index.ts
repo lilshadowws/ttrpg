@@ -22,3 +22,4 @@ export { inline, Markdown } from './Markdown';
 export { ErrorBoundary } from './ErrorBoundary';
 export { GameEmblem, GameTag } from './game';
 export { ago } from './time';
+export { Disclosure } from './Disclosure';

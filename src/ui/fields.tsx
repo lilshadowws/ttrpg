@@ -219,7 +219,7 @@ export function Checkbox({ checked, onChange, children, disabled, className }: {
         checked={checked}
         disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
-        className="mt-1 size-5 shrink-0 cursor-pointer accent-(--ui-accent)"
+        className="mt-[calc((1lh-1.25rem)/2)] size-5 shrink-0 cursor-pointer accent-(--ui-accent)"
       />
       <span className="min-w-0">{children}</span>
     </label>

@@ -155,7 +155,10 @@ export interface Feature {
   text: string;
   level?: number;
   source?: string; // "Wizard", "Elf"
-  /** Limited uses, shown as pips on the sheet. */
+  /**
+   * Limited uses, shown as pips on the sheet. `per` is what gives them back: "rest", "short rest", "long rest",
+   * "session", "scene", "day", "dawn". A rest in `PlayRules.rests` names in `restores` what it brings back.
+   */
   uses?: { max: number; per: string };
   roll?: RollSpec;
 }
@@ -212,6 +215,8 @@ export interface PickField extends FieldBase {
   max: number;
   /** The same option may be taken more than once. */
   repeat?: boolean;
+  /** With `repeat`: how often each option may be taken. Options that are not listed have no limit. */
+  limits?: Record<string, number>;
   layout: 'cards' | 'list' | 'chips';
   suggested?: string[];
 }
@@ -271,13 +276,27 @@ export interface DerivedSheet {
   skills: { id: string; label: string; trait: string; modifier: number; trained: 0 | 0.5 | 1 | 2; roll: RollSpec }[];
   attacks: { id: string; name: string; attack?: RollSpec; damage?: RollSpec; range: string; text: string }[];
   features: Feature[];
+  /** Heading and help for `skills`, when the game calls them something else ("Experiences", "Moves"). */
+  skillsLabel?: string;
+  skillsHelp?: string;
   /** Spells, domain cards, songs... grouped for display. Ids point into `collection`. */
-  powers: { label: string; collection: string; ids: string[]; note?: string }[];
+  powers: {
+    label: string;
+    collection: string;
+    ids: string[];
+    note?: string;
+    /** How many of these can be ready at once: a Daggerheart loadout, prepared spells. */
+    limit?: number;
+    /** Rolls that belong to an option, by its id: the roll to cast it, a healing die, a saving throw. */
+    rolls?: Record<string, RollSpec[]>;
+  }[];
   proficiencies: { label: string; values: string[] }[];
   inventory: { id?: string; name: string; quantity: number; note?: string }[];
   /** Movement on the board. */
   speedFeet: number;
   size: Size;
+  /** Others that come along and can stand on the board: an animal companion, a familiar. */
+  companions?: Entity[];
 }
 
 export interface Vital {
@@ -437,10 +456,50 @@ export interface Ruleset extends RulesetData {
   /** Applies advantage (+n), disadvantage (-n) or neither to a roll the way this game does it. */
   withEdge(spec: RollSpec, edge: number): RollSpec;
   /** Suggested strength of an encounter for a party. */
-  encounter?(party: { level: number }[], foes: Entity[]): { label: string; detail: string; points: number; budget: number };
+  encounter?(party: { level: number }[], foes: Entity[]): EncounterRating;
+  /**
+   * What a hit does in this game: how much HP to lose or how many boxes to mark. Works for characters and
+   * for creatures. Pure: apply `changes` yourself.
+   */
+  takeDamage(target: DamageTarget, hit: DamageHit): DamageResult;
   /** Stronger or elemental versions of a foe (Twilight Sword colours, Daggerheart tiers). */
   variants?: { id: string; label: string; help: string; color?: string }[];
   applyVariant?(entity: Entity, variantId: string): Entity;
+}
+
+export interface EncounterRating {
+  label: string; // "A fair fight"
+  detail: string;
+  points: number;
+  budget: number;
+  /** For a gauge: 0 is trivial, 1 is exactly the budget, 2 is far too much. */
+  ratio: number;
+}
+
+export interface DamageTarget {
+  /** Current value of each vital, by Vital.id. */
+  vitals: Record<string, number>;
+  /** Highest value of each vital, by Vital.id. */
+  max: Record<string, number>;
+  /** Derived stats or entity stats, by id: thresholds, armour, resistances. */
+  stats?: Record<string, string>;
+}
+export interface DamageHit {
+  amount: number;
+  type?: string; // "fire", "physical"
+  critical?: boolean;
+  /** The person's own call: half, none or double, when a rule or the game master says so. */
+  adjust?: 'half' | 'none' | 'double';
+  /** Armour slots the target marks to soften the blow (Daggerheart). */
+  armor?: number;
+}
+export interface DamageResult {
+  /** Add `delta` to the current value of the vital. */
+  changes: { vital: string; delta: number }[];
+  title: string; // "Major damage: mark 2 Hit Points"
+  detail: string;
+  /** The target has fallen. */
+  down: boolean;
 }
 
 /** A file the user can import: homebrew, or content typed in from their own book. */
@@ -457,6 +516,10 @@ export interface ContentPack {
   conditions?: Condition[];
   /** Shown on the credits page while the pack is loaded. */
   licence?: Licence;
+  /** Where the options come from, when it is more than one place. Keys match RuleOption.source. */
+  sources?: Record<string, { label: string; licence: Licence }>;
+  /** True when this pack holds a game's whole set of options, so nothing is missing any more. */
+  complete?: boolean;
 }
 
 /* The module exports (src/rules/index.ts):

@@ -806,6 +806,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
       break;
     case 'dress':
       top(main, 0.009, 'shirt', false);
+      cover.torso = false;
       sleeves(main, 0.01 * T, 'shirt', trim);
       solids.push(
         skirt(f, fine, seed, {
@@ -1155,6 +1156,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
       bottoms(main, trim);
       const l = cloth(o.primary);
       top(l, 0.01, 'shirt', false);
+      cover.torso = false;
       add({
         ...l,
         layer: 'shirt',
