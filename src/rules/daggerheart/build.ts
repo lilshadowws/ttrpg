@@ -5,7 +5,7 @@ import { TRAITS } from './play';
 /** A number that an option changes: "+1 to Evasion", "+Proficiency to both thresholds". */
 export interface Bonus {
   /** 'evasion' 'armor' 'thresholds' 'major' 'severe' 'hp' 'stress' 'hope' 'proficiency' 'attack' 'damage'
-   * 'physical-damage' 'magic-damage' 'spellcast' 'experience', or a trait id. */
+   * 'physical-damage' 'magic-damage' 'spellcast' 'action' 'experience', or a trait id. */
   to: string;
   value: number;
   /** Multiply by this: 'level' 'tier' 'proficiency' 'spellcast' 'armor', or a trait id. */
@@ -14,6 +14,8 @@ export interface Bonus {
   when?: 'armored' | 'unarmored' | 'no-weapon';
   /** Only while this many cards of the domain are in the loadout. */
   domain?: { id: string; count: number };
+  /** Only for weapons with this range or a shorter one. */
+  within?: string;
 }
 
 /** A question an option asks when you take it: "Choose your element". */
@@ -31,6 +33,10 @@ export interface Ask {
   suggestions?: string[];
   /** Applied for every option that is picked. For Experiences, `to` is "experience". */
   bonus?: Bonus;
+  /** The bonus is this instead when only one option is picked: +2 to two Experiences, or +3 to one. */
+  alone?: number;
+  /** Only on ancestries: the feature it belongs to. A mixed ancestry has one feature of each. */
+  feature?: 0 | 1;
 }
 
 /** An attack that is not a weapon: claws, breath, a spell. */
@@ -48,6 +54,26 @@ export interface OwnAttack {
   when?: 'no-weapon';
   difficulty?: number;
   text?: string;
+  /** Only on subclasses: 1 foundation, 2 specialization, 3 mastery. */
+  stage?: number;
+  /** Only on ancestries: which of the two features it is. */
+  feature?: 0 | 1;
+}
+
+/** A roll that a card or a feature asks for: with a trait, or just dice for damage and healing. */
+export interface CardRoll {
+  name: string;
+  /** A trait id or 'spellcast'. */
+  trait?: string;
+  difficulty?: number;
+  attack?: boolean;
+  reaction?: boolean;
+  dice?: number[];
+  /** How many of each die: a number, 'proficiency', 'tier' or 'spellcast'. */
+  count?: number | string;
+  bonus?: number;
+  /** 'physical', 'magic', 'healing' or what else the dice are for. */
+  type?: string;
 }
 
 export interface Unarmored {
@@ -85,6 +111,8 @@ export interface Build {
   cardCaps: number[];
   cards: RuleOption[];
   loadout: RuleOption[];
+  /** How many cards can be ready at once. */
+  loadoutSize: number;
   primary?: RuleOption;
   secondary?: RuleOption;
   armor?: RuleOption;
@@ -97,6 +125,7 @@ export interface Build {
 export const tierOf = (level: number): number => (level >= 8 ? 4 : level >= 5 ? 3 : level >= 2 ? 2 : 1);
 export const traitLabel = (id: string): string => TRAITS.find((trait) => trait.id === id)?.label ?? id;
 export const LOADOUT = 5;
+export const RANGE_ORDER = ['melee', 'very-close', 'close', 'far', 'very-far'];
 
 export const experienceCount = (level: number): number => 2 + (level >= 2 ? 1 : 0) + (level >= 5 ? 1 : 0) + (level >= 8 ? 1 : 0);
 
@@ -200,9 +229,10 @@ export function readBuild(look: Lookup, choices: Choices): Build {
   const ready = picks(choices, 'loadout');
   const chosenLoadout = cards.filter((card) => ready.includes(card.id));
   const active = cards.filter((card) => !dataOf(card, 'vaulted', false));
-  const loadout = active.length <= LOADOUT ? active : chosenLoadout.length ? chosenLoadout.slice(0, LOADOUT) : active.slice(0, LOADOUT);
-
   const armor = look.get('armor', picked(choices, 'armor'));
+  const loadoutSize = LOADOUT + dataOf(armor, 'loadout', 0);
+  const loadout = active.length <= loadoutSize ? active : (chosenLoadout.length ? chosenLoadout : active).slice(0, loadoutSize);
+
   const primary = look.get('weapons', picked(choices, 'primary'));
   const secondary = look.get('weapons', picked(choices, 'secondary'));
   const community = look.get('communities', picked(choices, 'community'));
@@ -212,12 +242,13 @@ export function readBuild(look: Lookup, choices: Choices): Build {
   const add = (option: RuleOption | undefined, list: Bonus[] | undefined, source = option?.name ?? '') => {
     for (const bonus of list ?? []) bonuses.push({ source, bonus });
   };
-  const addOption = (option: RuleOption | undefined) => {
+  const addOption = (option: RuleOption | undefined, asks = asksOf(option)) => {
     add(option, dataOf<Bonus[]>(option, 'bonuses', []));
     if (!option) return;
-    for (const ask of asksOf(option)) {
-      for (const id of picks(choices, askId(option, ask))) {
-        if (ask.bonus?.to === 'experience') experienceBonus[id] = (experienceBonus[id] ?? 0) + ask.bonus.value;
+    for (const ask of asks) {
+      const answers = picks(choices, askId(option, ask));
+      for (const id of answers) {
+        if (ask.bonus?.to === 'experience') experienceBonus[id] = (experienceBonus[id] ?? 0) + (answers.length === 1 && ask.alone ? ask.alone : ask.bonus.value);
         else if (ask.bonus) add(option, [ask.bonus]);
         add(option, dataOf<Bonus[]>(look.get(ask.collection ?? '', id), 'bonuses', []));
       }
@@ -234,7 +265,12 @@ export function readBuild(look: Lookup, choices: Choices): Build {
   const featureBonuses = (option: RuleOption | undefined) => dataOf<Bonus[][]>(option, 'featureBonuses', []);
   add(first, featureBonuses(first)[0]);
   add(second, featureBonuses(second)[1]);
-  for (const option of new Set([first, second])) if (option) addOption({ ...option, data: { ...option.data, bonuses: [] } });
+  if (mixed) {
+    addOption(first, asksOf(first).filter((ask) => ask.feature !== 1));
+    addOption(second, asksOf(second).filter((ask) => ask.feature !== 0));
+  } else {
+    addOption(first);
+  }
   addOption(community);
   addOption(transformation);
   for (const card of loadout) addOption(card);
@@ -266,6 +302,7 @@ export function readBuild(look: Lookup, choices: Choices): Build {
     cardCaps,
     cards,
     loadout,
+    loadoutSize,
     primary,
     secondary,
     armor,
@@ -291,6 +328,8 @@ export interface Numbers {
   hope: number;
   /** What adds to a number, for explaining it. */
   why: (to: string) => { label: string; value: number }[];
+  /** Whether a bonus counts right now: armor on, enough cards of a domain, no weapon in hand. */
+  applies: (bonus: Bonus) => boolean;
 }
 
 export function numbersOf(look: Lookup, build: Build, choices: Choices): Numbers {
@@ -318,23 +357,7 @@ export function numbersOf(look: Lookup, build: Build, choices: Choices): Numbers
 
   let proficiency = 1 + (level >= 2 ? 1 : 0) + (level >= 5 ? 1 : 0) + (level >= 8 ? 1 : 0) + (build.counts.proficiency ?? 0);
   const amount = (bonus: Bonus): number => {
-    const per = (() => {
-      switch (bonus.per) {
-        case undefined:
-          return 1;
-        case 'level':
-          return level;
-        case 'tier':
-          return tier;
-        case 'proficiency':
-          return proficiency;
-        case 'spellcast':
-          return spellcast ? traits[spellcast] : 0;
-        default:
-          return traits[bonus.per] ?? 0;
-      }
-    })();
-    const value = bonus.value * per;
+    const value = bonus.value * times(bonus.per, build, { traits, proficiency, ...(spellcast ? { spellcast } : {}) });
     return bonus.half ? Math.ceil(value / 2) : value;
   };
   const sum = (to: string): number =>
@@ -408,21 +431,30 @@ export function numbersOf(look: Lookup, build: Build, choices: Choices): Numbers
     stress: clamp(6 + (build.counts.stress ?? 0) + sum('stress'), 1, 12),
     hope: clamp(6 + sum('hope'), 0, 12),
     why: (to) => why[to] ?? [],
+    applies,
   };
 }
 
-export function bonusTo(build: Build, numbers: Numbers, to: string): { label: string; value: number }[] {
-  const per = (bonus: Bonus): number => {
-    if (bonus.per === undefined) return 1;
-    if (bonus.per === 'level') return build.level;
-    if (bonus.per === 'tier') return build.tier;
-    if (bonus.per === 'proficiency') return numbers.proficiency;
-    if (bonus.per === 'spellcast') return numbers.spellcast ? numbers.traits[numbers.spellcast] : 0;
-    return numbers.traits[bonus.per] ?? 0;
-  };
+/** How many times a bonus counts: once, or for every level, tier, point of a trait. */
+export function times(per: number | string | undefined, build: Build, numbers: Pick<Numbers, 'traits' | 'proficiency' | 'spellcast'>): number {
+  if (per === undefined) return 1;
+  if (typeof per === 'number') return per;
+  if (per === 'level') return build.level;
+  if (per === 'tier') return build.tier;
+  if (per === 'proficiency') return numbers.proficiency;
+  if (per === 'spellcast') return numbers.spellcast ? numbers.traits[numbers.spellcast] : 0;
+  return numbers.traits[per] ?? 0;
+}
+
+/** Everything that adds to a kind of roll. `range` is the range of the weapon, if it is one. */
+export function bonusTo(build: Build, numbers: Numbers, to: string, range?: string): { label: string; value: number }[] {
+  const near = (within: string) => range !== undefined && RANGE_ORDER.indexOf(range) <= RANGE_ORDER.indexOf(within);
   return build.bonuses
-    .filter(({ bonus }) => bonus.to === to && !bonus.when && !bonus.domain)
-    .map(({ source, bonus }) => ({ label: source, value: bonus.half ? Math.ceil((bonus.value * per(bonus)) / 2) : bonus.value * per(bonus) }));
+    .filter(({ bonus }) => bonus.to === to && numbers.applies(bonus) && (!bonus.within || near(bonus.within)))
+    .map(({ source, bonus }) => {
+      const value = bonus.value * times(bonus.per, build, numbers);
+      return { label: source, value: bonus.half ? Math.ceil(value / 2) : value };
+    });
 }
 
 export function damageDice(sides: number[], count: number): DiceGroup[] {

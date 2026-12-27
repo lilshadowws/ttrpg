@@ -41,7 +41,8 @@ export interface PrintAtlas {
   spread: number;
 }
 
-const SPREAD = 0.2;
+/** One step from 0 to 1 in a distance picture, in picture widths. */
+export const SPREAD = 0.2;
 const FAR = 1e20;
 
 export const printKey = (options: PrintOptions): string =>
@@ -263,6 +264,17 @@ class Pen {
 /* ------------------------------------------------------------------------------------------- distance */
 
 let scratch: { outer: Float64Array; inner: Float64Array; f: Float64Array; z: Float64Array; v: Uint16Array } | null = null;
+
+/** Turns a drawing of any size into one distance picture, for emblems. */
+export function distancePicture(ctx: CanvasRenderingContext2D, size: number): DataTexture {
+  const data = new Uint8Array(size * size);
+  writeDistance(ctx.getImageData(0, 0, size, size).data, size, data, size, 0, 0);
+  const texture = new DataTexture(data, size, size, RedFormat, UnsignedByteType);
+  finish(texture);
+  texture.unpackAlignment = 1;
+  texture.colorSpace = NoColorSpace;
+  return texture;
+}
 
 /** Turns ink into distance (Felzenszwalb and Huttenlocher), keeping the soft edge of the canvas for accuracy. */
 function writeDistance(pixels: Uint8ClampedArray, size: number, out: Uint8Array, stride: number, x0: number, y0: number) {

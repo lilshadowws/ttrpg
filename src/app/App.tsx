@@ -2,6 +2,7 @@ import { useLayoutEffect } from 'react';
 import { RouterProvider } from 'react-router';
 import { useActiveGame } from '@/core/game';
 import { OverlayHost } from '@/ui';
+import { FileHost } from './FileHost';
 import { router } from './routes';
 
 /** Dyes the whole app in the colours of the chosen game. */
@@ -26,6 +27,7 @@ export function App() {
   return (
     <>
       <RouterProvider router={router} />
+      <FileHost />
       <OverlayHost />
     </>
   );
