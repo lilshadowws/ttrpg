@@ -6,6 +6,7 @@
  */
 import { registerEncounterIntents } from '@/features/board/encounter/intents';
 import { encounterSlice } from '@/features/board/encounter/slice';
+import { diceSlice } from '@/features/dice/session';
 import { registerSlice } from './engine';
 import { charactersSlice } from './slices/characters';
 import { countersSlice } from './slices/counters';
@@ -18,6 +19,7 @@ registerSlice(turnsSlice);
 registerSlice(countersSlice);
 registerSlice(logSlice);
 registerSlice(gmSlice);
+registerSlice(diceSlice);
 registerSlice(encounterSlice);
 registerEncounterIntents();
 // Online play: registerSlice(chatSlice); registerSlice(roomSlice);
