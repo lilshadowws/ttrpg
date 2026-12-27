@@ -29,7 +29,10 @@ export type Texture =
   | 'chain'
   | 'metal'
   | 'wood'
-  | 'hair';
+  | 'hair'
+  /** Scales and feathers for people. The plain ones are sized for big beasts. */
+  | 'fine-scales'
+  | 'down';
 
 export interface Look {
   /** Any CSS hex colour, such as '#c08a5a'. */

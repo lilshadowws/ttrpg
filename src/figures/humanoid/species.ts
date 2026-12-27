@@ -245,18 +245,6 @@ const HUMAN_HAIR: HairStyle[] = [
   'tonsure',
   'bald',
 ];
-const FEW_HAIR: HairStyle[] = [
-  'bald',
-  'short',
-  'messy',
-  'mohawk',
-  'ponytail',
-  'braids',
-  'long',
-  'dreads',
-  'crest',
-  'mane',
-];
 const ANIMAL_HAIR: HairStyle[] = [
   'bald',
   'messy',

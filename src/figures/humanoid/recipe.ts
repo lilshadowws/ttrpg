@@ -15,7 +15,8 @@ import { clamp, type Frame, lerp, measure, skeleton } from './frame';
 import { type Carry, CARRY, gear } from './gear';
 import { type FaceMap, head, type Tones } from './head';
 import { hair } from './hair';
-import { coversHair, girth, hat, mixHex, outfit, shade } from './outfit';
+import { mixHex, shade } from './color';
+import { coversHair, girth, hat, outfit } from './outfit';
 import type { HumanoidLook, SkinTexture } from './types';
 
 export type Detail = 'preview' | 'board';
@@ -35,9 +36,9 @@ export interface Recipe {
 
 const TEXTURE: Record<SkinTexture, Pick<Look, 'rough' | 'tex' | 'metal'>> = {
   skin: { rough: 0.56, tex: 'none' },
-  scales: { rough: 0.42, tex: 'scales' },
+  scales: { rough: 0.42, tex: 'fine-scales' },
   fur: { rough: 0.9, tex: 'fur' },
-  feathers: { rough: 0.8, tex: 'feathers' },
+  feathers: { rough: 0.8, tex: 'down' },
   stone: { rough: 0.86, tex: 'stone' },
   bark: { rough: 0.88, tex: 'bark' },
   metal: { rough: 0.36, metal: 0.9, tex: 'metal' },
@@ -610,6 +611,22 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail): Recipe {
       });
     }
   }
+  if (beastLegs === 'bird') {
+    // Feathers end above the ankle. Below, the legs have the colour of the beak.
+    shapes.push({
+      ...t.horn,
+      layer: 'body',
+      op: 'paint',
+      kind: 'cone',
+      a: mix3(f.knee, f.ankle, 0.42),
+      b: [f.ankle[0], -0.06 * T, 0.04 * T],
+      ra: 0.09 * T,
+      rb: 0.26 * T,
+      bone: 'shin.L',
+      blend: 0.006 * T,
+      mirror: true,
+    });
+  }
   // Furry legs on top of bare skin.
   if (beastLegs === 'hooves' && look.skin.texture === 'skin') {
     const fur: Look = { color: look.hair.color, rough: 0.92, tex: 'fur' };
@@ -640,8 +657,24 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail): Recipe {
   const top = head(bare, f, t, fine);
   shapes.push(...top.shapes);
   solids.push(...top.solids);
-  const locks = hair(bare, f, fine, coversHair(look.outfit.hat));
-  shapes.push(...locks.shapes, ...cap.shapes);
+  const under = coversHair(look.outfit.hat);
+  const locks = hair(bare, f, fine, under);
+  shapes.push(...locks.shapes);
+  if (under && look.outfit.hat !== 'hood' && locks.shapes.some((s) => s.layer === 'hair')) {
+    // Nothing may poke through the hat.
+    shapes.push({
+      color: look.hair.color,
+      layer: 'hair',
+      op: 'cut',
+      kind: 'box',
+      at: [0, f.skull[1] + f.skullR[1] * 1.42, 0],
+      size: [f.skullR[0] * 4, f.skullR[1] * 2, f.skullR[2] * 4],
+      round: 0,
+      bone: 'head',
+      blend: 0.01 * T,
+    });
+  }
+  shapes.push(...cap.shapes);
   solids.push(...locks.solids, ...cap.solids, ...g.solids);
 
   const extra = [
