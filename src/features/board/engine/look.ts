@@ -23,6 +23,7 @@ import {
   type Object3D,
   type Mesh,
 } from 'three';
+import { propMaterial, type PropMaterial } from '@/figures/props/materials';
 import { cloneWithPatches, patchMaterial, surface, type SurfaceName, type SurfaceOptions } from '@/three';
 import { noise2 } from '../model/rng';
 import { clearLine, type PlacedLight, type SightGrid } from '../model/sight';
@@ -169,6 +170,17 @@ export class BoardLook {
     let material = this.materials.get(key);
     if (!material) {
       material = this.adopt(cloneWithPatches(surface(name, options)), sinks);
+      this.materials.set(key, material);
+    }
+    return material;
+  }
+
+  /** The material of a prop or wall part, made ready for the board. */
+  part(name: PropMaterial, wall = false): MeshStandardMaterial {
+    const key = `part|${name}|${wall}`;
+    let material = this.materials.get(key);
+    if (!material) {
+      material = this.adopt(cloneWithPatches(propMaterial(name, wall ? 'world' : 'triplanar')), wall);
       this.materials.set(key, material);
     }
     return material;
