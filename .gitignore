@@ -9,3 +9,7 @@ playwright-report
 .DS_Store
 *.log
 *.tsbuildinfo
+
+# Content packs with other people's content stay on your own computer
+private-packs/*
+!private-packs/README.md
