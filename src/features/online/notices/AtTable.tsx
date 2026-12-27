@@ -1,32 +1,45 @@
 import { useLocation } from 'react-router';
-import { useIsGm } from '@/core/session/hooks';
+import { useIsGm, useViewer } from '@/core/session/hooks';
+import { useSessionTab } from '@/core/shell';
+import { usePref } from '@/core/storage';
 import { cx } from '@/ui';
-import { ShownHandout } from '../handouts/ShownHandout';
+import { HeldUp, ShownHandout } from '../handouts/ShownHandout';
 import { AtTheDoor } from '../people/PeoplePanel';
 import { useGuests } from '../state';
-import { ChatBubbles } from './ChatBubbles';
+import { ChatBubbles, Narration } from './ChatBubbles';
 import { OwnCharacters } from './OwnCharacters';
 import { RaisedHands } from './RaisedHands';
 
-/** What can appear on top of the screen while a table is open, wherever the person is in the app. */
+/**
+ * What can appear on top of the screen while a table is open, wherever the person is in the app. On the table it
+ * stays on the board: --side is the width of the side panel, --low its height on a phone.
+ */
 export default function AtTable() {
   const { pathname } = useLocation();
+  const viewer = useViewer();
+  const [panel] = usePref('play.panel', true);
+  const tab = useSessionTab();
+  const playing = pathname.startsWith('/play/');
+  const beside = playing && panel && viewer?.role !== 'spectator';
   return (
-    <>
-      {/* Beside the board while playing, and away from the navigation everywhere else. */}
+    <div
+      className={cx('contents', beside && 'max-md:[--low:calc((100dvh-3.75rem)*0.55)] md:[--side:25rem]')}
+    >
       <div
         className={cx(
-          'pointer-events-none fixed z-30 grid w-88 max-w-[92vw] gap-2.5',
-          pathname.startsWith('/play/') ? 'top-19 left-4' : 'top-4 right-4',
+          'pointer-events-none fixed z-30 flex w-88 max-w-[92vw] flex-col gap-2.5',
+          playing ? 'bottom-[calc(var(--low,0px)+1.25rem)] left-4' : 'top-4 right-4',
         )}
       >
-        <Door />
+        {!(beside && tab === 'people') && <Door />}
         <RaisedHands />
+        <HeldUp />
         <OwnCharacters />
+        <ChatBubbles />
       </div>
+      <Narration />
       <ShownHandout />
-      <ChatBubbles />
-    </>
+    </div>
   );
 }
 

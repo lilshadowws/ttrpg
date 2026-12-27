@@ -1,6 +1,6 @@
 import { EyeOff } from 'lucide-react';
 import { useEffect } from 'react';
-import { useSlice, useViewer } from '@/core/session/hooks';
+import { useIsGm, useSlice, useViewer } from '@/core/session/hooks';
 import type { Handout } from '@/core/sync/slices/room';
 import { Button, Dialog, Markdown } from '@/ui';
 import { useSeatKey } from '../chat/state';
@@ -9,35 +9,38 @@ import { HandoutPicture, HandoutView } from './HandoutView';
 import { putAway } from './showing';
 import { markRead, useHandoutMemory, useHandoutUi, useWhoSees } from './state';
 
-/** What the game master holds up right now, on every screen that may show it. */
-export function ShownHandout() {
+function useShowing() {
   const room = useSlice('room');
-  const viewer = useViewer();
-  const seatKey = useSeatKey();
-  const audience = useGuests().some((guest) => guest.stage === 'in');
   const showing = room?.showing ?? null;
   const handout = showing ? room?.handouts[showing.id] : undefined;
+  return showing && handout ? { turn: showing.turn, handout } : null;
+}
+
+/** People on other devices or on a second screen look at it there. */
+const useAudience = () => useGuests().some((guest) => guest.stage === 'in');
+
+/** What the game master holds up right now, on every screen that may show it. */
+export function ShownHandout() {
+  const showing = useShowing();
+  const viewer = useViewer();
+  const seatKey = useSeatKey();
+  const audience = useAudience();
   const closed = useHandoutUi((state) => (seatKey ? state.closed[seatKey] : undefined));
   useHandoutMemory();
 
-  const open = Boolean(handout && showing && closed !== showing.turn);
+  const handout = showing && closed !== showing.turn ? showing.handout : null;
   useEffect(() => {
-    if (open && handout && seatKey) markRead(seatKey, [handout]);
-  }, [open, handout, seatKey]);
-  if (!open || !handout || !showing || !viewer || !seatKey) return null;
+    if (handout && seatKey) markRead(seatKey, [handout]);
+  }, [handout, seatKey]);
+  if (!handout || !showing || !viewer || !seatKey) return null;
 
-  const close = () =>
-    useHandoutUi.setState((state) => ({ closed: { ...state.closed, [seatKey]: showing.turn } }));
   if (viewer.role === 'spectator') return <OnTheWall handout={handout} />;
-  if (viewer.role === 'gm') {
-    // On a screen of their own, the players see it large. Here it would only be in the way.
-    if (audience) return <HeldUp handout={handout} />;
-    return (
-      <Dialog open size="lg" title={handout.title} onClose={() => void putAway()}>
-        <HandoutView handout={handout} />
-      </Dialog>
-    );
-  }
+  // The players see it large on a screen of their own. Here it would only be in the way.
+  if (viewer.role === 'gm' && audience) return null;
+  const close = () => {
+    if (viewer.role === 'gm') void putAway();
+    else useHandoutUi.setState((state) => ({ closed: { ...state.closed, [seatKey]: showing.turn } }));
+  };
   return (
     <Dialog open size="lg" title={handout.title} onClose={close}>
       <HandoutView handout={handout} />
@@ -46,19 +49,27 @@ export function ShownHandout() {
 }
 
 /** A reminder for the game master that everybody is looking at something. */
-function HeldUp({ handout }: { handout: Handout }) {
-  const audience = useWhoSees(handout.visibility);
+export function HeldUp() {
+  const showing = useShowing();
+  const isGm = useIsGm();
+  const audience = useAudience();
+  if (!showing || !isGm || !audience) return null;
+  return <HoldingUp handout={showing.handout} />;
+}
+
+function HoldingUp({ handout }: { handout: Handout }) {
+  const readers = useWhoSees(handout.visibility);
   return (
     <div
       role="status"
-      className="paper fixed bottom-6 left-1/2 z-30 flex max-w-[min(36rem,92vw)] -translate-x-1/2 animate-rise items-center gap-4 rounded-card bg-panel py-2 pr-2 pl-4 shadow-pop"
+      className="paper pointer-events-auto flex animate-rise items-center gap-3 rounded-card bg-panel py-2.5 pr-2.5 pl-4 shadow-pop"
     >
-      <p className="min-w-0">
-        <strong className="block truncate font-semibold">You hold up “{handout.title}”</strong>
-        <span className="block text-sm text-soft">{audience}</span>
+      <p className="min-w-0 flex-1">
+        <strong className="line-clamp-2 font-semibold">You hold up “{handout.title}”</strong>
+        <span className="block text-sm text-soft">{readers}</span>
       </p>
-      <Button size="sm" variant="primary" icon={EyeOff} onClick={() => void putAway()}>
-        Put it away
+      <Button size="sm" icon={EyeOff} onClick={() => void putAway()}>
+        Put away
       </Button>
     </div>
   );

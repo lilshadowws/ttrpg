@@ -121,7 +121,7 @@ function Invitation({ invite }: { invite: Invite }) {
       <div className="flex items-start justify-between gap-6">
         <div>
           <h1 className="font-display text-5xl">
-            {seats.length > 0 ? 'Welcome back' : 'You are invited'}
+            {seats.some((seat) => seat.sessionId) ? 'Welcome back' : 'You are invited'}
           </h1>
           <p className="mt-2 text-soft">
             Table <span className="nums font-semibold text-ink">{formatRoomCode(code)}</span>

@@ -43,8 +43,10 @@ export function PickCharacter({
       viewer.role === 'gm' ? ownerId === null : isWaiting(session, character.id),
     )
     .map(({ ownerId, character }) => {
-      const keptFor = ownerId ? session.participants[ownerId]?.name : undefined;
-      return { character, keptFor: keptFor && !NOBODY_YET.test(keptFor) ? keptFor : undefined };
+      const seat = ownerId ? session.participants[ownerId]?.name : undefined;
+      // A seat without a player's name carries a number, or the name of the character.
+      const named = seat && !NOBODY_YET.test(seat) && seat !== character.name;
+      return { character, keptFor: named ? seat : undefined };
     });
   const mayTake = viewer.role === 'gm' || Boolean(room?.freeCharacters);
 
@@ -67,12 +69,12 @@ export function PickCharacter({
   };
 
   return (
-    <div className={cx('grid gap-8', className)}>
+    <div className={cx('@container grid gap-8', className)}>
       {mayTake && waiting.length > 0 && (
         <section>
           <SectionTitle>Ready to play</SectionTitle>
           <p className="mt-1 text-soft">These characters are at the table and wait for a player.</p>
-          <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="mt-4 grid gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
             {waiting.map(({ character, keptFor }) => (
               <li key={character.id}>
                 <CharacterCard
@@ -115,7 +117,7 @@ export function PickCharacter({
             Make one now, step by step. The table stays open, and you bring the character here when it is done.
           </EmptyState>
         ) : (
-          <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="mt-4 grid gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
             {mine.map((character) => {
               const entry = atTable[character.id];
               return (

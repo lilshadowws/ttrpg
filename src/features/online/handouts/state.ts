@@ -68,3 +68,12 @@ export function whoSees(visibility: Visibility, people: Record<Id, Participant>)
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
   return `${list} can see it`;
 }
+
+/** The words of a text, without the signs that make them bold or start a heading. For previews. */
+export const plainWords = (markdown: string): string =>
+  markdown
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^\s*(?:#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
+    .replace(/(\*\*|__|\*|`)(?=\S)([^*`]*?\S)\1/g, '$2')
+    .replace(/\s+/g, ' ')
+    .trim();

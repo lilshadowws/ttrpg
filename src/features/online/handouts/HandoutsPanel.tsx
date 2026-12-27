@@ -10,7 +10,7 @@ import { useSeatKey } from '../chat/state';
 import { HandoutEditor } from './HandoutEditor';
 import { HandoutView } from './HandoutView';
 import { holdUp, putAway } from './showing';
-import { markRead, useHandoutMemory, useHandouts, useIsNew, useWhoSees } from './state';
+import { markRead, plainWords, useHandoutMemory, useHandouts, useIsNew, useWhoSees } from './state';
 
 /** Letters, maps and portraits that lie on the table. The game master makes them and holds them up. */
 export default function HandoutsPanel() {
@@ -111,7 +111,7 @@ function HandoutCard({
         {onEdit ? (
           <p className="text-sm text-soft">{audience}</p>
         ) : (
-          handout.text && <p className="line-clamp-2 text-sm text-soft">{handout.text}</p>
+          handout.text && <p className="line-clamp-2 text-sm text-soft">{plainWords(handout.text)}</p>
         )}
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
           {fresh && <Badge tone="accent">New</Badge>}

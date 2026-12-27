@@ -106,6 +106,8 @@ const HEARTBEAT = 5 * 60 * 1_000;
  */
 export const reopen = (sessionId: string): Promise<boolean> =>
   inTurn(async () => {
+    // Asked twice in a row, this window must not take the table away from itself.
+    if (current?.table.id === sessionId && getBackend() === current.backend) return true;
     const table = await hostedTables.get(sessionId);
     if (!table || table.reach === 'nobody') return false;
     if (Date.now() - table.updatedAt > STILL_OPEN) return false;

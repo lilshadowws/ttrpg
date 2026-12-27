@@ -91,7 +91,7 @@ export function HandoutEditor({ handout, onClose }: { handout?: Handout; onClose
           <TextInput value={title} maxLength={120} onChange={(event) => setTitle(event.target.value)} />
         </Field>
         <Field label="Text" hint="**Two stars** make text bold, *one star* makes it slanted, and # starts a heading.">
-          <TextArea rows={6} value={text} maxLength={20_000} onChange={(event) => setText(event.target.value)} />
+          <TextArea rows={4} value={text} maxLength={20_000} onChange={(event) => setText(event.target.value)} />
         </Field>
         <div className="grid gap-2">
           <span className="font-semibold">Who can see it</span>
@@ -189,12 +189,12 @@ function PictureField({
       />
       <label
         htmlFor={id}
-        className="grid min-h-36 cursor-pointer place-items-center rounded-card p-3 text-center text-soft peer-focus-visible:outline-2 peer-focus-visible:outline-accent"
+        className="grid min-h-32 cursor-pointer place-items-center rounded-card p-3 text-center text-soft peer-focus-visible:outline-2 peer-focus-visible:outline-accent"
       >
         {busy ? (
           <Spinner label="Getting the picture ready" />
         ) : picture ? (
-          <img src={picture} alt="" className="max-h-64 max-w-full rounded-control object-contain" />
+          <img src={picture} alt="" className="max-h-52 max-w-full rounded-control object-contain" />
         ) : (
           <span className="grid justify-items-center gap-1.5">
             <ImagePlus size={30} />
