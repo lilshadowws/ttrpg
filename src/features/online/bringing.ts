@@ -38,11 +38,14 @@ async function withPictureAside(character: Character): Promise<Character> {
   }
 }
 
-/** Brings a character from the library of this device to the open table, for this person or for someone beside them. */
-export async function bringCharacter(saved: Character, ownerId?: string): Promise<Verdict> {
+/**
+ * Brings a character from the library of this device to the open table: for whoever holds the device, for someone
+ * else, or with null for nobody yet.
+ */
+export async function bringCharacter(saved: Character, ownerId?: string | null): Promise<Verdict> {
   const backend = getBackend();
   if (!backend) return refuse('You are not at a table.');
-  const owner = ownerId ?? backend.getViewer().id;
+  const owner = ownerId === undefined ? backend.getViewer().id : ownerId;
   const character = await withPictureAside(saved);
   if (backend.kind === 'client') {
     try {
@@ -56,7 +59,7 @@ export async function bringCharacter(saved: Character, ownerId?: string): Promis
     type: 'characters/add',
     payload: { character, ownerId: owner },
   });
-  return verdict.ok ? makeMain(backend, owner, character.id) : verdict;
+  return verdict.ok && owner ? makeMain(backend, owner, character.id) : verdict;
 }
 
 /** Takes a character that is at the table already and that nobody plays. */

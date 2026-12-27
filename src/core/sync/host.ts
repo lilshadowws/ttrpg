@@ -172,6 +172,7 @@ export class HostBackend extends LocalBackend {
       const now = this.getState().participants;
       if (now === participants) return;
       participants = now;
+      this.sendRemovedHome();
       this.guestsChanged();
     });
     options.exchange.start();
@@ -242,13 +243,17 @@ export class HostBackend extends LocalBackend {
       seats: Object.fromEntries(Object.entries(seats).filter(([key]) => !keys.includes(key))),
       removed: [...new Set([...removed, ...keys])],
     });
-    for (const key of keys) {
-      const guest = this.guests.get(key);
-      if (!guest) continue;
+  }
+
+  /** Whoever is no longer among the people at the table is not connected to it either. They may join again. */
+  private sendRemovedHome(): void {
+    const { participants } = this.getState();
+    for (const guest of [...this.guests.values()]) {
+      if (guest.stage !== 'in' || guest.as !== 'player' || !guest.viewer) continue;
+      if (participants[guest.viewer.id]) continue;
+      this.guests.delete(guest.key);
       guest.link.close('removed' satisfies Goodbye);
-      this.guests.delete(key);
     }
-    this.guestsChanged();
   }
 
   /** Lets everyone who was removed try again. */

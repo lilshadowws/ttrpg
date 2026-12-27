@@ -1,4 +1,5 @@
 import type { Verdict } from '@/core/session';
+import type { Character } from '@/core/types/character';
 import { toast } from '@/ui';
 import { useOnline } from './state';
 
@@ -23,6 +24,14 @@ export async function stopOnline(): Promise<void> {
 /** A player gets up from the table. */
 export async function leaveTable(): Promise<void> {
   (await import('./joining')).leave();
+}
+
+/**
+ * Brings a character from this device's library to the open table, with its picture and the homebrew it needs.
+ * It goes to whoever holds the device, to the given person, or with null to nobody yet.
+ */
+export async function bringCharacter(character: Character, ownerId?: string | null): Promise<Verdict> {
+  return (await import('./bringing')).bringCharacter(character, ownerId);
 }
 
 const SECOND_WINDOW = 'tabletop-second-window';

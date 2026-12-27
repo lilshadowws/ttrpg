@@ -1,28 +1,34 @@
 import { Check, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { GiMeeple } from 'react-icons/gi';
 import { useSession, useSlice, useViewer } from '@/core/session/hooks';
-import type { Verdict } from '@/core/session/types';
+import type { SessionState, Verdict } from '@/core/session/types';
 import { useAssetUrl, useCollection } from '@/core/storage';
 import { isWaiting } from '@/core/sync/slices/room';
 import type { Character } from '@/core/types/character';
-import { confirm, cx, EmptyState, LinkButton, SectionTitle, Spinner, toast } from '@/ui';
+import { confirm, cx, LinkButton, SectionTitle, Spinner, toast } from '@/ui';
 import { bringCharacter, takeCharacter } from '../bringing';
 
 /** Seats that the game master set up without a name are called this. */
 const NOBODY_YET = /^Player \d+$/;
 
+const ReadyHeroes = lazy(() => import('./ReadyHeroes'));
+
+/** The creator opens on top of the table, and brings the finished hero back to it. */
+const creatorAddress = (sessionId: string, ownerId: string | null) =>
+  `/characters/new?then=${encodeURIComponent(`/play/${sessionId}?bring=:id${ownerId ? `&for=${ownerId}` : ''}`)}`;
+
 /**
- * Who do you play? Shows the characters in this device's library that fit the game of the open table, and those at
- * the table that wait for someone.
+ * Who do you play? Shows the characters at the table that wait for someone, those in this device's library that fit
+ * the game, and finished heroes for people who want to start right away.
  */
 export function PickCharacter({
   forId,
   onPick,
   className,
 }: {
-  /** The participant who gets the character. Default: whoever holds this device. */
-  forId?: string;
+  /** The participant who gets the character, or null for nobody yet. Default: whoever holds this device. */
+  forId?: string | null;
   /** Called with the character's id once it is at the table. */
   onPick?: (characterId: string) => void;
   className?: string;
@@ -35,7 +41,8 @@ export function PickCharacter({
   const [busy, setBusy] = useState<string | null>(null);
   if (!session || !viewer || !atTable) return null;
 
-  const owner = forId ?? viewer.id;
+  const owner = forId === undefined ? viewer.id : forId;
+  const person = owner ? session.participants[owner] : undefined;
   const mine = library?.filter((character) => character.gameId === session.gameId);
   // On another device this includes those that the game master keeps at a seat for somebody.
   const waiting = Object.values(atTable)
@@ -48,14 +55,21 @@ export function PickCharacter({
       const named = seat && !NOBODY_YET.test(seat) && seat !== character.name;
       return { character, keptFor: named ? seat : undefined };
     });
-  const mayTake = viewer.role === 'gm' || Boolean(room?.freeCharacters);
+  const mayTake = person !== undefined && (viewer.role === 'gm' || Boolean(room?.freeCharacters));
 
-  const pick = async (character: Character, work: () => Promise<Verdict>) => {
-    setBusy(character.id);
-    const verdict = await work();
-    setBusy(null);
-    if (verdict.ok) onPick?.(character.id);
-    else toast({ text: verdict.reason, tone: 'bad' });
+  /** `work` resolves to the id of the character once it is at the table, or says why it is not. */
+  const pick = async (id: string, work: () => Promise<Verdict>, characterId = () => id) => {
+    setBusy(id);
+    try {
+      const verdict = await work();
+      if (verdict.ok) onPick?.(characterId());
+      else toast({ text: verdict.reason, tone: 'bad' });
+    } catch (error) {
+      console.error('This character could not come to the table', error);
+      toast({ text: 'That did not work. Try it again.', tone: 'bad' });
+    } finally {
+      setBusy(null);
+    }
   };
   const take = async (character: Character, keptFor?: string) => {
     const sure =
@@ -65,16 +79,21 @@ export function PickCharacter({
         body: `${character.name} is kept for ${keptFor}. Take the character only if that is you.`,
         action: `Play ${character.name}`,
       }));
-    if (sure) await pick(character, () => takeCharacter(character.id, owner));
+    if (sure && owner) await pick(character.id, () => takeCharacter(character.id, owner));
   };
+  const makeOne = (
+    <LinkButton to={creatorAddress(session.id, owner)} size="sm" icon={Plus}>
+      Make a new one
+    </LinkButton>
+  );
 
   return (
     <div className={cx('@container grid gap-8', className)}>
       {mayTake && waiting.length > 0 && (
         <section>
-          <SectionTitle>Ready to play</SectionTitle>
-          <p className="mt-1 text-soft">These characters are at the table and wait for a player.</p>
-          <ul className="mt-4 grid gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
+          <SectionTitle>At the table already</SectionTitle>
+          <p className="mt-1 text-soft">These characters wait for a player.</p>
+          <ul className={LIST}>
             {waiting.map(({ character, keptFor }) => (
               <li key={character.id}>
                 <CharacterCard
@@ -89,49 +108,24 @@ export function PickCharacter({
           </ul>
         </section>
       )}
-      <section>
-        <SectionTitle
-          actions={
-            mine && mine.length > 0 ? (
-              <LinkButton to="/characters/new" size="sm" icon={Plus}>
-                Make a new one
-              </LinkButton>
-            ) : undefined
-          }
-        >
-          From your library
-        </SectionTitle>
-        {!mine ? (
-          <Spinner className="mt-4" />
-        ) : mine.length === 0 ? (
-          <EmptyState
-            icon={GiMeeple}
-            title="No character for this game yet"
-            className="mt-4 !py-9"
-            action={
-              <LinkButton to="/characters/new" variant="primary" icon={Plus}>
-                Make a character
-              </LinkButton>
-            }
-          >
-            Make one now, step by step. The table stays open, and you bring the character here when it is done.
-          </EmptyState>
-        ) : (
-          <ul className="mt-4 grid gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
+      {mine && mine.length > 0 && (
+        <section>
+          <SectionTitle actions={makeOne}>From your library</SectionTitle>
+          <ul className={LIST}>
             {mine.map((character) => {
               const entry = atTable[character.id];
               return (
                 <li key={character.id}>
                   <CharacterCard
                     character={character}
-                    here={entry?.ownerId === owner}
+                    here={entry !== undefined && entry.ownerId === owner}
                     busy={busy === character.id}
-                    disabled={
-                      busy !== null || (entry !== undefined && entry.ownerId !== null)
-                    }
+                    disabled={busy !== null || (entry !== undefined && entry.ownerId !== null)}
                     onPick={() =>
-                      void pick(character, () =>
-                        entry ? takeCharacter(character.id, owner) : bringCharacter(character, owner),
+                      void pick(character.id, () =>
+                        entry && owner
+                          ? takeCharacter(character.id, owner)
+                          : bringCharacter(character, owner),
                       )
                     }
                   />
@@ -139,11 +133,39 @@ export function PickCharacter({
               );
             })}
           </ul>
-        )}
+        </section>
+      )}
+      <section>
+        <SectionTitle actions={mine?.length === 0 && makeOne}>Ready heroes</SectionTitle>
+        <p className="mt-1 text-soft">
+          Finished, so you can play right away. You can change everything about them later.
+        </p>
+        <Suspense fallback={<Spinner label="Calling the heroes" className="mt-4" />}>
+          <ReadyHeroes
+            gameId={session.gameId}
+            color={person?.color ?? viewerColor(session, viewer.id)}
+            busy={busy}
+            onPick={(id, make) => {
+              let made = id;
+              void pick(
+                id,
+                async () => {
+                  const character = await make();
+                  made = character.id;
+                  return bringCharacter(character, owner);
+                },
+                () => made,
+              );
+            }}
+          />
+        </Suspense>
       </section>
     </div>
   );
 }
+
+const LIST = 'mt-4 grid gap-3 @xl:grid-cols-2 @4xl:grid-cols-3';
+const viewerColor = (session: SessionState, id: string) => session.participants[id]?.color ?? '#8f7fc0';
 
 function CharacterCard({
   character,
