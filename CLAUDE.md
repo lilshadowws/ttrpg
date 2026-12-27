@@ -46,6 +46,10 @@ The stand-in pages are there to be replaced.
 - **Adding to the session state**: write a `Slice` in your folder (see `src/core/session/slices/turns.ts`), declare its
   actions and state on `SessionActions` and `SessionSlices`, and register it in `src/core/session/slices.ts`.
   Reducers are pure. Dice, ids and times are made before dispatch. Hidden things carry `visibility`.
+- **One step for undo**: wrap several dispatches in `together(async () => { … })`. Slices with `keepOnUndo` stay as they are when somebody undoes.
+- **Boards** from `@/features/board`: `putOnTable(board)`, `addFoes([entityId])`, `findBoards(gameId, tags)`, `openBoardPicker()`,
+  `useTokenPicture(tokenId)`, `useFigurePicture(figure)`. A board changes through a `BoardPatch` (see `model/edit.ts`), in the editor as well as at a table.
+- **Addresses with a job**: `/play?board=<own board>`, `/play?adventure=<id>`, `/boards?show=<key>`.
 - **Live things that are not saved** (pings, drags, rulers): `sendEvent` and `useSessionEvent`.
 - **Files**: `exportRecords([{ kind: 'characters', id }], name)` from `@/core/files` saves records with their pictures as one
   file. Dropping it on the app, or `openFile(file)`, shows what is in it and brings it back. `pickFile(accept)` asks for a file,
@@ -56,6 +60,7 @@ The stand-in pages are there to be replaced.
   empty unless `ruleset.needsPack`.
 - **Figures**: `buildFigure(spec, options)` from `@/figures` gives a three.js Group with `play`, `update`, `dispose`.
   1 unit is one 5-foot square, the origin is between the feet, looking towards +Z.
+- **Offline**: the build writes `sw.js` with a list of all files (`server/offline.ts`). `useOffline()` from `@/core/offline` tells how far it is.
 - **Shell slots**: `registerShellSlot('root' | 'status' | 'session', part)` from `@/core/shell`.
 
 ## 3D
@@ -116,6 +121,9 @@ Words in the interface are short and plain: verbs on buttons, no exclamation mar
 Explain a rule the moment a beginner needs it. Label games with `GameMeta.name` only.
 
 ## Git
+
+A push to `claude/project-thread-0qb4de` publishes the app to https://lilshadowws.github.io/ttrpg/ (`.github/workflows/pages.yml`).
+Private content packs lie in `private-packs/`, which git ignores. They must never get into the repository or the published build.
 
 Work on your own branch, based on `claude/project-thread-0qb4de`, and merge that branch into yours often. Push small,
 working steps. The foundation merges finished parts into the shared branch. If you add a dependency, commit
