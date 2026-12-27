@@ -37,6 +37,10 @@ export default tseslint.config(
     },
   },
   {
+    files: ['server/serviceWorker.js'],
+    languageOptions: { globals: { ...globals.serviceworker, __FILES__: 'readonly' } },
+  },
+  {
     // Everything here has to run without React and without the DOM, so a host can use it.
     files: ['src/core/session/**/*.ts', 'src/rules/**/*.ts'],
     ignores: ['src/core/session/store.ts', 'src/core/session/hooks.ts', '**/*.test.ts'],

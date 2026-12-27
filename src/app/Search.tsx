@@ -1,5 +1,5 @@
 import { ArrowUpRight, Search as SearchIcon } from 'lucide-react';
-import { Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type { IconType } from 'react-icons';
 import { GiCardboardBox, GiCog, GiD10, GiDiceEightFacesEight, GiGraduateCap, GiMeeple, GiPassport, GiRollingDices, GiRoundTable, GiSaveArrow, GiTreasureMap } from 'react-icons/gi';
 import { useNavigate } from 'react-router';
@@ -10,9 +10,11 @@ import { useShortcut } from '@/core/shortcuts';
 import { useCollection, type StoredDoc } from '@/core/storage';
 import type { Character } from '@/core/types/character';
 import { catalogue, search, type Entry, type Shelf } from '@/features/compendium/catalogue';
-import { EntryPage } from '@/features/compendium/Entry';
 import type { GameId, Ruleset } from '@/rules/types';
-import { cx, Dialog, Drawer, Kbd, LinkButton } from '@/ui';
+import { cx, Dialog, Drawer, Kbd, LinkButton, Spinner } from '@/ui';
+
+// The page of a creature has a 3D figure on it, and the first screen should not wait for that.
+const EntryPage = lazy(() => import('@/features/compendium/Entry').then((part) => ({ default: part.EntryPage })));
 
 const useSearch = create<{ open: boolean; peek: { shelf: Shelf; entry: Entry } | null }>(() => ({ open: false, peek: null }));
 
@@ -196,7 +198,9 @@ function Peek({ gameId, shelf, entry }: { gameId: GameId; shelf: Shelf; entry: E
         </LinkButton>
       }
     >
-      <EntryPage ruleset={ruleset} shelf={shelf} entry={entry} />
+      <Suspense fallback={<Spinner className="m-6" />}>
+        <EntryPage ruleset={ruleset} shelf={shelf} entry={entry} />
+      </Suspense>
     </Drawer>
   );
 }

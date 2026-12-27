@@ -326,7 +326,8 @@ export class Stage {
       this.timer.update(now);
       if (!this.visible) return;
       const real = this.timer.getDelta();
-      const delta = Math.min(real, 0.1);
+      // The first picture can carry a time from before the start, so the step may never run backwards.
+      const delta = Math.min(Math.max(real, 0), 0.1);
       this.time += delta;
       if (this.options.onDemand && !this.dirty) return;
       this.dirty = false;
