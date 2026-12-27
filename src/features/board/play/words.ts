@@ -67,7 +67,9 @@ export function cellName(board: Pick<Board, 'width'>, x: number, z: number): str
   return `${letters}${Math.floor(z) + 1}`;
 }
 
-export function listWords(names: readonly string[]): string {
+/** "Ana, Bo and Cy". A long list ends with how many are left out. */
+export function listWords(names: readonly string[], most = 8): string {
   if (names.length < 2) return names[0] ?? '';
+  if (names.length > most) return `${names.slice(0, most - 1).join(', ')} and ${names.length - most + 1} more`;
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }

@@ -12,8 +12,8 @@ export function BoardCanvas({ onReady, label, children }: { onReady: (view: Boar
   });
   return (
     <div className="absolute inset-0" role="group" aria-label={label}>
+      {/* No mood here: the board sets its own, from the time of day and the ground. */}
       <StageView
-        mood="tavern"
         background="mood"
         className="h-full"
         onStage={(stage) => {

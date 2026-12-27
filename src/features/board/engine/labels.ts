@@ -27,6 +27,13 @@ interface Label {
   signature: string;
   at: Vector3;
   shown: boolean;
+  /** Its size on the screen, read once after it changed. */
+  width: number;
+  height: number;
+  /** Where it belongs on the screen, and how far it was pushed up to lie free. */
+  x: number;
+  y: number;
+  push: number;
 }
 
 export type FloatTone = 'harm' | 'heal' | 'miss' | 'crit' | 'note';
@@ -67,7 +74,7 @@ export class Labels {
       const element = document.createElement('div');
       element.className = 'absolute left-0 top-0 flex w-max flex-col items-center gap-1 will-change-transform';
       this.element.append(element);
-      label = { element, signature: '', at: new Vector3(), shown: true };
+      label = { element, signature: '', at: new Vector3(), shown: true, width: 0, height: 0, x: 0, y: 0, push: 0 };
       this.labels.set(id, label);
     }
     const signature = JSON.stringify(info);
@@ -105,6 +112,7 @@ export class Labels {
       parts.push(track);
     }
     label.element.replaceChildren(...parts);
+    label.width = 0;
   }
 
   has(id: string) {
@@ -156,20 +164,48 @@ export class Labels {
   }
 
   update(camera: PerspectiveCamera) {
-    for (const { element, at, shown } of this.labels.values()) if (shown) this.move(element, at, camera, '-100%');
-    for (const { element, at } of this.floats) this.move(element, at, camera, '-100%');
+    const drawn: Label[] = [];
+    for (const label of this.labels.values()) {
+      if (!label.shown || !this.project(label.element, label.at, camera)) continue;
+      label.x = place.x;
+      label.y = place.y;
+      if (label.width === 0) {
+        label.width = label.element.offsetWidth;
+        label.height = label.element.offsetHeight;
+      }
+      drawn.push(label);
+    }
+    // Labels of figures side by side would cover each other: the ones farther back move up.
+    drawn.sort((a, b) => b.y - a.y);
+    drawn.forEach((label, i) => {
+      let top = label.y;
+      for (let turn = 0; turn < 8; turn++) {
+        let free = top;
+        for (let k = 0; k < i; k++) {
+          const other = drawn[k];
+          if (Math.abs(other.x - label.x) * 2 >= other.width + label.width + 6) continue;
+          const low = other.y - other.push;
+          if (top > low - other.height - 2 && top - label.height < low + 2) free = Math.min(free, low - other.height - 3);
+        }
+        if (free === top) break;
+        top = free;
+      }
+      const push = Math.min(label.y - top, 110);
+      label.push = Math.abs(push - label.push) < 0.5 ? push : label.push + (push - label.push) * 0.3;
+      label.element.style.transform = `translate(${label.x.toFixed(1)}px, ${(label.y - label.push).toFixed(1)}px) translate(-50%, -100%)`;
+      label.element.style.zIndex = String(i + 1);
+    });
+    for (const { element, at } of this.floats) if (this.project(element, at, camera)) element.style.transform = `translate(${place.x.toFixed(1)}px, ${place.y.toFixed(1)}px) translate(-50%, -100%)`;
   }
 
-  private move(element: HTMLElement, at: Vector3, camera: PerspectiveCamera, up: string) {
+  /** Where a point is on the screen, in `place`. False when it lies behind the camera. */
+  private project(element: HTMLElement, at: Vector3, camera: PerspectiveCamera): boolean {
     point.copy(at).project(camera);
-    if (point.z > 1) {
-      element.style.visibility = 'hidden';
-      return;
-    }
-    element.style.visibility = '';
-    const x = (point.x * 0.5 + 0.5) * this.width;
-    const y = (0.5 - point.y * 0.5) * this.height;
-    element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, ${up})`;
+    const seen = point.z <= 1;
+    element.style.visibility = seen ? '' : 'hidden';
+    place.x = (point.x * 0.5 + 0.5) * this.width;
+    place.y = (0.5 - point.y * 0.5) * this.height;
+    return seen;
   }
 
   dispose() {
@@ -180,6 +216,7 @@ export class Labels {
 }
 
 const point = new Vector3();
+const place = { x: 0, y: 0 };
 
 function make(tag: string, className: string, text?: string): HTMLElement {
   const element = document.createElement(tag);

@@ -4,7 +4,7 @@
  */
 
 import { newId } from '@/core/ids';
-import { allowed, dispatch, onSessionEvent, sendEvent, subscribeSession, type SessionEvent } from '@/core/session';
+import { allowed, dispatch, onSessionEvent, sendEvent, subscribeSession, together, type SessionEvent } from '@/core/session';
 import type { Ruleset } from '@/rules/types';
 import { toast } from '@/ui';
 import type { BoardSignals } from '../encounter/actions';
@@ -23,7 +23,7 @@ import { brushCells, cellIndex, clampTo, facingTo, footprint, hexAt, hexCentre, 
 import { defaultMode, isHostile, movementLeft, moveOptionsFor, opportunities, pathFeet, reachOf, speedOf, type Reach, type ReachNode } from '../model/movement';
 import { roomCells } from '../model/rooms';
 import type { Board, Id, MoveMode, Point, Scene, Stroke, Token } from '../model/types';
-import { pickTarget, strikeArea, toggleRow, undoable } from './combat';
+import { pickTarget, removeFigures, strikeArea, toggleRow } from './combat';
 import { now, type Now } from './now';
 import { pictureOf } from './pictures';
 import { boardUi, pickTool, resetBoardUi, select, setBoardUi, shapeArea, toggle, useBoardUi } from './ui';
@@ -48,6 +48,12 @@ interface Lit {
 /** The director of the board that is on the screen, for parts outside of it. */
 let onStage: Director | null = null;
 export const director = () => onStage;
+
+/** Starts to run the board of a view. */
+export function direct(...parts: ConstructorParameters<typeof Director>): Director {
+  onStage = new Director(...parts);
+  return onStage;
+}
 
 export class Director {
   readonly view: BoardView;
@@ -86,7 +92,6 @@ export class Director {
         this.sync();
       }),
     );
-    onStage = this;
     this.sync();
   }
 
@@ -110,14 +115,11 @@ export class Director {
       this.putAway();
       resetBoardUi({ sceneId: newcomer ? null : boardUi().sceneId });
     }
-    let ui = boardUi();
     const present = (id: Id) => scene.tokens[id] !== undefined;
-    if (!ui.selected.every(present) || !ui.targets.every(present)) {
-      setBoardUi({ selected: ui.selected.filter(present), targets: ui.targets.filter(present) });
-      ui = boardUi();
-    }
+    const { selected, targets } = boardUi();
+    if (!selected.every(present) || !targets.every(present)) setBoardUi({ selected: selected.filter(present), targets: targets.filter(present) });
     this.takeTurns(at);
-    ui = boardUi();
+    const ui = boardUi();
     this.inside = ui.tool === 'area' && ui.area.at ? this.insideAt(scene, ui.area.at) : ui.tool === 'area' ? this.inside : [];
     const marked = ui.resolve ? ui.resolve.rows.map((row) => row.id) : [...ui.targets, ...this.inside];
     const picture = pictureOf(session, scene, viewer, {
@@ -450,7 +452,7 @@ export class Director {
       return true;
     }
     if ((event.key === 'Delete' || event.key === 'Backspace') && at.isGm && ui.selected.length) {
-      this.removeFigures(ui.selected);
+      void removeFigures(ui.selected);
       return true;
     }
     return false;
@@ -464,14 +466,6 @@ export class Director {
     const wanted = { x: token.x + dx * c + dz * s, z: token.z - dx * s + dz * c };
     const to = clampTo(board, token.size, snap(board.grid.kind, token.size, wanted));
     if (to.x !== token.x || to.z !== token.z) void this.walk(token, to);
-  }
-
-  removeFigures(ids: readonly Id[]) {
-    const names = ids.map((id) => this.at?.scene.tokens[id]?.name).filter(Boolean) as string[];
-    void dispatch({ type: 'encounter/removeTokens', payload: { ids: [...ids] } }).then((answer) => {
-      if (answer.ok) undoable(names.length === 1 ? `${names[0]} is off the board` : `${names.length} figures are off the board`);
-    });
-    select([]);
   }
 
   /* ------------------------------------------------------- carrying figures */
@@ -545,7 +539,9 @@ export class Director {
       if (!answer.ok) toast({ text: answer.reason, tone: 'bad' });
       return;
     }
-    for (const { one, to } of spots) await this.walk(one, to);
+    await together(async () => {
+      for (const { one, to } of spots) await this.walk(one, to);
+    });
   }
 
   /** Draws a frame around figures to choose them together. */

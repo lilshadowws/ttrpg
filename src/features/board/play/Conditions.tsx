@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { dispatch } from '@/core/session';
+import { dispatch, together } from '@/core/session';
 import type { Ruleset } from '@/rules/types';
 import { Chip, Dialog, Markdown, Segmented } from '@/ui';
 import { conditionsOf } from '../encounter/people';
@@ -48,13 +48,15 @@ export function ConditionDialog({ ids, ruleset, onClose }: { ids: readonly Id[];
                 style={on ? undefined : { boxShadow: `inset 0 0 0 1.5px ${condition.color}` }}
                 onMouseEnter={() => setReading(condition.id)}
                 onFocus={() => setReading(condition.id)}
-                onClick={() => {
-                  for (const token of tokens) {
-                    if (has(token, condition.id) !== on) continue;
-                    const end = until(lasts, token.id);
-                    void dispatch({ type: 'encounter/condition', payload: { id: token.id, on: !on, condition: { id: condition.id, name: condition.name, ...(end ? { until: end } : {}) } } });
-                  }
-                }}
+                onClick={() =>
+                  void together(async () => {
+                    for (const token of tokens) {
+                      if (has(token, condition.id) !== on) continue;
+                      const end = until(lasts, token.id);
+                      await dispatch({ type: 'encounter/condition', payload: { id: token.id, on: !on, condition: { id: condition.id, name: condition.name, ...(end ? { until: end } : {}) } } });
+                    }
+                  })
+                }
               >
                 {condition.name}
               </Chip>

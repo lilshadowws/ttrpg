@@ -144,6 +144,8 @@ interface BoardUi {
   names: 'all' | 'some' | 'none';
   /** The camera goes to whoever acts. */
   follow: boolean;
+  /** The open part of the game master's side panel. */
+  panel: 'figures' | 'add' | 'place';
 }
 
 const FIRST: BoardUi = {
@@ -165,6 +167,7 @@ const FIRST: BoardUi = {
   pin: null,
   names: 'some',
   follow: true,
+  panel: 'figures',
 };
 
 export const useBoardUi = create<BoardUi>(() => FIRST);
@@ -174,8 +177,8 @@ export const setBoardUi = useBoardUi.setState;
 
 /** Back to a clean slate, when the table, the scene or the person changes. */
 export function resetBoardUi(keep: Partial<BoardUi> = {}) {
-  const { area, pen, fog, cinema, names, follow } = boardUi();
-  setBoardUi({ ...FIRST, area: freeArea(area), pen, fog, cinema, names, follow, ...keep });
+  const { area, pen, fog, cinema, names, follow, panel } = boardUi();
+  setBoardUi({ ...FIRST, area: freeArea(area), pen, fog, cinema, names, follow, panel, ...keep });
 }
 
 /** The same shape, but no longer somebody's spell. */

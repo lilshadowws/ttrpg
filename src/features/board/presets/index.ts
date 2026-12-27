@@ -12,15 +12,21 @@ import type { Preset } from './types';
 export type { Preset } from './types';
 export { BLANKS };
 
-export const PRESETS: readonly Preset[] = [...PLACES, ...NATURE, ...DEPTHS];
+/** The ready boards as they stand on the shelf. */
+export const PRESET_GROUPS: readonly { id: string; label: string; presets: readonly Preset[] }[] = [
+  { id: 'places', label: 'Towns and buildings', presets: PLACES },
+  { id: 'nature', label: 'Out in the wild', presets: NATURE },
+  { id: 'depths', label: 'Ruins and dungeons', presets: DEPTHS },
+];
+
+export const PRESETS: readonly Preset[] = PRESET_GROUPS.flatMap((group) => group.presets);
 
 export function presetById(id: string): Preset | undefined {
   return PRESETS.find((one) => one.id === id) ?? BLANKS.find((one) => one.id === id);
 }
 
-export function presetsFor(gameId: string): Preset[] {
-  return PRESETS.filter((one) => !one.games || one.games.includes(gameId));
-}
+/** Whether a ready board was made for this game. */
+export const suits = (preset: Preset, gameId: string): boolean => !preset.games || preset.games.includes(gameId);
 
 /** Draws a ready board. Without a seed it always looks the same; a random one moves the trees around. */
 export function drawPreset(preset: Preset, gameId: string, seed: number | 'random' = seedFrom(preset.id)): Board {

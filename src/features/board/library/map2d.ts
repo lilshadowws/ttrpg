@@ -18,6 +18,8 @@ export interface MapOptions {
   props?: boolean;
   /** Little ink: white ground, black lines. */
   plain?: boolean;
+  /** The picture that lies over the ground, when the board has one. It has to be loaded already. */
+  picture?: CanvasImageSource | null;
 }
 
 type Ctx = CanvasRenderingContext2D;
@@ -57,6 +59,12 @@ export function drawMap(ctx: Ctx, board: Board, options: MapOptions) {
     ctx.drawImage(groundPicture(board, fine), 0, 0, board.width * scale, board.depth * scale);
     if (scale >= 11) laidLines(ctx, board, scale);
     drops(ctx, board, scale);
+  }
+  if (options.picture && board.backdrop) {
+    const { x, z, width, depth, opacity } = board.backdrop;
+    ctx.globalAlpha = opacity;
+    ctx.drawImage(options.picture, x * scale, z * scale, width * scale, depth * scale);
+    ctx.globalAlpha = 1;
   }
   if (grid) gridLines(ctx, board, scale, plain);
   if (props) {

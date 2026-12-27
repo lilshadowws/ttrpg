@@ -35,6 +35,7 @@ const TOOLS: ToolInfo[] = [
 function choose(tool: Tool) {
   if (tool === 'place') {
     // Creatures are chosen in the side panel and put down with a click.
+    setBoardUi({ panel: 'add' });
     openSessionTab('board');
     if (!boardUi().placing) return;
   }

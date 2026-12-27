@@ -10,7 +10,7 @@ import { conditionsOf, controls, turnsOf, valuesOf } from '../encounter/people';
 import { boardProfile } from '../model/games';
 import { defaultMode, movementLeft, speedOf } from '../model/movement';
 import type { MoveMode, Token } from '../model/types';
-import { openHarm, rollerOf, strike } from './combat';
+import { openHarm, removeFigures, rollerOf, setHidden, strike } from './combat';
 import { ConditionDialog } from './Conditions';
 import { deedsOf, type Deed } from './deeds';
 import { director } from './director';
@@ -329,7 +329,7 @@ function MoreMenu({ token, at, ruleset, onConditions }: { token: Token; at: Now;
         ] as MenuItem[])
       : []),
     ...(profile.concentration && token.concentration ? (['line', { label: `Stop concentrating on ${token.concentration}`, onSelect: () => void dispatch({ type: 'encounter/patchToken', payload: { id: token.id, patch: { concentration: undefined } } }) }] as MenuItem[]) : []),
-    ...(at.isGm ? (['line', { label: 'Take it off the board', icon: Trash2, danger: true, onSelect: () => director()?.removeFigures([token.id]) }] as MenuItem[]) : []),
+    ...(at.isGm ? (['line', { label: 'Take it off the board', icon: Trash2, danger: true, onSelect: () => void removeFigures([token.id]) }] as MenuItem[]) : []),
   ];
   return <Menu label="More" icon={MoreHorizontal} size="sm" items={items} />;
 }
@@ -394,13 +394,11 @@ function GroupBar({ tokens, at, ruleset }: { tokens: readonly Token[]; at: Now; 
           <Button
             size="sm"
             icon={EyeOff}
-            onClick={() => {
-              for (const id of ids) void dispatch({ type: 'encounter/patchToken', payload: { id, patch: { visibility: hidden ? undefined : 'gm' } } });
-            }}
+            onClick={() => void setHidden(ids, !hidden)}
           >
             {hidden ? 'Show to players' : 'Hide'}
           </Button>
-          <IconButton size="sm" icon={Trash2} label="Take them off the board" onClick={() => director()?.removeFigures(ids)} />
+          <IconButton size="sm" icon={Trash2} label="Take them off the board" onClick={() => void removeFigures(ids)} />
         </>
       )}
       {conditions && <ConditionDialog ids={ids} ruleset={ruleset} onClose={() => setConditions(false)} />}

@@ -1,9 +1,11 @@
 /** Puts boards and creatures on the table of the running session. */
 
-import { loadRuleset } from '@/rules';
+import { loadRuleset, withPacks } from '@/rules';
+import type { SavedPack } from '@/core/game';
 import { newId } from '@/core/ids';
 import { dispatch, getSession, together } from '@/core/session';
 import { sliceOf } from '@/core/session/engine';
+import { collection } from '@/core/storage';
 import type { Entity, Ruleset } from '@/rules/types';
 import { shownScene } from '../encounter/people';
 import { nextNumber, sceneFromBoard, startSpots, tokenFromEntity } from '../encounter/place';
@@ -12,6 +14,14 @@ import { freeSpots, isHostile, moveOptionsFor, reachOf } from '../model/movement
 import { VOID } from '../model/terrain';
 import type { Board, EncounterState, Id, Point, Scene, Side, Token } from '../model/types';
 import { heroesFor } from '../play/party';
+import { resetBoardUi } from '../play/ui';
+
+/** The rules with everything this person added to them. Screens that have a ruleset already pass it along instead. */
+async function rulesetFor(gameId: string): Promise<Ruleset> {
+  const [base, packs] = await Promise.all([loadRuleset(gameId), collection<SavedPack>('packs').list()]);
+  const mine = packs.filter((pack) => pack.gameId === gameId && pack.enabled !== false);
+  return mine.length ? withPacks(base, mine) : base;
+}
 
 const entitiesOf = (ruleset: Ruleset) => new Map<string, Entity>(ruleset.entities.map((entity) => [entity.id, entity]));
 
@@ -25,20 +35,24 @@ export interface PutOptions {
   show?: boolean;
   /** Brings the heroes along. Default true. */
   heroes?: boolean;
+  ruleset?: Ruleset;
 }
 
 /** Puts a board on the table, with its planned creatures and the heroes at its start. Resolves to the id of the scene. */
-export async function putOnTable(board: Board, { show = true, heroes = true }: PutOptions = {}): Promise<Id | null> {
+export async function putOnTable(board: Board, { show = true, heroes = true, ruleset: known }: PutOptions = {}): Promise<Id | null> {
   const session = getSession();
   if (!session) return null;
-  const ruleset = await loadRuleset(session.gameId);
+  const ruleset = known ?? (await rulesetFor(session.gameId));
   const scene = sceneFromBoard(board, entitiesOf(ruleset));
   if (heroes) {
     const party = Object.values(sliceOf(session, 'characters')).map((entry) => entry.character);
     for (const token of heroesFor(scene, party, ruleset, latestFigures(encounterNow()))) scene.tokens[token.id] = token;
   }
   const answer = await dispatch({ type: 'encounter/addScene', payload: { scene, show } });
-  return answer.ok ? scene.id : null;
+  if (!answer.ok) return null;
+  // The game master looks at it at once, also when nobody else does yet.
+  resetBoardUi({ sceneId: show ? null : scene.id });
+  return scene.id;
 }
 
 /** The figure each hero has now, so that a light or a mount comes along to the next scene. */
@@ -51,12 +65,12 @@ export function latestFigures(encounter: EncounterState | null): Map<Id, Token> 
 }
 
 /** Everyone in the party comes to this scene: those who are here go to the start, the others are added. */
-export async function bringEveryone(sceneId: Id): Promise<void> {
+export async function bringEveryone(sceneId: Id, known?: Ruleset): Promise<void> {
   const session = getSession();
   const encounter = encounterNow();
   const scene = encounter?.scenes[sceneId];
   if (!session || !encounter || !scene) return;
-  const ruleset = await loadRuleset(session.gameId);
+  const ruleset = known ?? (await rulesetFor(session.gameId));
   const here = Object.values(scene.tokens).filter((token) => token.kind === 'character' && token.status !== 'dead');
   const present = new Set(here.map((token) => token.characterId));
   const party = Object.values(sliceOf(session, 'characters')).map((entry) => entry.character);
@@ -86,6 +100,8 @@ export interface FoeOptions {
   hidden?: boolean;
   /** Where they stand. Left out: a good distance away from the heroes. */
   at?: Point;
+  /** Saves loading it, for screens that have it already. */
+  ruleset?: Ruleset;
 }
 
 /**
@@ -97,10 +113,10 @@ export async function addFoes(orders: readonly (string | FoeOrder)[], options: F
   const encounter = encounterNow();
   const scene = encounter && (options.sceneId ? encounter.scenes[options.sceneId] : shownScene(encounter));
   if (!session || !encounter || !scene) return [];
-  const entities = entitiesOf(await loadRuleset(session.gameId));
+  const entities = entitiesOf(options.ruleset ?? (await rulesetFor(session.gameId)));
   const side = options.side ?? 'foe';
   const work: Scene = { ...scene, tokens: { ...scene.tokens } };
-  const middle = options.at ?? meetingPoint(work, encounter, side);
+  const middle = options.at ?? friendsOf(work, side) ?? meetingPoint(work, encounter, side);
   const made: Token[] = [];
   const heroes = Object.values(work.tokens).filter((token) => isHostile(token, { side }));
   // Large ones first: they need the room.
@@ -127,6 +143,14 @@ export async function addFoes(orders: readonly (string | FoeOrder)[], options: F
   if (!made.length) return [];
   const answer = await dispatch({ type: 'encounter/addTokens', payload: { sceneId: scene.id, tokens: made } });
   return answer.ok ? made.map((token) => token.id) : [];
+}
+
+/** Where the last ones of this side were put, so that a group grows in one place. */
+function friendsOf(scene: Scene, side: Side): Point | null {
+  const last = Object.values(scene.tokens)
+    .filter((token) => token.side === side && token.kind === 'creature' && token.status === 'up')
+    .reduce<Token | null>((best, token) => (!best || token.addedAt > best.addedAt ? token : best), null);
+  return last && Date.now() - last.addedAt < 120_000 ? { x: last.x, z: last.z } : null;
 }
 
 /** A place that the heroes can walk to, about one long move away, with room around it. */

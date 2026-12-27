@@ -11,7 +11,7 @@ import type { BoardView } from './engine/view';
 import { ActorBar } from './play/ActorBar';
 import { BoardMenu } from './play/BoardMenu';
 import { listenForRolls } from './play/combat';
-import { Director } from './play/director';
+import { direct, type Director } from './play/director';
 import { HarmCard } from './play/HarmCard';
 import { useBoard } from './play/now';
 import { CreaturePage, PinCard } from './play/Pages';
@@ -55,7 +55,7 @@ function Stage({ gameId, onOpenCharacter }: { gameId: string } & BoardStageProps
       <BoardCanvas
         label="The board"
         onReady={(ready, controls) => {
-          const made = new Director(ready, controls, ruleset);
+          const made = direct(ready, controls, ruleset);
           director.current = made;
           setView(ready);
           return () => {

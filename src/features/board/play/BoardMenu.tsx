@@ -15,7 +15,7 @@ import { isHostile } from '../model/movement';
 import { freeSpots } from '../model/movement';
 import { roomCells } from '../model/rooms';
 import type { DoorState, LightSpec, Side, Token } from '../model/types';
-import { openHarm, undoable } from './combat';
+import { openHarm, removeFigures, undoable } from './combat';
 import { ConditionDialog } from './Conditions';
 import { director } from './director';
 import { useBoard, type Now } from './now';
@@ -183,7 +183,7 @@ function ForFigure({ at, token, ruleset, onConditions }: { at: Now; token: Token
               One more of these
             </Item>
           )}
-          <Item icon={Trash2} danger onClick={doing(() => director()?.removeFigures([token.id]))}>
+          <Item icon={Trash2} danger onClick={doing(() => void removeFigures([token.id]))}>
             Take it off the board
           </Item>
         </>

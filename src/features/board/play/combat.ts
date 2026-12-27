@@ -7,7 +7,7 @@
 
 import { loadDice, requestFromSpec, requestSpec, resolveRoll, type RollRequest, type RollResult } from '@/core/dice';
 import { newId } from '@/core/ids';
-import { dispatch, getBackend, getSession, subscribeSession, type SessionState } from '@/core/session';
+import { dispatch, getBackend, getSession, subscribeSession, together, type SessionState } from '@/core/session';
 import { sliceOf } from '@/core/session/engine';
 import type { RollSpec, Ruleset } from '@/rules/types';
 import { toast } from '@/ui';
@@ -19,7 +19,7 @@ import { boardProfile } from '../model/games';
 import type { AreaLook, Beat, Id, Scene, Token } from '../model/types';
 import { against, critical, deedOfRoll, deedsOf, rollTypeOf, saveSpec, type Deed } from './deeds';
 import { now } from './now';
-import { boardUi, changeResolve, setBoardUi, type HarmPart, type HitRow, type Resolve, type Save, type Share } from './ui';
+import { boardUi, changeResolve, select, setBoardUi, type HarmPart, type HitRow, type Resolve, type Save, type Share } from './ui';
 
 /** Rolls started here, so that they are not picked up a second time as rolls from the sheet. */
 const own = new Set<string>();
@@ -54,6 +54,23 @@ export function undoable(text: string) {
   const backend = getBackend();
   const at = now();
   toast(at?.isGm && backend?.undo ? { text, action: { label: 'Undo', run: () => void backend.undo?.() } } : text);
+}
+
+/** Hides figures from the players, or shows them, in one step. */
+export async function setHidden(ids: readonly Id[], hidden: boolean) {
+  await together(async () => {
+    for (const id of ids) await dispatch({ type: 'encounter/patchToken', payload: { id, patch: { visibility: hidden ? 'gm' : undefined } } });
+  });
+}
+
+/** Takes figures off the board, with a way back. */
+export async function removeFigures(ids: readonly Id[]) {
+  const at = now();
+  const names = ids.map((id) => at?.scene.tokens[id]?.name).filter(Boolean) as string[];
+  const answer = await dispatch({ type: 'encounter/removeTokens', payload: { ids: [...ids] } });
+  if (!answer.ok) return void toast({ text: answer.reason, tone: 'bad' });
+  undoable(names.length === 1 ? `${names[0]} is off the board` : `${names.length} figures are off the board`);
+  select(boardUi().selected.filter((id) => !ids.includes(id)));
 }
 
 /* ------------------------------------------------------------------ attacks */
@@ -448,14 +465,19 @@ export async function applyHarm(resolve: Resolve): Promise<boolean> {
   if (!at || amount === null) return false;
   const rows = resolve.rows.filter((row) => row.share !== 'none' && at.scene.tokens[row.id]);
   if (resolve.kind === 'heal') {
-    for (const [share, factor] of [['full', 1], ['half', 0.5], ['double', 2]] as const) {
-      const ids = rows.filter((row) => row.share === share).map((row) => row.id);
-      if (!ids.length) continue;
-      const answer = await dispatch({ type: 'encounter/heal', payload: { ids, amount: Math.floor(amount * factor), label: resolve.title } });
-      if (!answer.ok) {
-        toast({ text: answer.reason, tone: 'bad' });
-        return false;
+    let refused: string | null = null;
+    // One step for undo, whoever got how much.
+    await together(async () => {
+      for (const [share, factor] of [['full', 1], ['half', 0.5], ['double', 2]] as const) {
+        const ids = rows.filter((row) => row.share === share).map((row) => row.id);
+        if (!ids.length || refused) continue;
+        const answer = await dispatch({ type: 'encounter/heal', payload: { ids, amount: Math.floor(amount * factor), label: resolve.title } });
+        if (!answer.ok) refused = answer.reason;
       }
+    });
+    if (refused) {
+      toast({ text: refused, tone: 'bad' });
+      return false;
     }
   } else if (rows.length) {
     const oneHit = boardProfile(at.session.gameId).oneHit === true;
