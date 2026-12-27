@@ -1,5 +1,5 @@
 import type { Look, V3 } from '../sculpt';
-import { sheet } from '../sculpt';
+import { sheet } from './model';
 import { decorate } from './decorate';
 import { head } from './heads';
 import { chain, type Foot, fin, leg, tail, wingKind, wings } from './limbs';
@@ -67,12 +67,11 @@ export function headKinds(b: Brief, fallback: string): string[] {
 }
 
 export function quadruped(m: Model, b: Brief) {
-  const { words, looks } = b;
+  const { words } = b;
   const usual = words.has('unicorn-horn') ? 'elephant' : words.has('trunk') ? 'elephant' : 'cat';
   const kinds = headKinds(b, usual);
   const kind = kinds[0];
   beast(m, b, kinds, { ...(BUILDS[kind] ?? BUILDS[LIKE[kind] ?? 'wolf']) }, kind);
-  void looks;
 }
 
 export function hoofed(m: Model, b: Brief) {
@@ -97,9 +96,9 @@ export function centaur(m: Model, b: Brief) {
   // The whole figure is 1 high, the horse only up to 0.62 of it.
   m.within([0, 0, -0.08], [0, 0, 0], 0.6, () => {
     beast(m, b, [], build, kind);
-    m.use('chest').limb(b.looks.skin, [0, 0.82, build.long / 2 - 0.02], [0, 1.12, build.long / 2 + 0.13], build.chest * 0.82, 0.17, { blend: 0.12 });
+    m.use('chest').limb(b.looks.skin, [0, 0.82, build.long / 2 - 0.02], [0, 1.12, build.long / 2 + 0.13], build.chest * 0.8, 0.15, { blend: 0.12 });
   });
-  m.grafts.push({ part: 'torso', bone: 'chest', at: [0, 0.655, 0.255], tall: 0.8 });
+  m.grafts.push({ part: 'torso', bone: 'chest', at: [0, 0.69, 0.25], tall: 0.76 });
   m.motion.strike = 'swing';
 }
 
@@ -121,10 +120,31 @@ function beast(m: Model, b: Brief, kinds: string[], c: Build, kind: string) {
 
   m.bone('body', [0, hipY, zb], 'root');
   const deep: V3 = [chestR * (kind === 'rat' ? 0.95 : 0.88), chestR, chestR * 1.12];
-  m.ball(skin, [0, hipY, zb + 0.02], [hipR * 0.92, hipR, hipR * 1.12]);
+  const bare = words.has('bone');
+  if (!bare) m.ball(skin, [0, hipY, zb + 0.02], [hipR * 0.92, hipR, hipR * 1.12]);
   m.bone('chest', [0, (y + hipY) / 2, 0], 'body');
-  m.limb(skin, [0, hipY + 0.01, zb], [0, y + 0.02, zf - chestR * 0.4], hipR * 0.88, chestR * 0.88, { blend: 0.14, bone: 'chest' });
-  m.ball(skin, [0, y, zf - chestR * 0.35], deep, { blend: 0.16 });
+  if (bare) {
+    // Nothing but a spine, ribs, a pelvis and shoulder blades.
+    const bone: Look = { ...looks.bone, color: skin.color };
+    const top = (t: number): V3 => [0, hipY + hipR * 0.7 + (y + chestR * 0.72 - hipY - hipR * 0.7) * t - Math.sin(Math.PI * t) * 0.03, zb + (zf - zb) * t];
+    for (let i = 0; i <= 13; i++) {
+      const p = top(i / 13);
+      m.ball(bone, p, [0.038, 0.046, 0.04], { layer: 'spine', blend: 0.012 });
+      m.spike(bone, p, add(p, [0, 0.09, -0.02]), 0.02, 5);
+    }
+    for (let i = 0; i < 8; i++) {
+      const t = 0.3 + i * 0.09;
+      const p = top(t);
+      const R = (hipR + (chestR - hipR) * t) * 0.95;
+      pair((k) => m.tube(bone, [p, [k * R * 0.85, p[1] - R * 0.3, p[2] + 0.01], [k * R * 0.95, p[1] - R * 1.05, p[2] + 0.03], [k * R * 0.4, p[1] - R * 1.7, p[2] + 0.07]], [0.022, 0.022, 0.02, 0.014], ['chest', 'chest', 'chest', 'chest'], { layer: `rib${i % 2}`, blend: 0.005 }));
+    }
+    m.limb(bone, [0, y - chestR * 0.75, zf - 0.05], [0, y - chestR * 0.85, zf - 0.45], 0.03, 0.02, { layer: 'spine' });
+    pair((k) => {
+      m.ball(bone, [k * chestR * 0.75, y + chestR * 0.1, zf - 0.08], [0.03, 0.15, 0.09], { layer: 'spine' });
+      m.ball(bone, [k * hipR * 0.55, hipY + hipR * 0.35, zb + 0.03], [0.05, 0.1, 0.15], { bone: 'body', layer: 'spine', blend: 0.05 });
+    });
+  } else m.limb(skin, [0, hipY + 0.01, zb], [0, y + 0.02, zf - chestR * 0.4], hipR * 0.88, chestR * 0.88, { blend: 0.14, bone: 'chest' });
+  if (!bare) m.ball(skin, [0, y, zf - chestR * 0.35], deep, { blend: 0.16 });
   if (kind === 'bear' || kind === 'boar' || kind === 'bull' || words.has('hunched')) m.ball(skin, [0, y + chestR * 0.55, zf - chestR * 0.7], [chestR * 0.6, chestR * 0.62, chestR * 0.85], { blend: 0.16 });
   // Paler underneath.
   if (!words.has('stone', 'shadow', 'metal', 'bone')) m.limb({ ...belly, tex: skin.tex === 'fur' ? 'fur' : belly.tex }, [0, hipY - hipR * 0.95, zb + 0.05], [0, y - chestR * 0.95, zf], hipR * 0.5, chestR * 0.62, { op: 'paint', blend: 0.07 });
@@ -180,11 +200,11 @@ function beast(m: Model, b: Brief, kinds: string[], c: Build, kind: string) {
         r = [kr * 1.15, kr * 0.95, kr * 0.92];
       } else {
         pts = [[X(x * 0.95), h, z], [X(x + 0.04), h * 0.6, z + 0.13], [X(x + 0.02), h * 0.33, z - 0.13], [X(x + 0.02), ankle, z - 0.03]];
-        r = [kr * 2.15, kr * 1.25, kr * 0.72, kr * (hoof ? 0.6 : 0.75)];
+        r = bare ? [kr * 0.7, kr * 0.62, kr * 0.5, kr * 0.5] : [kr * 2.15, kr * 1.25, kr * 0.72, kr * (hoof ? 0.6 : 0.75)];
       }
       const griffin = kind === 'eagle' || kind === 'vulture' || kind === 'goose';
       const f: Foot = griffin && foot !== 'hoof' ? (front ? 'talon' : 'paw') : griffin && front ? 'talon' : foot;
-      const socks: Look = words.has('bone') ? looks.bone : skin;
+      const socks: Look = bare ? { ...looks.bone, color: skin.color } : skin;
       leg(m, b, { name, parent: front ? 'chest' : 'body', pts, r, foot: f, size: fs * (front ? 1 : 0.94) * (kind === 'rabbit' && !front ? 1.3 : 1), phase: phase % 1, front, look: socks });
     });
   }

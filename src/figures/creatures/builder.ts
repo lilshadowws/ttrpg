@@ -10,6 +10,7 @@ import {
   TorusGeometry,
   Vector3,
 } from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { BufferAttribute } from 'three';
 import type { ModelHint } from '@/rules/types';
 import { seeded, seedFrom } from '@/core/random';
@@ -146,6 +147,20 @@ function part(source: BufferGeometry, names: string[], keep: (bone: string) => b
   g.boundingSphere = source.boundingSphere?.clone() ?? null;
   return g;
 }
+const looked = new WeakSet<BufferGeometry>();
+/** Gives a direction to corners that have none, such as the root of a wing. They would glow white. */
+function direct(g: BufferGeometry) {
+  if (looked.has(g)) return;
+  looked.add(g);
+  const n = g.getAttribute('normal');
+  let changed = false;
+  for (let i = 0; i < n.count; i++) {
+    if (n.getX(i) ** 2 + n.getY(i) ** 2 + n.getZ(i) ** 2 > 0.2) continue;
+    n.setXYZ(i, 0, 1, 0);
+    changed = true;
+  }
+  if (changed) n.needsUpdate = true;
+}
 const isLeg = (n: string) => /^(thigh|shin|leg|foot|toe|calf|knee|ankle|hoof)/.test(n);
 
 interface PersonFigure {
@@ -162,6 +177,7 @@ async function buildPerson(p: Person, hint: ModelHint, id: string, options: Figu
   const names = mesh.skeleton.bones.map((b) => b.name);
   const own: { dispose(): void }[] = [];
   const base = mesh.geometry;
+  direct(base);
   const upTo = (root: string) => {
     // Everything that hangs from one joint, such as hair, a beard or a hat.
     const set = new Set<string>();
@@ -223,15 +239,18 @@ async function buildPerson(p: Person, hint: ModelHint, id: string, options: Figu
     own.push({ dispose: () => { g.dispose(); twin.geometry.dispose(); first.geometry.dispose(); rest.dispose(); } });
   }
   for (let i = 1; i <= p.moreArms; i++) {
-    const arms = part(base, names, (n) => /^(upper|fore|hand|finger|thumb|grip)/.test(n));
-    const y = at('upper.L').y - at('spine').y;
-    const lower = new Matrix4().makeTranslation(0, -y * 0.34 * i, -0.02 * i).multiply(new Matrix4().makeScale(1 - i * 0.03, 1, 1));
-    const g = moved(arms, lower);
-    const more = new SkinnedMesh(g, mesh.material);
-    more.castShadow = more.receiveShadow = true;
-    more.bind(mesh.skeleton, new Matrix4());
-    mesh.add(more);
-    own.push({ dispose: () => { arms.dispose(); g.dispose(); } });
+    // Each pair hangs a little lower and further out than the one above it.
+    const drop = (at('upper.L').y - at('spine').y) * 0.3 * i;
+    for (const [side, k] of [['L', 1], ['R', -1]] as const) {
+      const arm = part(base, names, (n) => /^(upper|fore|hand|finger|thumb|grip)/.test(n) && n.endsWith(`.${side}`));
+      const p = at(`upper.${side}`);
+      const g = moved(arm, new Matrix4().makeTranslation(p.x - k * 0.02 * i, p.y - drop, p.z - 0.02 * i).multiply(new Matrix4().makeRotationZ(k * 0.42 * i)).multiply(new Matrix4().makeTranslation(-p.x, -p.y, -p.z)));
+      const more = new SkinnedMesh(g, mesh.material);
+      more.castShadow = more.receiveShadow = true;
+      more.bind(mesh.skeleton, new Matrix4());
+      mesh.add(more);
+      own.push({ dispose: () => { arm.dispose(); g.dispose(); } });
+    }
   }
   const group = new Group();
   group.add(figure.group);
@@ -261,9 +280,8 @@ function moved(g: BufferGeometry, by: Matrix4): BufferGeometry {
 
 function opacityOf(words: Words, archetype: string): number {
   if (archetype === 'cube' && words.has('cube:stone')) return 1;
-  if (words.has('cube:gel')) return 0.42;
   if (archetype === 'ooze') return words.has('translucent') ? 0.72 : 1;
-  if (words.has('translucent')) return archetype === 'ghost' || archetype === 'elemental' || archetype === 'orb' ? 0.55 : 0.72;
+  if (words.has('translucent')) return archetype === 'ghost' || archetype === 'elemental' || archetype === 'orb' ? 0.62 : 0.72;
   if (archetype === 'ghost') return 0.7;
   return 1;
 }
@@ -293,7 +311,7 @@ interface Part {
 
 async function sculpture(hint: ModelHint, id: string, options: FigureOptions, coarse = 1, phase = 0): Promise<Part> {
   const fine = options.detail === 'preview';
-  const cells = Math.round((fine ? 118 : 66) * coarse);
+  const cells = Math.round((fine ? 116 : 56) * coarse);
   const words = new Words(hint.features);
   const key = JSON.stringify([hint, seedFrom(id), cells]);
   const built = await take(key, () => run(hint, id, cells, fine));
@@ -309,9 +327,20 @@ async function sculpture(hint: ModelHint, id: string, options: FigureOptions, co
   const group = new Group();
   group.add(inner);
   const rig = new Rig(body.bones, rest.motion, rest.size, seedFrom(id) + phase * 13);
+  let jelly: { geometry: BufferGeometry; material: MeshStandardMaterial } | null = null;
+  if (words.has('cube:gel')) {
+    const geometry = new RoundedBoxGeometry(0.98, 0.98, 0.98, 5, 0.12);
+    const clear = new MeshStandardMaterial({ color: hint.colors.primary, transparent: true, opacity: 0.5, roughness: 0.08, emissive: hint.colors.primary, emissiveIntensity: 0.12 });
+    const mesh = new Mesh(geometry, clear);
+    mesh.scale.setScalar(rest.size);
+    mesh.position.y = 0.49 * rest.size - (data.bones.find((b) => b.name === 'body')?.at[1] ?? 0);
+    mesh.castShadow = true;
+    body.bones.body.add(mesh);
+    jelly = { geometry, material: clear };
+  }
   const grafts: PersonFigure[] = [];
   for (const g of rest.grafts) {
-    const person = personOf({ ...hint, archetype: 'humanoid', heightFeet: 6, features: hint.features.filter((f) => !/^(torso|tail|wings|horns:none|head:human|body|fur|scales|coiled|mounted|bark)/.test(f)) }, id);
+    const person = personOf({ ...hint, archetype: 'humanoid', heightFeet: 6, features: hint.features.filter((f) => !/^(torso|tail|wings|horns:none|head:human|body|fur|scales|coiled|mounted|bark|mane|cloak|hooves|legs)/.test(f)) }, id);
     person.look.pose = person.look.pose === 'sneaking' ? 'ready' : person.look.pose;
     if (g.part === 'head') person.look.outfit = { ...person.look.outfit, cape: 'none', style: 'none', shoulders: 'none' };
     const made = await buildPerson(person, hint, id, options, g.part === 'head' ? 'body' : 'legs');
@@ -333,7 +362,7 @@ async function sculpture(hint: ModelHint, id: string, options: FigureOptions, co
   effects?.add(inner);
   return {
     group,
-    height: (grafts.length ? Math.max(data.max[1], rest.size) : data.max[1]) * scale + rest.motion.hover * rest.size * scale,
+    height: jelly ? 0.98 * rest.size * scale : (grafts.length ? Math.max(data.max[1], rest.size) : data.max[1]) * scale + rest.motion.hover * rest.size * scale,
     radius: Math.max(0.12, rest.footprint * rest.size * scale),
     play(animation, o) {
       rig.play(animation, o);
@@ -350,6 +379,8 @@ async function sculpture(hint: ModelHint, id: string, options: FigureOptions, co
     dispose() {
       for (const g of grafts) g.dispose();
       effects?.dispose();
+      jelly?.geometry.dispose();
+      jelly?.material.dispose();
       body.mesh.skeleton.dispose();
       material.dispose();
       give(key);

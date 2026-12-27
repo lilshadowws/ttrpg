@@ -1,5 +1,6 @@
 import type { Look, RawGeometry, Solid, V3 } from '../sculpt';
-import { sheet, sweep } from '../sculpt';
+import { sweep } from '../sculpt';
+import { sheet } from './model';
 import { add, flat, lerp, type Model, pair } from './model';
 import { type Brief, darker, lighter } from './words';
 
@@ -350,7 +351,7 @@ export function wings(m: Model, b: Brief, kind: WingKind, o: { parent: string; a
       m.limb(down, elbow, wrist, arm * 1.25, arm * 0.9, { bone: n(1), layer: 'wing', blend: 0.04 });
       const main = b.fine ? 10 : 8;
       const rest = b.fine ? 9 : 7;
-      const tone = (i: number): Look => (fire ? { ...glow, color: i % 2 ? glow.color : lighter(glow.color, 0.3), glow: 0.95 } : { ...skin, color: i % 2 ? darker(skin.color, 0.14) : skin.color, tex: 'feathers', rough: 0.75 });
+      const tone = (i: number): Look => (fire ? { ...glow, color: i % 2 ? glow.color : lighter(glow.color, 0.15), glow: 0.4 } : { ...skin, color: i % 2 ? darker(skin.color, 0.14) : skin.color, tex: 'down', rough: 0.75 });
       // Long flight feathers fan out from the wrist.
       for (let i = 0; i < main; i++) {
         const t = i / (main - 1);
@@ -373,7 +374,7 @@ export function wings(m: Model, b: Brief, kind: WingKind, o: { parent: string; a
         const start = add(t < 0.5 ? lerp(wrist, elbow, t * 2) : lerp(elbow, shoulder, (t - 0.5) * 2), [0, 0.01, 0.025], S);
         const l = 0.34 - t * 0.06;
         const a = -0.7 - t * 0.8;
-        m.sweep(fire ? { ...glow, color: lighter(glow.color, 0.55) } : { ...belly, tex: 'feathers', rough: 0.8 }, [start, add(start, [k * Math.cos(a) * l * 0.5, Math.sin(a) * l * 0.5, 0.01 - back * 0.3], S), add(start, [k * Math.cos(a) * l, Math.sin(a) * l, -0.08 - back * 0.5], S)], [0.045 * S, 0.062 * S, 0.02 * S], { sides: 6, flat: 0.24, up: [0, 0, 1], steps: 3 }, t < 0.5 ? n(1) : n(0));
+        m.sweep(fire ? { ...glow, color: lighter(glow.color, 0.3), glow: 0.45 } : { ...belly, tex: 'down', rough: 0.8 }, [start, add(start, [k * Math.cos(a) * l * 0.5, Math.sin(a) * l * 0.5, 0.01 - back * 0.3], S), add(start, [k * Math.cos(a) * l, Math.sin(a) * l, -0.08 - back * 0.5], S)], [0.045 * S, 0.062 * S, 0.02 * S], { sides: 6, flat: 0.24, up: [0, 0, 1], steps: 3 }, t < 0.5 ? n(1) : n(0));
       }
     }
     m.motion.wings.push({ bones: names, side: k, rate: o.rate ?? 5 });

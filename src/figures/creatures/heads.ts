@@ -1,5 +1,6 @@
 import type { Look, V3 } from '../sculpt';
-import { gem, hoop, lathe, orb, sheet } from '../sculpt';
+import { gem, hoop, lathe, orb } from '../sculpt';
+import { sheet } from './model';
 import { type Model, pair, shift } from './model';
 import { type Brief, darker, lighter, mix } from './words';
 
@@ -179,7 +180,7 @@ function crown(m: Model, b: Brief, kind: string) {
     }
     if (words.has('tusks')) {
       const s = SNOUTS[kind];
-      const [x, y, z] = kind === 'elephant' ? [0.5, -0.75, 1] : s ? [s.wide * 0.9, -s.drop - s.wide * 0.6, s.long * 0.72] : [0.35, -0.4, 1];
+      const [x, y, z] = kind === 'elephant' ? [0.36, -0.55, 0.7] : s ? [s.wide * 0.9, -s.drop - s.wide * 0.6, s.long * 0.72] : [0.35, -0.4, 1];
       const g = kind === 'elephant' ? 2.3 : 1;
       m.sweep(looks.tooth, kind === 'cat' || kind === 'lion' ? [[k * x * 0.7, y + 0.2, z], [k * x * 0.72, y - 0.4, z + 0.05], [k * x * 0.7, y - 0.9, z - 0.15]] : [[k * x, y, z], [k * (x + 0.28 * g), y - 0.1 * g, z + 0.4 * g], [k * (x + 0.25 * g), y + 0.4 * g, z + 0.75 * g]], [0.13 * Math.sqrt(g), 0.11 * Math.sqrt(g), 0.02], { sides: 7 });
     }
@@ -435,11 +436,11 @@ const DRAW: Record<string, (m: Model, b: Brief, jaw: string) => void> = {
       const ear = `ear${suffix}.${k > 0 ? 'L' : 'R'}`;
       m.bone(ear, [k * 0.8, 0.3, -0.2], headBone);
       m.solid({ ...skin, color: mix(skin.color, belly.color, 0.25) }, sheet((u, v) => {
-        const a = u * 1;
-        const top = 0.95 - 0.5 * a * a;
-        const low = -0.55 - 1.05 * Math.sin(Math.min(1, a * 1.1) * Math.PI * 0.62);
-        return [k * (0.72 + a * 1.45), top + (low - top) * v, -0.25 - a * 0.7 + Math.sin(v * 5 + a * 3) * 0.07];
-      }, 7, 7, 0.09));
+        // Broad and round, with a hanging corner like a map of Africa.
+        const tall = 1.2 * Math.sqrt(Math.max(0.02, 1 - (u * 0.99) ** 2.4)) * (1 - 0.3 * (1 - u) ** 2);
+        const y = 0.12 - u * 0.25 + (1 - 2 * v) * tall - (v > 0.6 ? (v - 0.6) * (1 - u) * 1.2 : 0);
+        return [k * (0.72 + u * 1.4), y, -0.25 - u * 0.65 + Math.sin(v * 5 + u * 3) * 0.08];
+      }, 10, 10, 0.08));
       m.motion.chains.push({ bones: [ear], kind: 'hair', amp: 0.22, speed: 1, phase: k > 0 ? 0 : 0.4 });
       m.use(headBone);
     });

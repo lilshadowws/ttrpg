@@ -150,7 +150,7 @@ export function decorate(m: Model, b: Brief, o: { layer?: string; spine?: V3[]; 
   if (has('shaggy')) for (const s of spots(m, b, fine ? 150 : 95, -0.95)) {
     const l = s.r * (0.34 + b.random() * 0.3);
     const d = flat([s.out[0] * 0.5, -0.75, s.out[2] * 0.4 - 0.45]);
-    m.sweep({ ...skin, tex: 'hair', color: b.random() > 0.6 ? darker(skin.color, 0.2) : b.random() > 0.7 ? mix(skin.color, belly.color, 0.35) : skin.color }, [add(s.at, s.out, -0.01), add(add(s.at, d, l * 0.5), s.out, l * 0.16), add(s.at, d, l)], [l * 0.24, l * 0.24, l * 0.03], { sides: 5, steps: 2, flat: 0.5, up: s.out }, s.bone);
+    m.sweep({ ...skin, tex: 'hair', color: b.random() > 0.6 ? darker(skin.color, 0.1) : skin.color }, [add(s.at, s.out, 0.006), add(add(s.at, d, l * 0.5), s.out, l * 0.2), add(s.at, d, l)], [l * 0.15, l * 0.15, l * 0.02], { sides: 5, steps: 2, flat: 0.6, up: s.out }, s.bone);
   }
   if (has('plates') && !words.has('shell')) for (const s of spots(m, b, fine ? 34 : 24, 0.15)) {
     m.within(s.at, [Math.atan2(Math.hypot(s.out[0], s.out[2]), s.out[1]), Math.atan2(s.out[0], s.out[2]), 0], 1, () => m.ball({ ...belly, tex: words.has('metal') ? 'metal' : 'stone', rough: words.has('metal') ? 0.35 : 0.6, metal: belly.metal }, [0, 0, 0], [s.r * 0.34, s.r * 0.09, s.r * 0.36], { bone: s.bone, layer: 'plates', blend: 0.004 }));

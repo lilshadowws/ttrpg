@@ -1,5 +1,5 @@
 import type { Look, V3 } from '../sculpt';
-import { sheet } from '../sculpt';
+import { sheet } from './model';
 import { decorate } from './decorate';
 import { head } from './heads';
 import { chain, leg, pincer, tail, wingKind, wings } from './limbs';
@@ -356,7 +356,7 @@ export function insect(m: Model, b: Brief) {
     const down = kind === 'mosquito' ? 0.12 : kind === 'wasp' ? 0.2 : mantis ? -0.02 : 0.1;
     const pts: V3[] = [[0, y, -0.1], [0, y - down * 0.2, -0.3], [0, y - down * 0.9, -0.58], [0, y - down * 1.7, -0.86]];
     const fat = kind === 'mosquito' ? 0.75 : kind === 'moth' ? 1.25 : 1;
-    const names = chain(m, hard, { name: 'tail', parent: 'body', pts, r: [0.05, 0.15, 0.145, 0.035].map((r) => r * fat), kind: 'tail', amp: 0.05, layer: 'abdomen' });
+    const names = chain(m, hard, { name: 'rear', parent: 'body', pts, r: [0.05, 0.15, 0.145, 0.035].map((r) => r * fat), kind: 'tail', amp: 0.05, layer: 'abdomen' });
     m.area(names[2], pts[1], 0.14 * fat).area(names[3], pts[2], 0.13 * fat);
     if (words.has('stripes') || kind === 'moth' || kind === 'wasp') for (let i = 0; i < 5; i++) {
       const p = lerp(pts[1], pts[3], i / 5);

@@ -11,6 +11,7 @@ import {
   sweep,
   type SweepOptions,
   type V3,
+  sheet as flatSheet,
 } from '../sculpt';
 
 export type Gait = 'walk' | 'hop' | 'slither' | 'float' | 'fly' | 'scuttle' | 'ooze' | 'still';
@@ -191,6 +192,8 @@ export class Model {
       v.set(geo.position[i], geo.position[i + 1], geo.position[i + 2]).applyMatrix4(m);
       position.push(v.x, v.y, v.z);
       v.set(geo.normal[i], geo.normal[i + 1], geo.normal[i + 2]).applyQuaternion(q);
+      // The tip of something very thin has no direction of its own; without one it would glow white.
+      if (!(v.lengthSq() > 0.2)) v.set(0, 1, 0);
       normal.push(v.x, v.y, v.z);
     }
     this.solids.push({ ...look, bone, geo: { ...geo, position, normal }, ...(weights ? { weights } : {}) });
@@ -232,6 +235,9 @@ export class Model {
 
   finish(size: number, cell: number): SculptInput {
     const p = (v: V3): V3 => [v[0] * size, v[1] * size, v[2] * size];
+    // What is thinner than a cell would fall apart into crumbs.
+    const thin = cell * 0.72;
+    const least = (r: number, s: Shape) => (s.op === 'cut' || s.op === 'paint' ? r : Math.max(r, thin));
     return {
       cell,
       weld: 0.04 * size,
@@ -242,7 +248,7 @@ export class Model {
           case 'ball':
             return { ...c, at: p(c.at), r: typeof c.r === 'number' ? c.r * size : p(c.r) };
           case 'limb':
-            return { ...c, a: p(c.a), b: p(c.b), ra: c.ra * size, rb: c.rb * size };
+            return { ...c, a: p(c.a), b: p(c.b), ra: least(c.ra * size, c), rb: least(c.rb * size, c) };
           case 'cone':
             return { ...c, a: p(c.a), b: p(c.b), ra: c.ra * size, rb: c.rb * size, round: (c.round ?? 0) * size };
           case 'box':
@@ -250,9 +256,9 @@ export class Model {
           case 'torus':
             return { ...c, at: p(c.at), R: c.R * size, r: c.r * size };
           case 'tube':
-            return { ...c, pts: c.pts.map(p), r: c.r.map((v) => v * size) };
+            return { ...c, pts: c.pts.map(p), r: c.r.map((v) => least(v * size, c)) };
           case 'plate':
-            return { ...c, pts: c.pts.map(p), thick: c.thick * size };
+            return { ...c, pts: c.pts.map(p), thick: Math.max(c.thick * size, cell * 1.5) };
         }
       }),
       solids: this.solids.map((s) => ({ ...s, geo: { ...(s.geo as RawGeometry), position: Array.from((s.geo as RawGeometry).position, (v) => v * size) } })),
@@ -274,3 +280,19 @@ export const flat = (v: V3): V3 => {
   const l = Math.hypot(...v) || 1;
   return [v[0] / l, v[1] / l, v[2] / l];
 };
+
+/**
+ * A sheet that thins out to nothing at its rim, for fins, wings and ears. The two sides look away from
+ * each other, so a rim of any width would have no clear direction and sparkle.
+ */
+export function sheet(at: (u: number, v: number) => V3, nu: number, nv: number, thick: number): RawGeometry {
+  const g = flatSheet(at, nu, nv, thick);
+  const position = Array.from(g.position);
+  const n = (nu + 1) * (nv + 1);
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+    if (i > 0 && i < nu && j > 0 && j < nv) continue;
+    const q = (j * (nu + 1) + i) * 3;
+    for (let k = 0; k < 3; k++) position[q + k] = position[n * 3 + q + k] = (position[q + k] + position[n * 3 + q + k]) / 2;
+  }
+  return { ...g, position };
+}

@@ -49,6 +49,14 @@ export function creatureRecipe(hint: ModelHint, id: string, cells: number, fine:
   const m = new Model();
   make(m, b);
   // Fur and scales keep their size, so a dragon has finer scales for its bulk than a lizard.
-  const size = Math.max(0.55, Math.min(2.2, (hint.heightFeet / 5) ** 0.6));
-  return { input: m.finish(size, size / cells), rest: { motion: m.motion, grafts: m.grafts, footprint: m.footprint || 0.4, size } };
+  const size = Math.max(1.3, Math.min(3, 1.3 * (hint.heightFeet / 5) ** 0.5));
+  // Long creatures get coarser cells, or a dragon would cost as much as a whole village.
+  const lo = [0, 0, 0];
+  const hi = [0, 0, 0];
+  for (const { at } of m.bones) for (let i = 0; i < 3; i++) {
+    lo[i] = Math.min(lo[i], at[i]);
+    hi[i] = Math.max(hi[i], at[i]);
+  }
+  const longest = Math.max(1, ...hi.map((v, i) => v - lo[i]));
+  return { input: m.finish(size, (size * Math.max(1, longest / 1.45)) / cells), rest: { motion: m.motion, grafts: m.grafts, footprint: m.footprint || 0.4, size } };
 }

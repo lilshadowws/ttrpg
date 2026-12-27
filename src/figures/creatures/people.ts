@@ -89,7 +89,7 @@ export function personOf(hint: ModelHint, id: string): Person {
   if (w.has('hat:wide')) outfit.hat = w.has('straw') ? 'straw' : 'feather-cap';
   if (w.has('hat:tall')) outfit.hat = 'wizard';
   if (w.has('hat:pirate')) outfit.hat = 'tricorn';
-  if (w.has('cap:red')) Object.assign(outfit, { hat: 'pointed-cap', hatColor: '#b3262a' });
+  if (w.has('cap:red')) Object.assign(outfit, { hat: w.has('sash') && !w.has('goblin') ? 'bandana' : 'pointed-cap', hatColor: '#b3262a' });
   if (w.has('helmet')) outfit.hat = 'helm';
   if (w.has('helmet:horned')) outfit.hat = 'horned-helm';
   if (w.has('head:dragon-helmet')) outfit.hat = 'horned-helm';
@@ -144,7 +144,7 @@ export function personOf(hint: ModelHint, id: string): Person {
       ...(headWord === 'snake' ? { style: 'dreads', color: accent } : {}),
       ...(w.has('elder') ? { color: '#dcdce0' } : {}),
       ...(w.has('beard') ? { beard: w.has('elder') ? 'wizard' : giant || w.has('dwarf') ? 'long' : 'full', beardColor: w.has('frost') ? '#eaf4fa' : '' } : human && kind === 'humanoid' ? { beard: 'none' } : {}),
-      ...((!human && !folk && !w.has('hair', 'mane', 'flames') && (giant || kind === 'winged-humanoid')) || w.has('ice', 'magma', 'stone', 'straw', 'shadow') ? { style: 'bald' } : {}),
+      ...((!human && !folk && !w.has('hair', 'mane', 'flames') && (giant || kind === 'winged-humanoid')) || w.has('ice', 'magma', 'stone', 'straw', 'shadow') || (bone && !w.has('hair')) ? { style: 'bald' } : {}),
     },
     extras: {
       wings: wing === 'feather' ? 'feathered' : wing === 'bat' ? 'bat' : wing === 'insect' ? 'insect' : wing === 'moth' ? 'butterfly' : 'none',

@@ -1,5 +1,6 @@
 import type { Look, V3 } from '../sculpt';
-import { block, extrude, gem, hoop, orb, place, sheet } from '../sculpt';
+import { block, extrude, gem, hoop, lathe, orb, place } from '../sculpt';
+import { sheet } from './model';
 import { decorate } from './decorate';
 import { head } from './heads';
 import { arm, chain, leg, wingKind, wings } from './limbs';
@@ -47,7 +48,7 @@ export function ooze(m: Model, b: Brief) {
     m.ball(skin, [Math.sin(a) * 0.3, tall * (0.75 + b.random() * 0.6), Math.cos(a) * 0.26], s, { blend: 0.12 });
   }
   // A lump that reaches out.
-  chain(m, skin, { name: 'reach', parent: 'body', pts: [[0.05, tall * 1.1, 0.1], [0.08, tall * 1.55, 0.18], [0.03, tall * 1.8, 0.34]], r: [0.24, 0.14, 0.08], kind: 'body', amp: 0.13, blend: 0.14 });
+  chain(m, skin, { name: 'reach', parent: 'body', pts: [[0.05, tall * 1.05, 0.02], [0.1, tall * 1.4, 0.03], [0.02, tall * 1.55, 0.05]], r: [0.27, 0.2, 0.11], kind: 'body', amp: 0.13, blend: 0.14 });
   m.use('body');
   if (words.has('bones-showing')) {
     m.within([-0.12, 0.42, 0.27], [0.2, -0.35, 0.3], 0.11, () => {
@@ -105,8 +106,7 @@ export function cube(m: Model, b: Brief) {
     m.footprint = 0.45;
     return;
   }
-  // Clear jelly with the last visitors inside.
-  m.box({ ...looks.skin, tex: 'none', rough: 0.05, glow: 0.05 }, [0, 0.49, 0], [0.98, 0.98, 0.98], 0.11);
+  // The last visitors. The clear jelly around them is a shape of its own, see the builder.
   m.area('body', [0, 0.5, 0], [0.45, 0.45, 0.45]);
   const inside = 'bones';
   m.within([0.1, 0.62, 0.1], [0.3, 0.5, 0.2], 0.11, () => {
@@ -136,9 +136,12 @@ export function orbs(m: Model, b: Brief) {
   m.area('body', [0, y, 0], 0.4);
   switch (kind) {
     case 'wisp':
-      m.solid({ ...glow, color: lighter(glow.color, 0.45), glow: 1 }, shift(orb(0.2, 10, 16), [0, y, 0]));
+      // A drop of light that thins out upwards, with sparks circling it.
+      m.solid({ ...glow, color: lighter(glow.color, 0.35), glow: 0.5 }, shift(orb(0.13, 12, 18), [0, y - 0.05, 0]));
+      m.ball({ ...glow, glow: 0.16 }, [0, y - 0.05, 0], [0.24, 0.25, 0.24], { layer: 'light' });
+      m.tube({ ...glow, glow: 0.16 }, [[0, y + 0.08, 0], [0.03, y + 0.26, -0.03], [-0.02, y + 0.42, -0.06]], [0.16, 0.08, 0.02], undefined, { layer: 'light', blend: 0.1 });
       m.motion.spins.push({ bone: m.bone('spin', [0, y, 0], 'body'), speed: 1.4, axis: 'y' });
-      for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; m.sweep({ ...glow, glow: 0.8 }, [[Math.sin(a) * 0.24, y - 0.08, Math.cos(a) * 0.24], [Math.sin(a + 0.8) * 0.32, y + 0.06, Math.cos(a + 0.8) * 0.32], [Math.sin(a + 1.6) * 0.2, y + 0.38, Math.cos(a + 1.6) * 0.2]], [0.05, 0.035, 0.004], { sides: 6 }); }
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; m.solid({ ...glow, glow: 0.6 }, shift(orb(0.02 + (i % 3) * 0.008, 6, 8), [Math.sin(a) * 0.38, y - 0.12 + (i % 3) * 0.13, Math.cos(a) * 0.38])); }
       break;
     case 'skull':
       head(m, b, 'skull', [0, y, 0], 0.4, { parent: 'body' });
@@ -242,7 +245,7 @@ export function plant(m: Model, b: Brief) {
       m.bone('chest', [0, 0.55, 0], 'body');
       m.bone('head', [0, 0.62, 0], 'chest');
       m.motion.heads.push('head');
-      const R = big ? 0.48 : 0.44;
+      const R = big ? 0.42 : 0.34;
       m.ball({ ...skin, tex: 'none', rough: 0.45 }, [0, 0.66, 0], [R, 0.32, R], { layer: 'cap' });
       m.box(stalk, [0, 0.36, 0], [2, 0.6, 2], 0, { layer: 'cap', op: 'cut', blend: 0.05 });
       m.ball(stalk, [0, 0.6, 0], [R * 0.9, 0.07, R * 0.9], { layer: 'gills' });
@@ -250,7 +253,7 @@ export function plant(m: Model, b: Brief) {
       if (words.has('spots')) for (let i = 0; i < 13; i++) { const y = 0.25 + b.random() * 0.75; const a = b.random() * 6.28; const q = Math.sqrt(1 - y * y); m.ball({ color: lighter(accent.color, 0.35), rough: 0.7, glow: words.has('glow') ? 0.5 : 0 }, [Math.sin(a) * q * R * 0.99, 0.66 + y * 0.315, Math.cos(a) * q * R * 0.99], 0.035 + b.random() * 0.035, { layer: 'dots', blend: 0.005 }); }
       m.use('chest');
       if (words.has('big-mouth')) maw(m, b, [0, 0.4, w * 0.82], w * 0.7, 0.08, 'body', 6);
-      if (!words.has('tentacles')) pair((k) => m.eye(eye, [k * w * 0.42, 0.52, w * 0.78], 0.032));
+      if (!words.has('tentacles')) pair((k) => m.eye(eye, [k * w * 0.42, 0.45, w * 0.84], 0.04));
       if (legs) pair((k, s) => {
         leg(m, b, { name: `leg-.${s}`, parent: 'body', pts: [[k * w * 0.5, 0.26, 0], [k * w * 0.62, 0.14, 0.02], [k * w * 0.6, 0.04, 0]], r: [w * 0.48, w * 0.36, w * 0.36], foot: 'stump', size: w * 0.52, phase: k > 0 ? 0 : 0.5, look: stalk });
         arm(m, b, { side: k, parent: 'chest', pts: [[k * w * 0.75, 0.5, 0], [k * (w + 0.13), 0.38, 0.04], [k * (w + 0.12), 0.24, 0.12]], r: [w * 0.33, w * 0.28, w * 0.28], hand: big ? 'fist' : 'open', size: big ? 0.12 : 0.055, look: stalk });
@@ -382,7 +385,7 @@ export function tree(m: Model, b: Brief) {
   const long = words.has('long-arms') ? 1.12 : 1;
   pair((k, s) => {
     leg(m, b, { name: `leg-.${s}`, parent: 'body', pts: [[k * 0.07 * g, 0.27, 0], [k * 0.115 * g, 0.15, 0.02], [k * 0.12 * g, 0.035, 0]], r: [0.078 * g, 0.062 * g, 0.066 * g], foot: 'point', size: 0, phase: k > 0 ? 0 : 0.5, look: bark });
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28 + 0.3; const c: V3 = [k * 0.12 * g, 0, 0]; m.sweep(bark, [add(c, [Math.sin(a) * 0.03, 0.05, Math.cos(a) * 0.03]), add(c, [Math.sin(a) * 0.09, 0.02, Math.cos(a) * 0.09]), add(c, [Math.sin(a + 0.2) * 0.15, 0.004, Math.cos(a + 0.2) * 0.15])], [0.034 * g, 0.024 * g, 0.005], { sides: 6 }, `leg2.${s}`); }
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28 + 0.3; const c: V3 = [k * 0.12 * g, 0, 0]; m.sweep(bark, [add(c, [Math.sin(a) * 0.03, 0.05, Math.cos(a) * 0.03]), add(c, [Math.sin(a) * 0.09, 0.02, Math.cos(a) * 0.09]), add(c, [Math.sin(a + 0.2) * 0.15, 0.004, Math.cos(a + 0.2) * 0.15])], [0.034 * g, 0.024 * g, 0.005], { sides: 6 }, `leg-2.${s}`); }
     arm(m, b, { side: k, parent: 'chest', pts: [[k * 0.1 * g, 0.63, 0], [k * 0.27 * g * long, 0.5, 0.0], [k * 0.29 * g * long, 0.3, 0.1]], r: [0.05 * g, 0.036 * g * big, 0.034 * g * big], hand: 'open', size: 0.075 * big * g, look: bark });
     // A twig on the arm.
     m.sweep(bark, [[k * 0.2 * g, 0.56, 0], [k * 0.29 * g, 0.64, -0.03], [k * 0.33 * g, 0.71, -0.02]], [0.018, 0.012, 0.004], { sides: 5 }, `arm0.${s}`);
@@ -808,6 +811,40 @@ export function thing(m: Model, b: Brief) {
       m.motion.strike = 'slam';
       m.footprint = 0.42;
       return;
+    }
+    case 'mortar': {
+      // A big wooden bowl to ride in.
+      m.bone('body', [0, 0.3, 0], 'root');
+      m.motion.gait = 'float';
+      m.motion.hover = 0.14;
+      const wood: Look = { ...skin, tex: 'wood', rough: 0.7 };
+      m.solid(wood, lathe([[0.2, 0], [0.3, 0.03], [0.26, 0.1], [0.36, 0.3], [0.47, 0.72], [0.52, 1], [0.44, 1], [0.38, 0.7], [0.02, 0.5]], 26));
+      for (const [r, y] of [[0.42, 0.45], [0.52, 0.95]] as const) m.torus({ ...metal, color: belly.color }, [0, y, 0], r, 0.025, { layer: 'hoops', rot: [Math.PI / 2, 0, 0] });
+      m.footprint = 0.5;
+      break;
+    }
+    case 'hand': {
+      // Walks on its fingers.
+      m.bone('body', [0, 0.55, -0.1], 'root');
+      m.motion.gait = 'scuttle';
+      m.motion.strike = 'slam';
+      m.ball(skin, [0, 0.62, -0.05], [0.3, 0.2, 0.32]);
+      m.limb(skin, [0, 0.66, -0.25], [0, 0.72, -0.72], 0.2, 0.17);
+      m.ball({ color: '#7a1f24', rough: 0.4 }, [0, 0.72, -0.82], [0.14, 0.14, 0.05], { layer: 'cut' });
+      m.area('body', [0, 0.62, -0.05], [0.3, 0.2, 0.32]);
+      for (let i = 0; i < 5; i++) {
+        const thumb = i === 4;
+        const x = thumb ? 0.36 : -0.27 + i * 0.17;
+        const out = thumb ? 0.62 : x * 1.5;
+        const z = thumb ? -0.02 : 0.2;
+        const n = [m.bone(`leg0.${i}`, [x * 0.8, 0.62, z], 'body'), m.bone(`leg1.${i}`, [out * 0.9, 0.68, z + (thumb ? 0.12 : 0.3)], `leg0.${i}`)];
+        m.limb(skin, [x * 0.8, 0.62, z], [out * 0.9, 0.66, z + (thumb ? 0.12 : 0.3)], 0.1, 0.085, { bone: n[0] });
+        m.limb(skin, [out * 0.9, 0.66, z + (thumb ? 0.12 : 0.3)], [out, 0.07, z + (thumb ? 0.2 : 0.42)], 0.085, 0.07, { bone: n[1] });
+        m.ball(looks.claw, [out, 0.1, z + (thumb ? 0.26 : 0.48)], [0.05, 0.07, 0.03], { bone: n[1], layer: 'nails' });
+        m.motion.legs.push({ bones: n, phase: (i * 0.37) % 1, out: x < 0 ? -1 : 1 });
+      }
+      m.footprint = 0.45;
+      break;
     }
     case 'book': {
       m.motion.gait = 'float';

@@ -1,11 +1,11 @@
 import type { Look, V3 } from '../sculpt';
-import { sheet } from '../sculpt';
+import { sheet } from './model';
 import { headKinds } from './beasts';
 import { decorate } from './decorate';
 import { head } from './heads';
 import { arm, chain, leg, tail, wingKind, wings } from './limbs';
 import { add, lerp, type Model, pair } from './model';
-import { type Brief, darker } from './words';
+import { type Brief, darker, mix } from './words';
 
 /** Dragons, drakes, wyverns and hydras. The top of the raised head is near height 1. */
 export function dragon(m: Model, b: Brief) {
@@ -36,15 +36,17 @@ export function dragon(m: Model, b: Brief) {
     const s = n === 1 ? 0 : (i - (n - 1) / 2) / ((n - 1) / 2);
     const lift = n === 1 ? 0 : (1 - Math.abs(s)) * 0.12 - 0.05 + (i % 2) * 0.07;
     const long = words.has('long-neck') ? 1.12 : 1;
+    const fan = n > 3 ? 0.62 : n > 2 ? 0.5 : 0.3;
+    const stagger = n > 2 && i % 2 ? 0.07 : 0;
     const pts: V3[] = [
-      [s * C * 0.5, y + 0.03, zf - 0.02],
-      [s * C * 1.1, y + 0.15, zf + 0.13],
-      [s * 0.26, y + 0.3 * long + lift, zf + 0.15],
-      [s * 0.36, y + 0.42 * long + lift, zf + 0.22 + Math.abs(s) * -0.05],
+      [s * C * 0.6, y + 0.03, zf - 0.02 - Math.abs(s) * 0.04],
+      [s * fan * 0.5, y + 0.15 - Math.abs(s) * 0.03, zf + 0.13 - Math.abs(s) * 0.05 + stagger],
+      [s * fan * 0.86, y + 0.3 * long + lift, zf + 0.15 + stagger * 1.6],
+      [s * fan, y + 0.42 * long + lift, zf + 0.24 + stagger * 2 - Math.abs(s) * 0.05],
     ];
-    const r = [C * 0.72, C * 0.5, C * 0.4, C * 0.36].map((v) => v * (n > 1 ? 0.8 : 1));
+    const r = [C * 0.72, C * 0.5, C * 0.4, C * 0.36].map((v) => v * (n > 3 ? 0.58 : n > 1 ? 0.75 : 1));
     const suffix = n > 1 ? `${i}` : '';
-    chain(m, skin, { name: `neck${suffix}`, parent: 'chest', pts, r, kind: 'neck', amp: n > 1 ? 0.1 : 0.05, phase: i * 0.27 });
+    chain(m, skin, { name: `neck${suffix}`, parent: 'chest', pts, r, kind: 'neck', amp: n > 1 ? 0.1 : 0.05, phase: i * 0.27, blend: n > 1 ? 0.02 : 0.06 });
     m.tube({ ...belly, tex: 'leather' }, pts.map((p, k) => add(p, [0, k < 2 ? -r[k] * 0.6 : 0, r[k] * (k < 1 ? 0.4 : 0.85)])), r.map((v) => v * 0.62), undefined, { op: 'paint', blend: 0.012 });
     const at = add(pts[3], [0, 0.03, 0.05]);
     head(m, b, kind, at, size, { pitch: 0.16, yaw: s * 0.5, suffix, parent: `neck${suffix}3` });
@@ -111,7 +113,7 @@ export function dinosaur(m: Model, b: Brief) {
       m.ball(skin, [0, y, 0.86], [0.18, 0.18, 0.22], { layer: 'head' });
       m.limb(skin, [0, y - 0.02, 0.95], [0, y - 0.13, 1.2], 0.14, 0.07, { layer: 'head', blend: 0.08 });
       m.cone(horn, [0, y - 0.12, 1.18], [0, y - 0.24, 1.3], 0.07, 0.02, 0.01, { layer: 'beak' });
-      m.solid({ ...skin, color: b.looks.accent.color }, sheet((u, v) => {
+      m.solid({ ...skin, color: mix(skin.color, b.looks.accent.color, 0.3) }, sheet((u, v) => {
         const a = (u - 0.5) * 3.6;
         const r = 0.12 + v * (0.34 + 0.03 * Math.cos(u * 40));
         return [Math.sin(a) * r, y + 0.06 + Math.cos(a) * r, 0.78 - v * 0.2 + v * v * 0.05];
@@ -223,17 +225,17 @@ export function avian(m: Model, b: Brief) {
       const pts: V3[] = [h, add(h, [k * 0.02, -0.09, 0.05]), add(h, [k * 0.02, -0.2, 0.0])];
       const names = pts.map((p, i) => m.bone(`foot${i}.${s}`, p, i ? `foot${i - 1}.${s}` : 'body'));
       m.limb(skin, pts[0], pts[1], R * 0.4, legR * 1.3, { bone: names[0] });
-      m.limb({ color: '#c79a42', tex: 'scales' }, pts[1], pts[2], legR, legR * 0.8, { bone: names[1], layer: 'toes' });
+      m.limb({ color: (bat ? darker(skin.color, 0.3) : '#c79a42'), tex: 'scales' }, pts[1], pts[2], legR, legR * 0.8, { bone: names[1], layer: 'toes' });
       for (const a of [-0.6, 0, 0.6, Math.PI]) {
         const e = add(pts[2], [Math.sin(a) * size, -size * 0.7, Math.cos(a) * size]);
-        m.limb({ color: '#c79a42', tex: 'scales' }, pts[2], e, legR * 0.7, legR * 0.5, { bone: names[2], layer: 'toes' });
+        m.limb({ color: (bat ? darker(skin.color, 0.3) : '#c79a42'), tex: 'scales' }, pts[2], e, legR * 0.7, legR * 0.5, { bone: names[2], layer: 'toes' });
         m.spike(looks.claw, e, add(e, [Math.sin(a) * size * 0.2, -size * 0.55, Math.cos(a) * size * 0.1]), legR * 0.45, 5);
       }
       m.motion.chains.push({ bones: names, kind: 'hair', amp: 0.08, speed: 1.6, phase: k > 0 ? 0 : 0.3 });
     } else {
       m.ball(skin, add(h, [0, 0, 0]), [R * 0.42, R * 0.6, R * 0.5]);
       leg(m, b, { name: `leg-.${s}`, parent: 'body', pts: [h, add(h, [k * 0.01, -(h[1] - 0.02) * 0.4, 0.06]), [h[0] + k * 0.015, 0.03, 0.02]], r: [R * 0.4, legR * 1.2, legR], foot: 'talon', size: long ? 0.1 : 0.085, phase: k > 0 ? 0 : 0.5, look: undefined });
-      m.limb({ color: '#c79a42', tex: 'scales', rough: 0.55 }, add(h, [k * 0.01, -(h[1] - 0.02) * 0.42, 0.06]), [h[0] + k * 0.015, 0.03, 0.02], legR * 1.12, legR * 1.12, { op: 'paint', blend: 0.01, bone: `leg1.${s}` });
+      m.limb({ color: (bat ? darker(skin.color, 0.3) : '#c79a42'), tex: 'scales', rough: 0.55 }, add(h, [k * 0.01, -(h[1] - 0.02) * 0.42, 0.06]), [h[0] + k * 0.015, 0.03, 0.02], legR * 1.12, legR * 1.12, { op: 'paint', blend: 0.01, bone: `leg-1.${s}` });
     }
   });
   if (!bat && !words.has('tail')) tail(m, b, { parent: 'body', at: flying ? [0, y - 0.03, -R * 1.25] : [0, y - R * 0.4, -R * 0.85], r: 0.05, long: goose ? 0.35 : 0.42, usual: 'bird' });
@@ -247,5 +249,4 @@ export function avian(m: Model, b: Brief) {
   }
   m.motion.strike = 'bite';
   m.footprint = 0.32;
-  void darker;
 }

@@ -1,5 +1,6 @@
 import type { Look, V3 } from '../sculpt';
-import { orb, sheet } from '../sculpt';
+import { orb } from '../sculpt';
+import { sheet } from './model';
 import { decorate } from './decorate';
 import { head } from './heads';
 import { chain, fin, fluke } from './limbs';
@@ -69,7 +70,7 @@ export function aquatic(m: Model, b: Brief) {
         const n = [m.bone(`wing0.${s}`, [k * 0.15, y, 0.05], 'body'), m.bone(`wing1.${s}`, [k * 0.5, y + 0.05, 0], `wing0.${s}`), m.bone(`wing2.${s}`, [k * 0.8, y + 0.08, -0.05], `wing1.${s}`)];
         for (let i = 0; i < 3; i++) {
           m.solid(i % 2 ? smooth : smooth, sheet((u, v) => {
-            const t = (i + u) / 3;
+            const t = Math.min(1, Math.max(0, (i - 0.12 + u * 1.12) / 3));
             const c = 0.42 * (1 - t ** 1.6);
             return [k * (0.12 + t * 0.95), y + 0.02 + Math.sin(t * 2.4) * 0.09, 0.16 - t * 0.22 + c - v * c * 1.9];
           }, 5, 8, 0.05 - i * 0.012), n[i]);
