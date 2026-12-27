@@ -1,12 +1,14 @@
-import { ChevronsUpDown } from 'lucide-react';
+import { ChevronsUpDown, Search } from 'lucide-react';
 import { Suspense, useState } from 'react';
 import type { IconType } from 'react-icons';
 import { GiBookshelf, GiCampfire, GiCog, GiGraduateCap, GiMeeple, GiRollingDices, GiRoundTable, GiTreasureMap } from 'react-icons/gi';
 import { NavLink, useNavigate } from 'react-router';
 import { useActiveGame } from '@/core/game';
 import { useShellSlot } from '@/core/shell';
+import { keyNames } from '@/core/shortcuts';
 import { cx, Dialog, GameEmblem } from '@/ui';
 import { GamePicker } from './GamePicker';
+import { openSearch } from './Search';
 
 const PLACES: readonly [to: string, label: string, icon: IconType][] = [
   ['/', 'Home', GiCampfire],
@@ -63,6 +65,15 @@ export function Rail() {
         <ChevronsUpDown size={15} className="-mr-1 shrink-0 opacity-70 max-lg:hidden" />
       </button>
 
+      <button
+        type="button"
+        onClick={openSearch}
+        className="flex items-center gap-3 rounded-control font-semibold text-second-ink/88 transition-colors hover:bg-white/14 hover:text-second-ink max-md:min-w-19 max-md:flex-col max-md:gap-0.5 max-md:px-2 max-md:py-1.5 max-md:text-xs md:h-11 md:px-3"
+      >
+        <Search size={24} className="shrink-0 p-0.5" />
+        <span className="md:max-lg:sr-only">Search</span>
+        <span className="ml-auto text-sm font-medium opacity-70 max-lg:hidden">{keyNames('mod+k').join(' ')}</span>
+      </button>
       {PLACES.map(([to, label, icon]) => (
         <Place key={to} to={to} label={label} icon={icon} />
       ))}

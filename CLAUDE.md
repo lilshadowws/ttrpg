@@ -37,8 +37,9 @@ The stand-in pages are there to be replaced.
   `useAssetUrl(id)` shows it. Personal settings: `usePref(key, fallback)`.
 - **Ids and chance**: `newId()` from `@/core/ids`, `rollDie`, `randomInt` and `seeded` from `@/core/random`.
   `Math.random` and `crypto.randomUUID` are lint errors.
+- **At an open table** the table itself applies `outcome.effects` of every roll, once, on the device that rolled. Nobody else does.
 - **Dice**: `requestRoll(request)` or `requestSpec(rollSpec, extra)` from `@/core/dice`. The dice never change a
-  character. Apply `result.outcome.effects` yourself, through session actions.
+  character. Outside a table, apply `result.outcome.effects` yourself.
 - **A running session**: read with `useSession()`, `useSlice('turns')`, `useViewer()`, `useIsGm()`, change with
   `dispatch({ type: 'turns/next', payload: {} })`, all from `@/core/session`. What you read is already
   redacted for the person holding the device, so never show anything from another source.
@@ -46,6 +47,13 @@ The stand-in pages are there to be replaced.
   actions and state on `SessionActions` and `SessionSlices`, and register it in `src/core/session/slices.ts`.
   Reducers are pure. Dice, ids and times are made before dispatch. Hidden things carry `visibility`.
 - **Live things that are not saved** (pings, drags, rulers): `sendEvent` and `useSessionEvent`.
+- **Files**: `exportRecords([{ kind: 'characters', id }], name)` from `@/core/files` saves records with their pictures as one
+  file. Dropping it on the app, or `openFile(file)`, shows what is in it and brings it back. `pickFile(accept)` asks for a file,
+  `saveFile(blob, name)` downloads one. Use these instead of a format of your own.
+- **Keys**: `useShortcut('mod+k', 'Search', run, { group: 'Board' })` from `@/core/shortcuts`. The ? key lists what works on the screen.
+- **Calm**: `lessMotion()` and `useLessMotion()` from `@/core/comfort` instead of the media query. CSS animations stop by themselves.
+- **Missing content**: show `<PackNotice ruleset={ruleset} />` from `@/features/settings/PackNotice` where options are chosen. It is
+  empty unless `ruleset.needsPack`.
 - **Figures**: `buildFigure(spec, options)` from `@/figures` gives a three.js Group with `play`, `update`, `dispose`.
   1 unit is one 5-foot square, the origin is between the feet, looking towards +Z.
 - **Shell slots**: `registerShellSlot('root' | 'status' | 'session', part)` from `@/core/shell`.
@@ -68,6 +76,7 @@ emissive bloom, volumetric light and colour grading. Desktop first, with quality
 }} />
 ```
 
+- `<FigureView spec={figureSpec} mood color animation label className />` shows one figure on a pedestal, to turn by dragging.
 - `new Stage(options)` is the same without React. `stage.scene`, `stage.camera`, `stage.setMood(name)`, `stage.setGrade(name, changes)`,
   `stage.snapshot({ width, height, transparent })`, `stage.quality`. `background: 'transparent'` lets the page show through, for overlays.
 - `surface(name, options)` gives a shared, cached PBR material, `createSurface` one you own. 38 names in `surfaces/recipes.ts`

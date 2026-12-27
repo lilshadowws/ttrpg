@@ -65,15 +65,18 @@ export interface TrayModel {
 }
 
 /** Light and colour grade of each mood. The trays use the moods of the shared 3D stage. */
-export const STAGE_MOODS: Record<MoodId, { mood: MoodName; beam: string; power: number; from: [number, number, number] }> = {
-  hearth: { mood: 'tavern', beam: '#ffb978', power: 1, from: [-9, 17, -9] },
-  daylight: { mood: 'day', beam: '#fff2d0', power: 1.1, from: [10, 19, -8] },
-  moon: { mood: 'moonlight', beam: '#a9c4ff', power: 1.1, from: [-9, 19, -8] },
-  twilight: { mood: 'twilight', beam: '#ffb08a', power: 1, from: [-12, 14, -7] },
-  arcane: { mood: 'astral', beam: '#c9a4ff', power: 1.1, from: [8, 18, -10] },
-  forest: { mood: 'forest', beam: '#f3f0b8', power: 1.2, from: [8, 19, -9] },
-  inferno: { mood: 'volcano', beam: '#ff8a4a', power: 1, from: [9, 16, -10] },
-  frost: { mood: 'snow', beam: '#e2f1ff', power: 0.9, from: [-10, 18, -8] },
+export const STAGE_MOODS: Record<
+  MoodId,
+  { mood: MoodName; beam: string; power: number; from: [number, number, number]; /** Times the usual exposure: dice have to be easy to read. */ bright: number }
+> = {
+  hearth: { mood: 'tavern', beam: '#ffb978', power: 1, from: [-9, 17, -9], bright: 1.4 },
+  daylight: { mood: 'day', beam: '#fff2d0', power: 1.1, from: [10, 19, -8], bright: 1 },
+  moon: { mood: 'moonlight', beam: '#a9c4ff', power: 1.1, from: [-9, 19, -8], bright: 1.35 },
+  twilight: { mood: 'twilight', beam: '#ffb08a', power: 1, from: [-12, 14, -7], bright: 1.15 },
+  arcane: { mood: 'astral', beam: '#c9a4ff', power: 1.1, from: [8, 18, -10], bright: 1.25 },
+  forest: { mood: 'forest', beam: '#f3f0b8', power: 1.2, from: [8, 19, -9], bright: 1.2 },
+  inferno: { mood: 'volcano', beam: '#ff8a4a', power: 1, from: [9, 16, -10], bright: 1.3 },
+  frost: { mood: 'snow', beam: '#e2f1ff', power: 0.9, from: [-10, 18, -8], bright: 1 },
 };
 
 interface FloorPlan {
@@ -119,13 +122,13 @@ const RIMS: Record<RimId, { surface: SurfaceName; tile: number; rough: number; s
   crystal: { surface: 'crystal', tile: 2.6, rough: 0.6, soft: false, tinted: true },
 };
 
-const AIRS: Partial<Record<AirId, { kind: MoteKind; count: number; color?: string; brightness?: number }>> = {
+const AIRS: Partial<Record<AirId, { kind: MoteKind; count: number; color?: string; brightness?: number; /** Times the usual size. */ dot?: number }>> = {
   dust: { kind: 'dust', count: 320 },
-  embers: { kind: 'embers', count: 150 },
-  fireflies: { kind: 'fireflies', count: 60 },
+  embers: { kind: 'embers', count: 110, brightness: 3, dot: 0.75 },
+  fireflies: { kind: 'fireflies', count: 34, brightness: 2.4, dot: 0.6 },
   snow: { kind: 'snow', count: 620 },
-  petals: { kind: 'snow', count: 170, color: '#ffb3cf' },
-  stars: { kind: 'magic', count: 190 },
+  petals: { kind: 'snow', count: 170, color: '#ffb3cf', dot: 1.6 },
+  stars: { kind: 'magic', count: 170, brightness: 2.6, dot: 0.7 },
 };
 
 /** Shades of a surface that has its own colours: light tones keep it, dark ones darken it. */
@@ -148,7 +151,7 @@ export interface TrayOptions {
 
 export async function buildTray(stage: Stage, design: TrayDesign, options: TrayOptions): Promise<TrayModel> {
   const { quality } = stage;
-  const outline = trayOutline(design.shape, design.size);
+  const outline = trayOutline(design.shape, design.size, true);
   const arena = arenaFor(design);
   const height = rimHeight(design);
   const width = rimWidth(design);
@@ -247,6 +250,7 @@ export async function buildTray(stage: Stage, design: TrayDesign, options: TrayO
   /* ------------------------------------------------------------------------------- table and light */
   const moodPlan = STAGE_MOODS[design.mood] ?? STAGE_MOODS.hearth;
   stage.setMood(moodPlan.mood);
+  stage.setGrade(stage.grade, { exposure: stage.grade.exposure * moodPlan.bright });
   if (options.table) {
     const table = add(
       new PlaneGeometry(150, 150).rotateX(-Math.PI / 2),
@@ -273,6 +277,7 @@ export async function buildTray(stage: Stage, design: TrayDesign, options: TrayO
   let motes: Motes | null = null;
   if (air) {
     motes = createMotes({ kind: air.kind, count: Math.round(air.count * Math.max(0.35, quality.density)), size: [22, 9, 17], color: air.color, brightness: air.brightness });
+    motes.material.uniforms.dot.value *= air.dot ?? 1;
     group.add(motes);
   }
   updates.push((delta, time) => {

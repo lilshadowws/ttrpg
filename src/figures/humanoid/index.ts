@@ -12,3 +12,10 @@ export {
   speciesLook,
 } from './species';
 export { humanoidRecipe, type Detail, type Recipe } from './recipe';
+export {
+  buildHumanoid,
+  figureSpec,
+  type HumanoidFigure,
+  humanoidBuilder,
+  isHumanoid,
+} from './builder';

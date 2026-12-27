@@ -4,6 +4,7 @@ import { newId } from '@/core/ids';
 import { dispatch, getSession, subscribeSession } from '@/core/session';
 import { sliceOf } from '@/core/session/engine';
 import { kindsFor, prepareRules, resolveRequest, rulesFor } from './engine/resolve';
+import { addLook } from './designs';
 import { playRoll } from './player';
 
 type Listener = (result: RollResult) => void;
@@ -20,14 +21,8 @@ const listen = (listeners: Set<Listener>) => (listener: Listener) => {
   };
 };
 
-/** Adds the roller's own dice and tray to a request. The designs feature fills this in. */
-let addLook: (request: RollRequest) => RollRequest = (request) => request;
-export function setLookSource(source: typeof addLook) {
-  addLook = source;
-}
-
 async function roll(input: RollRequest): Promise<RollResult> {
-  const request = addLook({ ...input, id: input.id ?? newId() });
+  const request = await addLook({ ...input, id: input.id ?? newId() });
   await prepareRules(request.gameId);
   const result = getSession() ? await rollAtTable(request) : resolveRequest(request);
   tell(decided, result);
