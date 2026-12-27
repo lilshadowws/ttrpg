@@ -150,16 +150,18 @@ export function dressFloor(
               diffuseColor.rgb = mix( diffuseColor.rgb, floorInk * ( 0.6 + 0.4 * diffuseColor.g / max( diffuse.g, 0.02 ) ), floorMarkAmount * 0.88 );
             #elif FLOOR_STYLE == 1
               diffuseColor.rgb = mix( diffuseColor.rgb, floorInk, floorMarkAmount );
+              floorGlow += floorInk * floorMarkAmount * 0.12;
             #elif FLOOR_STYLE == 2
               diffuseColor.rgb = mix( diffuseColor.rgb, floorInk * 0.2, floorMarkAmount );
               float breath = 0.8 + 0.2 * sin( floorTime * 0.9 );
-              floorGlow += floorInk * ( floorMarkAmount * 1.7 + halo * ( 1.0 - floorMarkAmount ) * 0.2 ) * breath;
+              floorGlow += floorInk * ( floorMarkAmount * 0.95 + halo * ( 1.0 - floorMarkAmount ) * 0.12 ) * breath;
             #else
               float thread = 0.62 + 0.38 * sin( ( e.x + e.y * 0.6 ) * floorRadius * 46.0 );
               diffuseColor.rgb = mix( diffuseColor.rgb * ( 1.0 - 0.35 * halo * ( 1.0 - floorMarkAmount ) ), floorInk * thread, floorMarkAmount );
             #endif
           #endif
           diffuseColor.rgb = mix( diffuseColor.rgb, floorLine, floorLineAmount );
+          floorGlow += floorLine * floorLineAmount * 0.08;
           #ifdef FLOOR_STARS
             floorGlow += floorSky( vFloor.xyz, cameraPosition ) * ( 1.0 - floorLineAmount ) * ( 1.0 - floorMarkAmount );
             diffuseColor.rgb = mix( vec3( 0.004, 0.005, 0.012 ), diffuseColor.rgb, max( floorMarkAmount, floorLineAmount ) );

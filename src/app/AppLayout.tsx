@@ -3,6 +3,8 @@ import { Outlet, useLocation } from 'react-router';
 import { useShellSlot } from '@/core/shell';
 import { ErrorBoundary, Spinner } from '@/ui';
 import { Rail } from './Rail';
+import { SearchHost } from './Search';
+import { ShortcutHelp } from './ShortcutHelp';
 
 /** The frame around every screen. `bare` leaves out the navigation, for boards and running sessions. */
 export function AppLayout({ bare = false }: { bare?: boolean }) {
@@ -18,6 +20,8 @@ export function AppLayout({ bare = false }: { bare?: boolean }) {
           </Suspense>
         </ErrorBoundary>
       </main>
+      <SearchHost />
+      <ShortcutHelp />
       {root.map(({ id, component: Part }) => (
         <ErrorBoundary key={id} fallback={null}>
           <Suspense fallback={null}>

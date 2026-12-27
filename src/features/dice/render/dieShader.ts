@@ -163,7 +163,7 @@ const PATTERNS: Record<PatternId, string> = {
       vec3 fn = normalize( h.yzx - 0.5 + 1e-3 );
       float flat_ = abs( dot( o, fn ) );
       float disc = length( o - fn * dot( o, fn ) );
-      float inside = step( disc, 0.18 + 0.2 * h.x ) * step( flat_, 0.2 );
+      float inside = step( disc, 0.16 + 0.2 * h.x ) * step( flat_, 0.2 ) * step( 0.55, fract( h.x * 7.3 + h.z ) );
       float flash = pow( abs( dot( fn, dieHalf ) ), 18.0 );
       flakes += inside * ( 0.35 + flash * 6.0 );
     }
@@ -298,7 +298,7 @@ const PATTERNS: Record<PatternId, string> = {
     vec4 a = dieN( q * 0.4 );
     r.color = mix( uC0, uC1, smoothstep( 0.35, 0.95, a.r ) * 0.55 );
     if ( surface_ && vFace.z > - 0.5 ) {
-      vec2 g = vFace.xy * mix( 7.0, 3.0, DIE_SIZE ) + vFace.z * 13.0 + 50.0;
+      vec2 g = vFace.xy * mix( 6.0, 2.2, DIE_SIZE ) + vFace.z * 13.0 + 50.0;
       vec2 id = floor( g );
       vec2 f = fract( g ) - 0.5;
       float d = 9.0;
@@ -306,16 +306,16 @@ const PATTERNS: Record<PatternId, string> = {
       for ( int i = 0; i < 4; i ++ ) {
         vec2 o = i == 0 ? vec2( 1.0, 0.0 ) : i == 1 ? vec2( - 1.0, 0.0 ) : i == 2 ? vec2( 0.0, 1.0 ) : vec2( 0.0, - 1.0 );
         vec2 edge_ = id * 2.0 + o;
-        if ( dieHash( vec3( edge_, 3.0 + floor( vEye.w * 100.0 ) ) ).x > 0.52 ) continue;
+        if ( dieHash( vec3( edge_, 3.0 + floor( vEye.w * 100.0 ) ) ).x > 0.4 ) continue;
         links += 1.0;
         float along_ = clamp( dot( f, o ), 0.0, 0.5 );
         d = min( d, length( f - o * along_ ) );
       }
-      float w = ( length( dieLx ) + length( dieLy ) ) * mix( 7.0, 3.0, DIE_SIZE );
-      float wire = 1.0 - smoothstep( 0.05, 0.05 + w, d );
+      float w = ( length( dieLx ) + length( dieLy ) ) * mix( 6.0, 2.2, DIE_SIZE );
+      float wire = 1.0 - smoothstep( 0.035, 0.035 + w, d );
       if ( links == 1.0 ) wire = max( wire, ( 1.0 - smoothstep( 0.17, 0.17 + w, length( f ) ) ) * smoothstep( 0.08, 0.08 + w, length( f ) ) );
       float pulse = 0.65 + 0.35 * sin( uDieTime * 1.6 - ( id.x + id.y ) * 0.7 );
-      r.accent = wire * pulse + ( links > 0.0 ? exp( - d * 9.0 ) * 0.25 : 0.0 );
+      r.accent = wire * pulse + ( links > 0.0 ? exp( - d * 9.0 ) * 0.12 : 0.0 );
       r.color = mix( r.color, uC2, wire );
       r.height = - wire * 0.5;
     }
@@ -610,6 +610,11 @@ DieLook dieShade() {
     }
   }
 
+  /* Patterns keep a respectful distance from the numbers. */
+  float calm = halo * ( 1.0 - ink ) * 0.8;
+  s.color = mix( s.color, uC0 * 0.9, calm * dieSat( s.accent ) );
+  s.glow *= 1.0 - calm;
+
   float state = vState.x;
   vec3 markColor = uFrame;
   float mark = frame;
@@ -651,7 +656,7 @@ DieLook dieShade() {
   #if DIE_INK == 2
     s.glow += markColor * ( mark * ( 2.4 + 3.0 * state ) + halo * ( 1.0 - ink ) * ( 0.22 + 0.5 * state ) );
   #else
-    s.glow += uInk * state * ( ink * 1.6 + halo * ( 1.0 - ink ) * 0.35 );
+    s.glow += uInk * state * ( ink * 1.1 + halo * ( 1.0 - ink ) * 0.22 );
   #endif
 
   if ( trim > 0.0 ) {
@@ -679,8 +684,8 @@ DieLook dieShade() {
   #endif
 
   /* Light on the edges for dice that count, grey for dice that do not. */
-  float edgeLight = pow( 1.0 - cosine, 2.5 );
-  s.glow += mix( uC2, uInk, 0.35 ) * edgeLight * state * 1.3 + ( vec3( 0.6 ) + uInk * 0.4 ) * vState.w * ( 0.25 + edgeLight );
+  float edgeLight = pow( 1.0 - cosine, 4.5 );
+  s.glow += mix( uC1, uC2, 0.6 ) * edgeLight * state * 0.5 + ( vec3( 0.6 ) + uInk * 0.4 ) * vState.w * ( 0.25 + edgeLight );
   float dim = vState.y;
   if ( dim > 0.0 ) {
     s.color = mix( s.color, vec3( dot( s.color, vec3( 0.3, 0.6, 0.1 ) ) ) * 0.55, dim * 0.8 );

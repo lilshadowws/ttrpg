@@ -1,5 +1,6 @@
 export { Stage, type StageOptions } from './stage';
 export { StageView, type StageViewProps } from './StageView';
+export { FigureView, type FigureViewProps } from './FigureView';
 export { MOODS, mood, moodForGame, type Mood, type MoodName } from './moods';
 export { GRADES, type Grade, type GradeName } from './pipeline/grade';
 export type { BeamOptions } from './pipeline/volumetrics';
