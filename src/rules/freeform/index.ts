@@ -1,4 +1,5 @@
 import type { Choices, Condition, ContentPack, CreationStep, DamageHit, DamageResult, DamageTarget, DerivedSheet, Entity, Field, Guide, PlayRules, RolledDie, RollOutcome, RollSpec, RollType, RuleOption, Ruleset, RulesetData, Vital } from '../types';
+import { adventuresFor } from '../adventures';
 import { GAMES } from '../games';
 import { OWN } from '../licences';
 import { autoFill, checkSteps, clamp, dataOf, lookup, numberOf, picked, textOf } from '../shared/creation';
@@ -6,6 +7,7 @@ import { mergePacks, slug } from '../shared/packs';
 import { group, live, parseDice, respec, rollType, signed, spec, sumDice } from '../shared/roll';
 import { built } from '../shared/ruleset';
 import { FOES } from './foes';
+import { storyBinding } from './story';
 
 const GAME = 'freeform';
 const meta = GAMES.find((game) => game.id === GAME)!;
@@ -343,6 +345,7 @@ const DATA: RulesetData = {
   rollTypes: ROLL_TYPES,
   play: PLAY,
   guide: GUIDE,
+  adventures: adventuresFor(storyBinding(GAME)),
 };
 
 const strength = (foe: Entity) => foe.challenge.value;
@@ -373,7 +376,7 @@ export const createFreeform = built((data: RulesetData): Ruleset => ({
 /** Other games start from here until their own rules are written. */
 export function standIn(gameId: string): Ruleset {
   const own = GAMES.find((game) => game.id === gameId) ?? meta;
-  return createFreeform({ ...DATA, meta: own, entities: FOES.map((foe) => ({ ...foe, gameId })) });
+  return createFreeform({ ...DATA, meta: own, entities: FOES.map((foe) => ({ ...foe, gameId })), adventures: adventuresFor(storyBinding(gameId)) });
 }
 
 export default function load(packs: ContentPack[]) {

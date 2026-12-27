@@ -31,6 +31,8 @@ Giant spider|Beasts|3|2|Poison bite|Patient. It has eight good reasons to be.|sp
 Giant snake|Beasts|3|2|Squeeze|Longer than the rope you brought.|serpent|5|#5f7a34,#c9b56a,#e0c22a|head:snake,scales,stripes,coiled,fangs|
 Giant eagle|Beasts|4|2|Talons|Carries off sheep, and sometimes shepherds.|avian|6|#7a5230,#f0e8d8,#f2b92e|head:eagle,feathers,wings:feather,talons|
 Crocodile|Beasts|4|2|Bite|That was not a log.|quadruped|2.5|#4f6a3a,#a8a870,#e0c04a|head:crocodile,scales,long,tail,claws|
+Giant toad|Beasts|3|2|Tongue and bite|Swallows first and thinks about it later.|quadruped|4.5|#7a8a3f,#d8cf9a,#ffb347|head:frog,skin:warty,squat,big-mouth,tail:none|
+Hippogriff|Beasts|4|2|Beak and hooves|Half eagle, half horse. It never forgets who was kind.|quadruped|6.5|#a07a50,#efe6d4,#e8a92a|head:eagle,wings:feather,feathers,hooves,mane,tail:horse|
 Shark|Beasts|4|2|Bite|It knew you were here before you did.|aquatic|5|#5f7480,#d8e0e4,#1a1f24|fish:shark,fangs|
 Skeleton|Undead|1|1|Rusted sword|Does what it was told, long ago.|skeleton|5.7|#e0d8c0,#7a6c50,#6fd0ff|bone,rags,eyes:glow|sword,shield
 Zombie|Undead|2|1|Grab|Slow, but it never gets tired.|humanoid|5.7|#7b8a6a,#4c4a52,#d9e07a|rotting,rags,hunched|
@@ -81,11 +83,12 @@ export function plainNumbers(level: number, attack: string, id: string) {
   };
 }
 
-export const FOES: Entity[] = TABLE.trim()
+/** Our own creatures, without the numbers of any game. Other games use them with numbers of their own. */
+export const CREATURES: (PlainFoe & { id: string; attack: string })[] = TABLE.trim()
   .split('\n')
   .map((line) => {
     const [name, category, level, squares, attack, summary, ...hint] = line.split('|');
-    const id = slug(name);
-    const plain: PlainFoe = { name, category, level: Number(level), squares: Number(squares), summary, hint: hint.join('|') };
-    return foe(GAME, id, plain, plainNumbers(plain.level, attack, id));
+    return { id: slug(name), name, category, level: Number(level), squares: Number(squares), attack, summary, hint: hint.join('|') };
   });
+
+export const FOES: Entity[] = CREATURES.map((plain) => foe(GAME, plain.id, plain, plainNumbers(plain.level, plain.attack, plain.id)));
