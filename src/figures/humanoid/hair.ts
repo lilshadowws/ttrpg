@@ -120,8 +120,11 @@ export function hair(
   const snouted = !['human', 'shade', 'insect', 'mushroom', 'skull', 'ape'].includes(
     look.head.shape,
   );
+  // Nothing grows through a hat.
+  const under = p(0, 0.5, 0)[1];
   const lock = (given: Lock, from?: V3) => {
     let o = given;
+    if (underHat && (from ? from[1] > under : o.el > 0.62)) return;
     if (snouted && !from && Math.cos(o.az) > 0.3 && o.el < 1.02) {
       if (o.el < 0.5) return;
       o = { ...o, el: 1.06, len: o.len * 0.72, flow: [Math.sin(o.az), 0.55, -0.7], drop: 0.24 };
@@ -241,7 +244,7 @@ export function hair(
 
   // A hat hides the crown, so only hair that falls below it is worth making.
   const crown = !underHat;
-  switch (style) {
+  switch (underHat && ['mohawk', 'crest', 'flame', 'crystals'].includes(style) ? 'short' : style) {
     case 'bald':
       break;
     case 'short':
@@ -452,8 +455,9 @@ export function hair(
       cap(0.05, 0.03);
       const knots =
         style === 'twintails'
-          ? [p(0.86, 0.5, -0.42), p(-0.86, 0.5, -0.42)]
-          : [style === 'ponytail' ? p(0, 0.5, -1.06) : p(0, 1.02, -0.42)];
+          ? [p(0.86, underHat ? 0.1 : 0.5, -0.42), p(-0.86, underHat ? 0.1 : 0.5, -0.42)]
+          : // Under a hat the knot sits low, at the back of the neck.
+            [underHat ? p(0, -0.12, -1.04) : style === 'ponytail' ? p(0, 0.5, -1.06) : p(0, 1.02, -0.42)];
       if (crown) {
         for (const k of knots) {
           const n = fine ? 13 : 7;

@@ -2,8 +2,8 @@ import type { Character } from '@/core/types/character';
 import type { DerivedSheet, RollSpec, RuleOption, Ruleset, Vital } from '@/rules/types';
 import { Markdown } from '@/ui';
 import { keyFacts } from '../creator/facets';
-import { shownValue, signed } from '../model';
-import { skillGroups } from '../sheet/parts';
+import { isName, shownValue, signed } from '../model';
+import { skillGroups, skillName } from '../sheet/parts';
 import { isOpen, isSlot, vitalNow } from '../sheet/state';
 import type { Piece } from './flow';
 import { pieces } from './paginate';
@@ -17,7 +17,7 @@ export interface Paper {
   marked: boolean;
 }
 
-export const optionsOf = (ruleset: Ruleset, group: DerivedSheet['powers'][number]) => group.ids.map((id) => ruleset.collections[group.collection]?.find((one) => one.id === id)).filter((one): one is RuleOption => one !== undefined);
+export const optionsOf = (ruleset: Ruleset, group: DerivedSheet['powers'][number]) => [...new Set(group.ids)].map((id) => ruleset.collections[group.collection]?.find((one) => one.id === id)).filter((one): one is RuleOption => one !== undefined);
 
 /** "+5", or what to roll and what to stay under. */
 export function rollWords(spec: RollSpec): string {
@@ -132,7 +132,7 @@ export function bagPieces(paper: Paper): Piece[] {
           {sheet.skills.filter((skill) => skill.group === group).map((skill) => (
             <li key={skill.id} style={{ display: 'flex', alignItems: 'center', gap: '1.6mm', breakInside: 'avoid', borderBottom: '0.2mm solid var(--ui-line)', padding: '0.55mm 0' }}>
               <span className="chip" data-on={skill.trained >= 1 ? '' : undefined} style={{ width: '2.5mm', height: '2.5mm', ...(skill.trained === 0.5 ? { background: 'linear-gradient(90deg, var(--ui-ink) 50%, transparent 50%)' } : {}), ...(skill.trained === 2 ? { outline: '0.3mm solid var(--ui-ink)', outlineOffset: '0.4mm' } : {}) }} />
-              <span style={{ flex: 1 }}>{skill.label}</span>
+              <span style={{ flex: 1 }}>{skillName(skill)}</span>
               <strong className="nums">{shownValue(skill)}</strong>
             </li>
           ))}
@@ -231,7 +231,7 @@ export function textPieces(paper: Paper, powers: boolean): Piece[] {
   const answers = ruleset
     .steps(character.choices)
     .flatMap((step) => step.fields)
-    .filter((field) => field.kind === 'text')
+    .filter((field) => field.kind === 'text' && !isName(field))
     .map((field) => ({ id: field.id, label: field.label, text: character.choices[field.id] }))
     .filter((one): one is { id: string; label: string; text: string } => typeof one.text === 'string' && one.text.trim() !== '');
   if (answers.length) {

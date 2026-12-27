@@ -3,7 +3,7 @@ import { type DragEvent, useState } from 'react';
 import { requestFromSpec, requestSpec, resolveRoll } from '@/core/dice';
 import { pointsSpent } from '@/rules/shared/creation';
 import type { AssignField as Assign, PointsRule } from '@/rules/types';
-import { Button, cx, Notice, NumberStepper, Segmented } from '@/ui';
+import { Button, Chip, cx, Notice, NumberStepper } from '@/ui';
 
 type Values = Record<string, number>;
 interface Slot {
@@ -25,7 +25,8 @@ const plain = (value: number, all: readonly number[]) => (all.some((one) => one 
 export function AssignField({ field, value, onChange, gameId }: { field: Assign; value: Values | undefined; onChange: (value: Values) => void; gameId: string }) {
   const values = value ?? firstAssignment(field);
   const numbers = field.slots.map((slot) => values[slot.id] ?? 0);
-  const methods = field.methods ?? [];
+  // A method with the same numbers as the ready ones is no choice.
+  const methods = (field.methods ?? []).filter((one) => one.roll || one.points || (one.values && !same(one.values, field.values)));
   const found = same(numbers, field.values) ? 'standard' : (methods.find((method) => (method.values && same(numbers, method.values)) || (method.points && field.slots.every((slot) => (values[slot.id] ?? 0) >= method.points!.min)))?.id ?? methods.find((method) => method.roll)?.id ?? 'standard');
   const [method, setMethod] = useState(found);
   const now = methods.find((one) => one.id === method);
@@ -41,15 +42,16 @@ export function AssignField({ field, value, onChange, gameId }: { field: Assign;
   const isSuggested = field.suggested && field.slots.every((slot) => values[slot.id] === field.suggested![slot.id]);
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       {methods.length > 0 && (
-        <Segmented
-          label="How to get your numbers"
-          value={method}
-          onChange={change}
-          className="justify-self-start"
-          options={[{ value: 'standard', label: 'Ready numbers' }, ...methods.map((one) => ({ value: one.id, label: one.label, icon: one.roll ? Dices : undefined }))]}
-        />
+        <div role="group" aria-label="How to get your numbers" className="flex flex-wrap gap-1.5">
+          {[{ id: 'standard', label: 'Ready numbers', roll: undefined }, ...methods].map((one) => (
+            <Chip key={one.id} selected={method === one.id} onClick={() => change(one.id)} className="!h-9 !text-base">
+              {one.roll && <Dices size={16} />}
+              {one.label}
+            </Chip>
+          ))}
+        </div>
       )}
       {now?.points ? (
         <PointsGrid slots={field.slots} rule={now.points} value={values} onChange={onChange} />

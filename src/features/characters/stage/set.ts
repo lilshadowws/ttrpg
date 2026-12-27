@@ -204,7 +204,11 @@ export function buildPaintTable(stage: Stage, game: GameMeta): PaintTable {
   const rim = new SpotLight(game.theme.accent, 90, 14, 0.62, 0.8, 1.6);
   rim.position.set(3.4, 4.1, -4.2);
   rim.target.position.set(0, 0.9, 0);
-  root.add(key, key.target, rim, rim.target);
+  // A soft light from the viewer's side, so that a face under a hat can still be seen.
+  const fill = new SpotLight('#ffeeda', 46, 14, 0.42, 1, 1.5);
+  fill.position.set(1.1, 1.25, 6.4);
+  fill.target.position.set(0, 1.1, 0);
+  root.add(key, key.target, rim, rim.target, fill, fill.target);
   stage.addBeam(key, { strength: 0.5 });
   const dust = createMotes({ kind: 'dust', count: 150, size: [11, 5, 8] });
   scene.add(dust);
