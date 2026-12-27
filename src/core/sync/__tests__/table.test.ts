@@ -269,6 +269,32 @@ describe('an online table', () => {
     expect(mia.connection.phase.at).toBe('in');
   });
 
+  it('meets on a fast relay, plays on a proper one, and goes back when that dies', async () => {
+    const { clock, hub, host, hostBuses, join } = setUp(5, ['slow', 'spare one', 'spare two']);
+    const mia = join('Mia');
+    const slow = [hostBuses[0], mia.buses[0]];
+    for (const bus of slow) bus.plug(false);
+    await clock.until(() => mia.connection.phase.at === 'in', 3_000);
+    expect(mia.connection.status!.label).toMatch(/^spare/);
+    // The relay that is made for this work wakes up late.
+    for (const bus of slow) bus.plug(true);
+    await clock.until(() => mia.connection.status!.label === 'slow', 10_000);
+    // From now on the others are left alone.
+    await clock.run(5_000);
+    hub.packetsBy.clear();
+    const me = mia.backend.getViewer().id;
+    for (let i = 0; i < 100; i++) {
+      void mia.backend.dispatch(say(me, `line ${i}`));
+      await clock.run(600);
+    }
+    expect(texts(host.getState())).toHaveLength(100);
+    for (const name of ['spare one', 'spare two']) expect(hub.packetsBy.get(name) ?? 0).toBeLessThan(10);
+    for (const bus of slow) bus.deaf = true;
+    void mia.backend.dispatch(say(me, 'still here'));
+    await clock.until(() => texts(host.getState()).length === 101, 15_000);
+    expect(mia.connection.phase.at).toBe('in');
+  });
+
   it('asks the game master first when the table is set that way', async () => {
     const { clock, host, join } = setUp();
     void host.dispatch({ type: 'room/settings', payload: { askFirst: true } });

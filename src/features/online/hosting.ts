@@ -17,11 +17,11 @@ import { fromBase64Url } from '@/core/sync/net/bytes';
 import { realClock } from '@/core/sync/net/clock';
 import { fingerprint, keyPairFrom, type KeyPair } from '@/core/sync/net/crypto';
 import { Exchange } from '@/core/sync/net/exchange';
-import { MqttBus } from '@/core/sync/net/mqtt';
 import { createRoomCode } from '@/core/sync/net/roomCode';
 import { deriveRoomKeys } from '@/core/sync/net/roomKeys';
 import { claim, type Claim } from './claims';
-import { iceServers, invitePath, OWN_RELAY, parseRelay, relayServers, type Invite } from './config';
+import { iceServers, invitePath, OWN_RELAY, parseRelay, type Invite } from './config';
+import { relayBuses } from './relays';
 import { followTablePacks, shareOwnPacks } from './packs';
 import { createHostedTable } from './newRecords';
 import { hostedTables, setWindowVisit, type HostedTable } from './records';
@@ -64,8 +64,6 @@ function inviteTo(table: HostedTable): Invite {
   };
 }
 
-const publicBuses = () => relayServers().map((server) => new MqttBus(server, realClock));
-
 /* ---------------------------------------------------------------- starting */
 
 /** Lets everyone with the code join. */
@@ -80,7 +78,7 @@ async function reach(wanted: 'here' | 'everyone'): Promise<Verdict> {
   if (backend.kind === 'client') return refuse('Only the game master can open this table.');
   if (current?.backend === backend) {
     if (wanted === 'everyone' && current.table.reach !== 'everyone') {
-      current.backend.openTo(publicBuses());
+      current.backend.openTo(relayBuses());
       stayOpen(current);
       update({ reach: 'everyone' });
     }
@@ -139,7 +137,7 @@ async function start(
     }
     const buses = [
       ...(TabBus.supported ? [new TabBus()] : []),
-      ...(table.reach === 'everyone' ? publicBuses() : []),
+      ...(table.reach === 'everyone' ? relayBuses() : []),
     ];
     const backend = new HostBackend(state, {
       exchange: new Exchange(buses, realClock),

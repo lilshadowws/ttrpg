@@ -73,7 +73,7 @@ function Test() {
               Direct connection
             </li>
           </ul>
-          {result.done && (
+          {(result.done || (working > 0 && result.direct !== 'trying')) && (
             <p className="mt-3 text-sm font-medium" role="status">
               {working > 0
                 ? result.direct === 'likely'
