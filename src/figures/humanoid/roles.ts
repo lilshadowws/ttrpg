@@ -1,6 +1,6 @@
 import { seeded } from '@/core/random';
 import { type LookPatch, patchLook } from './species';
-import type { HumanoidLook } from './types';
+import type { HeldItem, HumanoidLook, OutfitStyle } from './types';
 
 /** Clothes, weapon and stance for what somebody does. Colours stay as they were unless given. */
 export type RolePatch = Pick<LookPatch, 'outfit' | 'gear' | 'pose' | 'body' | 'face' | 'hair'>;
@@ -265,4 +265,79 @@ export function roleColors(role: RoleId, seed: number): { primary: string; secon
   if (!list) return null;
   const [primary, second] = list[Math.floor(seeded(seed)() * list.length)]!;
   return { primary, second };
+}
+
+// ------------------------------------------------------------------------------------ Real equipment
+
+/** What the figure holds for a weapon, by its name. The first match wins, so special ones come first. */
+const HELD: [RegExp, HeldItem][] = [
+  [/bare hands|unarmed|fists?\b|punch|brawl/, 'none'],
+  [/cross ?bow/, 'crossbow'],
+  [/sling ?shot|\bsling\b|catapult/, 'slingshot'],
+  [/boomerang/, 'boomerang'],
+  [/\bbow\b|bow$|long ?bow|short ?bow/, 'bow'],
+  [/great ?sword|two-handed sword|zweihander|claymore|flamberge|giant'?s blade|colossal/, 'greatsword'],
+  [/short ?sword|gladius|small sword/, 'shortsword'],
+  [/rapier|foil\b|estoc|needle|small ?sword/, 'rapier'],
+  [/scimitar|cutlass|sabre|saber|falchion|crescent|curved/, 'scimitar'],
+  [/katana|odachi|wakizashi/, 'katana'],
+  [/dagger|knife|dirk|kris|stiletto|scissors|sickle|shard/, 'dagger'],
+  [/great ?axe|battle ?axe|two-handed axe|executioner/, 'greataxe'],
+  [/\baxe\b|axe$|hatchet|cleaver|tomahawk/, 'axe'],
+  [/war ?hammer|maul|great ?hammer|sledge/, 'maul'],
+  [/hammer|mallet/, 'hammer'],
+  [/flail|whip|chain\b|morningstar|nunchaku/, 'flail'],
+  [/mace|scepter|sceptre|cudgel/, 'mace'],
+  [/halberd|glaive|pole ?axe|pike\b|guisarme|bill\b/, 'halberd'],
+  [/trident|pitchfork|fork/, 'trident'],
+  [/scythe/, 'scythe'],
+  [/spear|lance|javelin|harpoon/, 'spear'],
+  [/club|bat\b|frying ?pan|\bpan\b|ladle|rolling pin|branch|plank/, 'club'],
+  [/holy|hallowed|crosier/, 'holy-staff'],
+  [/great ?staff|dual ?staff|wizard'?s? staff|arcane staff|magic staff|runes?\b/, 'wizard-staff'],
+  [/quarter ?staff|walking staff|walking stick|\bbo\b|\bstick\b|cane\b/, 'quarterstaff'],
+  [/staff/, 'wizard-staff'],
+  [/wand/, 'wand'],
+  [/orb|crystal ball|rings?\b/, 'orb'],
+  [/tome|book|grimoire|scroll/, 'book'],
+  [/lute|harp|lyre|fiddle|guitar|instrument/, 'lute'],
+  [/horn\b|trumpet|flute|pipe/, 'horn'],
+  [/gauntlet|claws?\b|knuckle/, 'claws'],
+  [/wrench|spanner|tool/, 'wrench'],
+  [/fan\b/, 'fan'],
+  [/lantern|lamp/, 'lantern'],
+  [/torch/, 'torch'],
+  [/tower shield/, 'tower-shield'],
+  [/kite shield|heater/, 'kite-shield'],
+  [/buckler|pot lid/, 'buckler'],
+  [/shield/, 'round-shield'],
+  [/sword|blade/, 'sword'],
+];
+
+/** The thing a figure can hold for a weapon, a shield or a tool. Undefined when nothing fits. */
+export function heldFor(name: string): HeldItem | undefined {
+  const t = name.toLowerCase();
+  return HELD.find(([re]) => re.test(t))?.[1];
+}
+
+export const isShield = (item: HeldItem) => /shield|buckler/.test(item);
+/** Needs both hands, so there is no room for a shield. */
+export const needsTwoHands = (item: HeldItem) =>
+  /^(greatsword|greataxe|maul|halberd|scythe|bow|crossbow|slingshot|quarterstaff|wizard-staff|druid-staff|holy-staff|lute)$/.test(item);
+
+const WORN: [RegExp, OutfitStyle][] = [
+  [/half.?plate|breast ?plate|banded|splint/, 'half-plate'],
+  [/full ?plate|\bplate\b|plate (mail|armou?r)|knight/, 'plate'],
+  [/scale|lamellar|dragon ?hide/, 'scale'],
+  [/chain|ring ?mail|\bmail\b/, 'chain'],
+  [/gambeson|padded|quilted/, 'gambeson'],
+  [/leather|\bhide\b|studded|brigandine/, 'leathers'],
+  [/fur|pelt/, 'furs'],
+  [/robe/, 'robe'],
+];
+
+/** How armour looks on a figure, by its name. Undefined for ordinary clothes. */
+export function wornFor(name: string): OutfitStyle | undefined {
+  const t = name.toLowerCase();
+  return WORN.find(([re]) => re.test(t))?.[1];
 }
