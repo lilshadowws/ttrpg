@@ -9,3 +9,4 @@
 import { registerFigureBuilder } from './registry';
 
 registerFigureBuilder('humanoid', () => import('./humanoid').then((m) => m.humanoidBuilder));
+registerFigureBuilder('creature', () => import('./creatures').then((m) => m.creatureBuilder));

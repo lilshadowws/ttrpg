@@ -4,6 +4,7 @@ import { useSession, type SessionState } from '@/core/session';
 import type { Ruleset } from '@/rules/types';
 import { Button, cx, IconButton } from '@/ui';
 import { conditionsOf } from '../encounter/people';
+import { useTokenPicture } from '../library/figurePicture';
 import type { Id, Scene, Side, Token } from '../model/types';
 import { openHarm, removeFigures, setHidden } from '../play/combat';
 import { ConditionDialog } from '../play/Conditions';
@@ -87,6 +88,7 @@ export function Figures({ ruleset, scene }: { ruleset: Ruleset; scene: Scene }) 
 function Row({ token, session, chosen }: { token: Token; session: SessionState; chosen: boolean }) {
   const health = healthShown(session, token);
   const marks = conditionsOf(session, token);
+  const picture = useTokenPicture(token.id);
   const hidden = token.visibility !== undefined && token.visibility !== 'all';
   const color = token.color ?? (token.side === 'foe' ? 'var(--ui-bad)' : token.side === 'neutral' ? 'var(--ui-warn)' : 'var(--ui-good)');
   return (
@@ -94,14 +96,16 @@ function Row({ token, session, chosen }: { token: Token; session: SessionState; 
       <button
         type="button"
         aria-pressed={chosen}
-        className="flex min-w-0 flex-1 items-center gap-3 py-2 pl-3 text-left"
+        className="flex min-w-0 flex-1 items-center gap-3 py-1.5 pl-2 text-left"
         onClick={(event) => {
           if (event.shiftKey || event.ctrlKey || event.metaKey) return setBoardUi((ui) => ({ selected: toggle(ui.selected, token.id) }));
           director()?.visit(token.id);
         }}
         onDoubleClick={() => setBoardUi({ page: token.id })}
       >
-        <span aria-hidden="true" className="size-3 shrink-0 rounded-full" style={{ background: color }} />
+        <span aria-hidden="true" className="size-10 shrink-0 overflow-hidden rounded-full border-2 bg-sunken" style={{ borderColor: color }}>
+          {picture && <img src={picture} alt="" className="size-full object-cover" />}
+        </span>
         <span className="min-w-0 flex-1">
           <span className={cx('block truncate font-medium', hidden && 'italic opacity-75')}>{token.name}</span>
           {(marks.length > 0 || token.status === 'down') && <span className="block truncate text-sm text-soft">{[...(token.status === 'down' ? ['Down'] : []), ...marks.map((mark) => mark.name)].join(', ')}</span>}
