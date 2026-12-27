@@ -316,7 +316,7 @@ export function derive(data: RulesetData, choices: Choices): DerivedSheet {
   };
   const rollMap = (list: RuleOption[]) => Object.fromEntries(list.map((option) => [option.id, rollsOf(option)] as const).filter(([, list]) => list.length));
   const group = (kind: string) => basic.filter(({ facets }) => facets.kind === kind);
-  const DEFY: Record<StatId, string> = { str: 'Power through', dex: 'Act fast', con: 'Endure', int: 'Think quickly', wis: 'Stay strong inside', cha: 'Use charm' };
+  const DEFY: Record<StatId, string> = { str: 'Power', dex: 'Speed', con: 'Endurance', int: 'Wits', wis: 'Willpower', cha: 'Charm' };
   const skills: DerivedSheet['skills'] = [
     ...group('Basic').flatMap((option) => { const { stat } = plainMove(option); return stat ? [{ id: option.id, label: option.name, trait: stat, modifier: mod[stat], trained: 0 as const, roll: moveRoll(option.name, part(stat)) }] : []; }),
     ...STATS.map(({ id }, index) => ({ id: `defy-${id}`, label: DEFY[id], trait: id, modifier: mod[id], trained: 0 as const, group: 'Defy danger', roll: defy[index] })),
