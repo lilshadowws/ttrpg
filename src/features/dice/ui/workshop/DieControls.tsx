@@ -23,8 +23,8 @@ const CLEAR = new Set(['resin', 'gem', 'glass', 'pearl']);
 /** Which dice the changes are for. */
 export function ScopePicker({ look, scopes, value, onChange }: { look: CollectionLook; scopes: readonly Scope[]; value: string; onChange: (id: string) => void }) {
   return (
-    <div role="radiogroup" aria-label="Which dice" className="flex flex-wrap gap-1">
-      <button type="button" role="radio" aria-checked={value === 'all'} onClick={() => onChange('all')} className={cx('h-12 rounded-control px-3 text-sm font-semibold', value === 'all' ? 'bg-accent text-accent-ink' : 'bg-raised text-soft hover:text-ink')}>
+    <div role="radiogroup" aria-label="Which dice" className="flex flex-wrap gap-0.5">
+      <button type="button" role="radio" aria-checked={value === 'all'} onClick={() => onChange('all')} className={cx('mr-1 h-11 rounded-control px-3 text-sm font-semibold', value === 'all' ? 'bg-accent text-accent-ink' : 'bg-raised text-soft hover:text-ink')}>
         All dice
       </button>
       {scopes.map((s) => {
@@ -39,10 +39,10 @@ export function ScopePicker({ look, scopes, value, onChange }: { look: Collectio
             aria-label={s.label}
             data-tip={look.slots[s.id] ? `${s.label}, with a look of its own` : `Only the ${s.label}`}
             onClick={() => onChange(s.id)}
-            className={cx('relative grid size-12 place-items-center rounded-control', on ? 'bg-accent' : 'hover:bg-raised')}
+            className={cx('relative grid size-11 place-items-center rounded-control', on ? 'bg-accent' : 'hover:bg-raised')}
           >
             <DieGlyph sides={s.sides} text={s.role === 'tens' ? '00' : s.sides === 100 ? '%' : s.sides} size={36} fill={fill} ink={ink} />
-            {look.slots[s.id] && <span className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-second" />}
+            {look.slots[s.id] && <span className="absolute top-0 right-0 size-2.5 rounded-full bg-second" />}
           </button>
         );
       })}

@@ -14,7 +14,7 @@ import { wakeSound } from '../../audio/sounds';
 import { diceCode, trayCode, type Shared } from '../../design/code';
 import type { TrayDie } from '../../design/collection';
 import { chanceDie, chanceTray } from '../../design/suggest';
-import type { DiceCollection, DiceTray, MoodId } from '../../design/types';
+import type { DiceCollection, DiceTray } from '../../design/types';
 import { copyOf, makeDice, makeTray, ownDice, ownTrays, stableLook, stableTray, useChosen, useDiceSets, useTrays } from '../../designs';
 import { getMotion } from '../../prefs';
 import { DiceTable } from '../../render/table';
@@ -26,9 +26,6 @@ import { TrayControls, type TrayTab } from './TrayControls';
 import { useBench } from './useBench';
 
 type Part = 'dice' | 'tray';
-
-/** Some trays stand in the dark. A lamp over the workbench shows the colours of the dice on them. */
-const LAMPS: Record<MoodId, number> = { hearth: 10, daylight: 0, moon: 30, twilight: 18, arcane: 42, forest: 12, inferno: 26, frost: 0 };
 
 /** The newest value, but not more often than this. With `rest`, only once the changes stop. */
 function useCalm<T>(value: T, ms: number, rest = false): T {
@@ -124,9 +121,6 @@ export function Workshop({ gameId, seat }: { gameId: string | null; seat: string
   useEffect(() => {
     if (table) table.view.zoom = near ? 2.3 : 1;
   }, [table, near]);
-  useEffect(() => {
-    if (table) table.lamp = part === 'dice' ? LAMPS[trayDesign.mood] : 0;
-  }, [table, part, trayDesign.mood]);
 
   /* ------------------------------------------------------------------------------------- the throw */
 
@@ -229,7 +223,7 @@ export function Workshop({ gameId, seat }: { gameId: string | null; seat: string
   const pickDie = useCallback((id: string) => setScopeId((old) => (old === id ? old : id)), []);
   const hand = useTurning(table, part === 'dice' ? pickDie : null);
   const onStage = useCallback((stage: Stage) => {
-    const made = new DiceTable(stage, { table: true, detail: 2, lamp: true });
+    const made = new DiceTable(stage, { table: true, detail: 2 });
     made.calm = lessMotion();
     setTable(made);
     if (import.meta.env.DEV) Object.assign(globalThis, { diceTable: made });
