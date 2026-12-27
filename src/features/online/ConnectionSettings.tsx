@@ -1,4 +1,4 @@
-import { Check, X } from 'lucide-react';
+import { Check, ChevronRight, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { usePref } from '@/core/storage';
 import { Button, cx, Field, Spinner, TextInput } from '@/ui';
@@ -13,11 +13,14 @@ export function ConnectionSettings({ className }: { className?: string }) {
       className={cx('group rounded-panel bg-panel', className)}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="rounded-panel px-6 py-4 text-lg font-semibold hover:bg-raised">
-        Connection
-        <span className="ml-3 text-base font-normal text-soft">
-          Test it before the game, or add a relay of your own
-        </span>
+      <summary className="flex list-none items-center gap-3 rounded-panel px-6 py-4 hover:bg-raised [&::-webkit-details-marker]:hidden">
+        <ChevronRight
+          size={20}
+          className="shrink-0 text-soft transition-transform group-open:rotate-90"
+          aria-hidden="true"
+        />
+        <span className="text-lg font-semibold">Connection</span>
+        <span className="text-soft">Test it before the game, or add a relay of your own</span>
       </summary>
       {open && (
         <div className="grid gap-8 px-6 pt-2 pb-6 lg:grid-cols-2">
