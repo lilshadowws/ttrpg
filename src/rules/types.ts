@@ -90,6 +90,8 @@ export interface RollSpec {
   parts?: { label: string; value: number }[];
   target?: { label: string; value: number };
   damageType?: string;
+  /** Lowest number on the d20 that is a critical hit, when it is not only a 20 (a champion: 19). */
+  critical?: number;
   notation: string; // "2d12+2", always filled in, for the log
 }
 
@@ -155,8 +157,11 @@ export interface Feature {
   text: string;
   level?: number;
   source?: string; // "Wizard", "Elf"
-  /** Limited uses, shown as pips on the sheet. `per` is what gives them back. */
-  uses?: { max: number; per: Refresh };
+  /**
+   * Limited uses, shown as pips on the sheet. `per` is what gives all of them back, `partly` gives back only so many:
+   * two rages a day, and one of them again after a short rest.
+   */
+  uses?: { max: number; per: Refresh; partly?: { per: Refresh; amount: number } };
   roll?: RollSpec;
 }
 
@@ -335,7 +340,7 @@ export interface RestMove {
   gives: { vital: string; amount: 'all' | 'same' | number | RollSpec }[];
   /** What it uses up: a Hit Die, one of the vitals of the sheet. */
   cost?: { vital: string; amount: number };
-  /** May be done for somebody else in the party instead. */
+  /** May be done for somebody else instead: "your wounds, or a friend's". */
   friend?: true;
 }
 
@@ -455,15 +460,19 @@ export interface PlayRules {
   grid: { feetPerSquare: number; ranges: { id: string; label: string; feet: number; help: string }[] };
   /** Table-wide counters, such as the GM's Fear or a doom clock. */
   tableResources: { id: string; label: string; owner: 'game-master' | 'party'; start: number; max: number; help: string }[];
-  /** `restores` names everything that comes back by itself, in the words of `Refresh`. */
+  /**
+   * `restores` names everything that comes back by itself, in the words of `Refresh`. `gains` is what the table gets:
+   * the Game Master's Fear, 1d4 and 1 more for each hero.
+   */
   rests: {
     id: string;
     label: string;
     help: string;
     restores: Refresh[];
-    /** What the table itself gets when the whole party rests: Fear for the game master. */
     gains?: { resource: string; amount: number | RollSpec; perHero?: number }[];
   }[];
+  /** What everybody forgets when a turn or a round begins, one short sentence each. */
+  turnStart?: string[];
   difficulties: { label: string; value: number }[];
   /** What a player can do on a turn, as short cards. */
   actions: { id: string; name: string; summary: string; text: string }[];
@@ -551,17 +560,12 @@ export interface Scene {
   readAloud: string;
   /** For the game master only. Markdown. */
   notes: string;
-  /** Rolls that are likely to come up. */
-  checks: {
-    label: string;
-    when: string;
-    /** The id of a trait or skill of the sheet. The hero who tries rolls it with their own numbers. */
-    trait?: string;
-    /** Used as it is without a `trait`. With one, only its target or its modifier counts. */
-    roll: RollSpec;
-    success: string;
-    failure: string;
-  }[];
+  /**
+   * Rolls that are likely to come up. `trait` is the id of an entry in `DerivedSheet.traits` or `.skills`: take that roll
+   * from the hero's own sheet, and from `roll` what the scene decides, its target or its modifier. Without a trait,
+   * throw `roll` as it is.
+   */
+  checks: { label: string; when: string; trait?: string; roll: RollSpec; success: string; failure: string }[];
   /** Who stands on the board. `perHero` adds one for that many heroes: 1 = one each, 2 = one for every two. */
   foes: { entity: string; count: number; perHero?: number; note?: string }[];
   /** Words for finding a preset board: "tavern", "river", "graveyard". */

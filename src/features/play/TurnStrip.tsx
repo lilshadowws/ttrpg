@@ -1,4 +1,4 @@
-import { ChevronLeft, EyeOff, MoreHorizontal, RotateCcw, Shuffle, SkipForward, Swords, X } from 'lucide-react';
+import { BellRing, ChevronLeft, EyeOff, MoreHorizontal, RotateCcw, Shuffle, SkipForward, Swords, X } from 'lucide-react';
 import { useState } from 'react';
 import { GiHoodedFigure } from 'react-icons/gi';
 import { requestFromSpec, requestSpec, resolveRoll } from '@/core/dice';
@@ -7,7 +7,7 @@ import { sliceOf } from '@/core/session/engine';
 import { useAssetUrl } from '@/core/storage';
 import type { Character } from '@/core/types/character';
 import type { RollSpec, Ruleset } from '@/rules/types';
-import { Button, cx, Dialog, IconButton, Menu, NumberStepper, toast } from '@/ui';
+import { Button, cx, Dialog, IconButton, Markdown, Menu, NumberStepper, Popover, toast } from '@/ui';
 import { personOf, useTable } from './context';
 import { entriesFor, MODES, sideOf } from './turns';
 
@@ -44,7 +44,7 @@ export function TurnStrip() {
 }
 
 function Running({ onReorder }: { onReorder: () => void }) {
-  const { isGm, viewer } = useTable();
+  const { isGm, viewer, ruleset } = useTable();
   const session = useSession()!;
   const turns = sliceOf(session, 'turns');
   const active = turns.order.find((entry) => entry.id === turns.activeId);
@@ -106,7 +106,29 @@ function Running({ onReorder }: { onReorder: () => void }) {
           )}
         </div>
       </div>
-      {turnOf && <p className={cx('rounded-full px-4 py-1 text-sm font-semibold shadow-card', mine ? 'bg-accent text-accent-ink' : 'bg-panel/92 text-ink')}>{turnOf}</p>}
+      <div className="flex items-center gap-2">
+        {turnOf && <p className={cx('rounded-full px-4 py-1 text-sm font-semibold shadow-card', mine ? 'bg-accent text-accent-ink' : 'bg-panel/92 text-ink')}>{turnOf}</p>}
+        {!!ruleset.play.turnStart?.length && (
+          <Popover
+            align="center"
+            label="Easy to forget"
+            className="w-80"
+            trigger={(props) => (
+              <button type="button" {...props} className="flex items-center gap-1.5 rounded-full bg-panel/92 px-3 py-1 text-sm font-semibold text-soft shadow-card hover:text-ink">
+                <BellRing size={14} /> Easy to forget
+              </button>
+            )}
+          >
+            <ul className="grid list-disc gap-2 pl-4 marker:text-faint">
+              {ruleset.play.turnStart.map((line) => (
+                <li key={line}>
+                  <Markdown small>{line}</Markdown>
+                </li>
+              ))}
+            </ul>
+          </Popover>
+        )}
+      </div>
     </div>
   );
 }

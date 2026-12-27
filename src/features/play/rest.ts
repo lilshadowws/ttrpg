@@ -40,9 +40,13 @@ export function planRest(session: SessionState, ruleset: Ruleset, rest: Rest, on
         back.push(`${Math.abs(vital.start - now)} ${vital.label}`);
       }
       for (const feature of sheet.features) {
-        if (!feature.uses || !comesBack(feature.uses.per) || !character.sheet.uses[feature.id]) continue;
-        patch.uses[feature.id] = 0;
-        back.push(feature.name);
+        const used = character.sheet.uses[feature.id] ?? 0;
+        if (!feature.uses || !used) continue;
+        const { per, partly } = feature.uses;
+        const by = comesBack(per) ? used : partly && comesBack(partly.per) ? Math.min(used, partly.amount) : 0;
+        if (!by) continue;
+        patch.uses[feature.id] = used - by;
+        back.push(by < used ? `${by} ${feature.name}` : feature.name);
       }
       return { character, vitals: sheet.vitals, back, patch, choice: sheet.restMoves?.[rest.id] };
     });
