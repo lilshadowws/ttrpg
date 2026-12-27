@@ -19,5 +19,15 @@ export {
   humanoidBuilder,
   isHumanoid,
 } from './builder';
-export { dressAs, roleColors, roleFor, type RoleId, ROLES } from './roles';
+export {
+  dressAs,
+  heldFor,
+  isShield,
+  needsTwoHands,
+  roleColors,
+  roleFor,
+  type RoleId,
+  ROLES,
+  wornFor,
+} from './roles';
 export { NPC_IDS, npcLook, type NpcOptions, npcSpec } from './npcs';

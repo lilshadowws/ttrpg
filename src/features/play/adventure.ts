@@ -20,10 +20,10 @@ export function useRunning(): Running | null {
 
 const save = (running: Running | null) => void dispatch({ type: 'gm/extra', payload: { key: KEY, value: running } });
 
-export function startAdventure(adventure: Adventure) {
-  const first = adventure.scenes[0];
-  if (first) save({ id: adventure.id, scene: first.id, done: [] });
-}
+/** Where every adventure begins. */
+export const firstStep = (adventure: Adventure): Running => ({ id: adventure.id, scene: adventure.scenes[0]?.id ?? '', done: [] });
+
+export const startAdventure = (adventure: Adventure) => save(firstStep(adventure));
 
 export const stopAdventure = () => save(null);
 

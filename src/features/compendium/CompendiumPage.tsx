@@ -46,6 +46,8 @@ function Library({ gameId }: { gameId: string }) {
   const [starting, setStarting] = useState(false);
   if (!shelf) return null;
   const entry = id ? shelf.entries.find((one) => one.id === id) : undefined;
+  // Where there is room for both, the first one lies open already.
+  const shown = entry ?? shelf.entries[0];
   const writable = shelf.entries[0]?.thing.kind === 'option' || shelf.entries[0]?.thing.kind === 'creature';
 
   return (
@@ -78,21 +80,16 @@ function Library({ gameId }: { gameId: string }) {
             {writable && <IconButton icon={Plus} label="Make your own" className="!bg-raised hover:!bg-line" onClick={() => (entry ? setDraft({ from: entry, editing: false }) : setStarting(true))} />}
           </div>
         </div>
-        <Results key={shelf.id} ruleset={ruleset} shelves={shelves} shelf={shelf} query={words} selected={entry?.id} />
+        <Results key={shelf.id} ruleset={ruleset} shelves={shelves} shelf={shelf} query={words} selected={shown?.id} />
       </div>
 
       <section aria-label="Entry" className={cx('min-h-0 min-w-0 flex-1 overflow-y-auto', !entry && 'max-lg:hidden')}>
         <PackNotice ruleset={ruleset} className="m-6 mb-0" />
-        {entry ? (
-          <div key={`${shelf.id}/${entry.id}`} className="mx-auto max-w-3xl p-6 max-lg:p-4">
+        {shown && (
+          <div key={`${shelf.id}/${shown.id}`} className="mx-auto max-w-3xl p-6 max-lg:p-4">
             <IconButton icon={ArrowLeft} label="Back to the list" className="mb-2 lg:hidden" onClick={() => void navigate(`/compendium/${shelf.id}`)} />
-            <EntryPage ruleset={ruleset} shelf={shelf} entry={entry} actions={writable && <EntryMenu gameId={gameId} entry={entry} onDraft={(editing) => setDraft({ from: entry, editing })} onGone={() => void navigate(`/compendium/${shelf.id}`)} />} />
-          </div>
-        ) : (
-          <div className="grid h-full place-items-center p-8">
-            <EmptyState icon={shelf.icon} title={shelf.label}>
-              {shelf.help || 'Choose something from the list to read it.'}
-            </EmptyState>
+            {!entry && shelf.help && <p className="mb-4 text-soft">{shelf.help}</p>}
+            <EntryPage ruleset={ruleset} shelf={shelf} entry={shown} actions={writable && <EntryMenu gameId={gameId} entry={shown} onDraft={(editing) => setDraft({ from: shown, editing })} onGone={() => void navigate(`/compendium/${shelf.id}`)} />} />
           </div>
         )}
       </section>
