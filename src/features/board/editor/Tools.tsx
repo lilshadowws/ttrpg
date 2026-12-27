@@ -43,20 +43,22 @@ export function Tools({ ruleset, live, onTurn }: { ruleset: Ruleset; live?: bool
     <>
       <Float role="toolbar" aria-label="Drawing tools" aria-orientation="vertical" className="grid max-h-full shrink-0 gap-0.5 overflow-y-auto p-1.5">
         {tools.map((one) => (
-          <Tool key={one.tool} info={one} active={one.tool === tool} />
+          <Tool key={one.tool} info={one} active={one.tool === tool} live={live} />
         ))}
       </Float>
-      {tool !== 'choose' && <Options info={TOOLS.find((one) => one.tool === tool)!} ruleset={ruleset} onTurn={onTurn} />}
+      {tool !== 'choose' && <Options info={TOOLS.find((one) => one.tool === tool)!} ruleset={ruleset} live={live} onTurn={onTurn} />}
     </>
   );
 }
 
-function Tool({ info, active }: { info: ToolInfo; active: boolean }) {
-  useShortcut(info.keys, info.help, () => pickTool(info.tool), { group: 'Drawing' });
-  return <IconButton icon={info.icon} label={info.label} active={active} data-tip={`${info.label} (${info.keys.toUpperCase()}). ${info.help}`} data-tip-place="right" onClick={() => pickTool(info.tool)} />;
+function Tool({ info, active, live }: { info: ToolInfo; active: boolean; live?: boolean }) {
+  // At a table the letters belong to the tools for playing.
+  const works = !live || /\d/.test(info.keys);
+  useShortcut(info.keys, info.help, () => pickTool(info.tool), { group: 'Drawing', enabled: works });
+  return <IconButton icon={info.icon} label={info.label} active={active} data-tip={`${info.label}${works ? ` (${info.keys.toUpperCase()})` : ''}. ${info.help}`} data-tip-place="right" onClick={() => pickTool(info.tool)} />;
 }
 
-function Options({ info, ruleset, onTurn }: { info: ToolInfo; ruleset: Ruleset; onTurn: (back?: boolean) => void }) {
+function Options({ info, ruleset, live, onTurn }: { info: ToolInfo; ruleset: Ruleset; live?: boolean; onTurn: (back?: boolean) => void }) {
   return (
     <Float className="flex max-h-full w-76 animate-rise flex-col" role="group" aria-label={info.label}>
       <div className="flex items-center justify-between gap-2 pt-3 pr-2 pl-4">
@@ -74,7 +76,7 @@ function Options({ info, ruleset, onTurn }: { info: ToolInfo; ruleset: Ruleset; 
         {info.tool === 'light' && <Lights />}
         {info.tool === 'note' && <Notes />}
         {info.tool === 'copy' && <Stamps onTurn={onTurn} />}
-        {info.tool === 'erase' && <Erase />}
+        {info.tool === 'erase' && <Erase live={live} />}
       </div>
     </Float>
   );
@@ -478,7 +480,7 @@ function Stamps({ onTurn }: { onTurn: (back?: boolean) => void }) {
   );
 }
 
-function Erase() {
+function Erase({ live }: { live?: boolean }) {
   const erase = useDraft((now) => now.erase);
   return (
     <>
@@ -486,7 +488,7 @@ function Erase() {
       <div>
         <Switch label="Things and lights" checked={erase.props} onChange={(props) => set('erase', { props })} />
         <Switch label="Walls and doors" checked={erase.walls} onChange={(walls) => set('erase', { walls })} />
-        <Switch label="Creatures" checked={erase.creatures} onChange={(creatures) => set('erase', { creatures })} />
+        {!live && <Switch label="Creatures" checked={erase.creatures} onChange={(creatures) => set('erase', { creatures })} />}
         <Switch label="Notes and areas" checked={erase.notes} onChange={(notes) => set('erase', { notes })} />
         <Switch label="The ground itself" hint="Leaves nothing but a hole" checked={erase.ground} onChange={(ground) => set('erase', { ground })} />
       </div>

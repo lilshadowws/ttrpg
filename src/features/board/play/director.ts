@@ -18,11 +18,13 @@ import type { BoardView } from '../engine/view';
 import { areaCells, tokensIn } from '../model/areas';
 import { OPENINGS, propDefOr } from '../model/catalog';
 import { nextDoorState } from '../model/edit';
+import { followBoard } from '../editor/draft';
+import { Drafter } from '../editor/drafter';
 import { boardProfile } from '../model/games';
 import { brushCells, cellIndex, clampTo, facingTo, footprint, hexAt, hexCentre, rectCells, rectFrom, round2, snap } from '../model/grid';
 import { defaultMode, isHostile, movementLeft, moveOptionsFor, opportunities, pathFeet, reachOf, speedOf, type Reach, type ReachNode } from '../model/movement';
 import { roomCells } from '../model/rooms';
-import type { Board, Id, MoveMode, Point, Scene, Stroke, Token } from '../model/types';
+import type { Board, BoardPatch, Id, MoveMode, Point, Scene, Stroke, Token } from '../model/types';
 import { pickTarget, removeFigures, strikeArea, toggleRow } from './combat';
 import { now, type Now } from './now';
 import { pictureOf } from './pictures';
@@ -61,6 +63,9 @@ export class Director {
   readonly ruleset: Ruleset;
   /** Opens the sheet of a hero. */
   openCharacter: ((id: Id) => void) | null = null;
+  /** The drawing tools, for changes in the middle of a game. */
+  readonly drafter: Drafter;
+  private built = false;
   private at: Now | null = null;
   private due = true;
   private hovered: Pointed | null = null;
@@ -81,6 +86,7 @@ export class Director {
     this.view = view;
     this.controls = controlsOf;
     this.ruleset = ruleset;
+    this.drafter = new Drafter(view, ruleset, () => (this.due = true));
     controlsOf.handlers = { hover: this.hover, press: this.press, click: this.click, menu: this.menu, key: this.key };
     this.stops.push(
       subscribeSession(() => (this.due = true)),
@@ -97,6 +103,7 @@ export class Director {
 
   dispose() {
     for (const stop of this.stops) stop();
+    this.drafter.dispose();
     for (const timer of this.guests.values()) clearTimeout(timer);
     if (this.rulerOff) clearTimeout(this.rulerOff);
     if (onStage === this) onStage = null;
@@ -122,7 +129,11 @@ export class Director {
     const ui = boardUi();
     this.inside = ui.tool === 'area' && ui.area.at ? this.insideAt(scene, ui.area.at) : ui.tool === 'area' ? this.inside : [];
     const marked = ui.resolve ? ui.resolve.rows.map((row) => row.id) : [...ui.targets, ...this.inside];
-    const picture = pictureOf(session, scene, viewer, {
+    const building = ui.tool === 'build' && at.isGm;
+    if (building) followBoard(scene.board, this.build);
+    else if (this.built) this.drafter.rest();
+    this.built = building;
+    const picture = pictureOf(session, building ? { ...scene, board: this.drafter.shown() ?? scene.board } : scene, viewer, {
       names: ui.cinema ? 'none' : ui.names,
       selected: ui.selected,
       targets: marked,
@@ -131,13 +142,13 @@ export class Director {
       note: (token) => this.apart(token),
       watched: this.watched(at),
     });
-    this.view.show(picture);
+    this.view.show(building ? { ...picture, drafting: true } : picture);
     this.view.figures.selected = new Set(ui.selected);
     this.view.figures.targets = new Set(marked);
     this.view.figures.hovered = this.over;
     this.lightUp();
     if (ui.tool === 'area') this.showArea(ui.area.at ?? null);
-    else if (before) this.view.setPreview([]);
+    else if (before && !building) this.view.setPreview([]);
     this.paintMarks();
     if (this.hovered && !this.controls.busy) this.hover(this.hovered);
   }
@@ -200,9 +211,14 @@ export class Director {
     this.lit = litFor(at, token, mode ?? defaultMode(token));
   }
 
+  private readonly build = (patch: BoardPatch) => {
+    if (this.at) void dispatch({ type: 'encounter/editBoard', payload: { sceneId: this.at.scene.id, patch } });
+  };
+
   private paintMarks() {
     const { at, lit } = this;
     if (!at) return;
+    if (this.built) return this.view.setMarks(this.drafter.marks());
     const { board } = at.scene;
     const marks: Mark[] = [];
     const hex = board.grid.kind === 'hex';
@@ -290,6 +306,7 @@ export class Director {
 
   private readonly hover = (pointed: Pointed | null) => {
     this.hovered = pointed;
+    if (this.built) return this.drafter.handlers.hover?.(pointed);
     const { at } = this;
     const over = pointed?.hit.token ?? null;
     if (over !== this.over) {
@@ -333,6 +350,7 @@ export class Director {
     if (!at) return null;
     const { hit } = pointed;
     const { tool, resolve, aim } = boardUi();
+    if (this.built) return this.drafter.handlers.press?.(pointed) ?? null;
     if (pointed.alt) return null;
     switch (tool) {
       case 'move': {
@@ -362,6 +380,7 @@ export class Director {
     const { hit } = pointed;
     const ui = boardUi();
     if (ui.menu) return setBoardUi({ menu: null });
+    if (this.built) return this.drafter.handlers.click?.(pointed, count);
     if (pointed.alt || ui.tool === 'point') return this.ping(hit, pointed.shift && at.isGm);
     if (ui.tool === 'place') return void this.putDown(pointed);
     if (ui.tool !== 'move') return;
@@ -415,6 +434,7 @@ export class Director {
   private readonly menu = (pointed: Pointed) => {
     const { at } = this;
     if (!at || at.viewer.role === 'spectator') return;
+    if (this.built) return this.drafter.handlers.menu?.(pointed);
     const { hit } = pointed;
     this.clearWay();
     if (hit.token && !boardUi().selected.includes(hit.token) && this.mine(at.scene.tokens[hit.token])) select([hit.token]);
@@ -430,6 +450,7 @@ export class Director {
     const { at } = this;
     if (!at) return false;
     const ui = boardUi();
+    if (this.built && !ui.menu && this.drafter.handlers.key?.(event)) return true;
     if (event.key === 'Escape') {
       if (this.ruler) this.measure(null);
       else if (ui.menu) setBoardUi({ menu: null });

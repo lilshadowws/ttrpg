@@ -3,7 +3,7 @@ import { newId } from '@/core/ids';
 import { randomSeed } from '@/core/random';
 import type { Entity, Ruleset } from '@/rules/types';
 import { tokenFromEntity } from '../encounter/place';
-import type { BoardControls, Pointed, Pull } from '../engine/controls';
+import type { BoardHandlers, Pointed, Pull } from '../engine/controls';
 import type { FigureView } from '../engine/figures';
 import type { Mark } from '../engine/ground';
 import type { BoardView } from '../engine/view';
@@ -21,6 +21,8 @@ const GHOST = 'ghost';
 const LINE = 'draft:line';
 
 export class Drafter {
+  /** What the pointer does with a tool in hand. */
+  readonly handlers: BoardHandlers;
   private readonly view: BoardView;
   private readonly entities: ReadonlyMap<string, Entity>;
   private readonly tokens = new WeakMap<RosterEntry, Token>();
@@ -28,13 +30,20 @@ export class Drafter {
   private hovered: Pointed | null = null;
   private area: readonly Point[] = [];
   private ghost: Prop | null = null;
-  private due = true;
+  private wanted = true;
   private working = false;
+  private readonly changed: (() => void) | undefined;
 
-  constructor(view: BoardView, controls: BoardControls, ruleset: Ruleset) {
+  /** With `changed` somebody else shows the board: they are told when to look at `shown()` and `marks()` again. */
+  constructor(view: BoardView, ruleset: Ruleset, changed?: () => void) {
     this.view = view;
+    this.changed = changed;
     this.entities = new Map(ruleset.entities.map((entity) => [entity.id, entity]));
-    controls.handlers = { hover: this.hover, press: this.press, click: this.click, menu: this.menu, key: this.key };
+    this.handlers = { hover: this.hover, press: this.press, click: this.click, menu: this.menu, key: this.key };
+    if (changed) {
+      this.stops = [useDraft.subscribe(changed)];
+      return;
+    }
     this.stops = [
       useDraft.subscribe(() => (this.due = true)),
       view.stage.onFrame(() => {
@@ -46,6 +55,16 @@ export class Drafter {
     this.sync();
   }
 
+  /** Puts the tool away, and whatever was held. */
+  rest() {
+    cancel();
+    this.area = [];
+    this.ghost = null;
+    this.hovered = null;
+    this.edge(null);
+    this.view.setPreview([]);
+  }
+
   dispose() {
     cancel();
     for (const stop of this.stops) stop();
@@ -53,8 +72,23 @@ export class Drafter {
 
   /* --------------------------------------------------------------- picture */
 
+  private get due() {
+    return this.wanted;
+  }
+
+  private set due(on: boolean) {
+    this.wanted = on;
+    if (on) this.changed?.();
+  }
+
+  /** The board with whatever is held over it. */
+  shown(): Board | null {
+    const { board } = draft();
+    return board && this.ghost ? { ...board, props: { ...board.props, [GHOST]: this.ghost } } : board;
+  }
+
   private sync() {
-    const { board, picked, tool } = draft();
+    const { board, picked } = draft();
     if (!board) return;
     const tokens: Scene['tokens'] = {};
     const figures: FigureView[] = [];
@@ -65,23 +99,29 @@ export class Drafter {
       const strong = picked?.kind === 'creature' && picked.id === entry.id;
       figures.push({ token, health: null, ...(entry.hidden ? { hidden: true } : {}), label: { name: token.name, ...(entry.hidden ? { hidden: true } : {}), ...(strong ? { strong } : {}) } });
     }
-    const shown: Board = this.ghost ? { ...board, props: { ...board.props, [GHOST]: this.ghost } } : board;
     this.view.show({
-      scene: { id: board.id, name: board.name, board: shown, tokens, effects: {}, fog: { enabled: false, mode: 'manual', seen: '' }, beats: [], addedAt: 0 },
+      scene: { id: board.id, name: board.name, board: this.shown()!, tokens, effects: {}, fog: { enabled: false, mode: 'manual', seen: '' }, beats: [], addedAt: 0 },
       figures,
       watched: null,
       uncovered: null,
       covered: false,
       drafting: true,
     });
+    this.view.setMarks(this.marks());
+  }
+
+  /** The squares the tool in hand is about to change. Also rings what is chosen. */
+  marks(): Mark[] {
+    const { board, picked, tool } = draft();
+    if (!board) return [];
     const starts = board.starts.map((p) => cellIndex(board, Math.floor(p.x), Math.floor(p.z)));
     const marks: Mark[] = [];
     if (starts.length) marks.push({ color: START, alpha: tool === 'note' ? 0.7 : 0.35, cells: starts });
     if (this.area.length) marks.push({ color: this.takesAway() ? AWAY : PAINT, alpha: 0.5, cells: this.area.map((c) => cellIndex(board, c.x, c.z)) });
-    this.view.setMarks(marks);
     const at = picked && placeOf(board, picked);
     this.view.setPreview(at ? [{ shape: 'circle', x: at.x, z: at.z, facing: 0, size: at.reach + 0.18, color: '#ffd166', look: 'plain', strength: 1 }] : []);
     if (!this.working && picked?.kind === 'wall') this.edge(picked.id, '#ffd166');
+    return marks;
   }
 
   private tokenOf(entry: RosterEntry): Token | null {
@@ -276,7 +316,7 @@ export class Drafter {
   /* ---------------------------------------------------- choosing and moving */
 
   private grab(board: Board, at: Pointed): Pull | null {
-    const picked = under(at);
+    const picked = this.under(at);
     if (!picked || picked.kind === 'wall') return null;
     const from = placeOf(board, picked);
     if (!from) return null;
@@ -298,7 +338,7 @@ export class Drafter {
     const { board, tool, ...now } = draft();
     if (!board) return;
     if (tool === 'choose') {
-      const picked = under(at);
+      const picked = this.under(at);
       if (picked?.kind !== 'wall') this.edge(null);
       pick(picked);
       return;
@@ -359,9 +399,19 @@ export class Drafter {
 
   private readonly menu = (at: Pointed) => {
     // The right button chooses with every tool, so that a wrong thing is quickly put right.
-    const picked = under(at);
+    const picked = this.under(at);
     useDraft.setState({ tool: 'choose', picked });
   };
+
+  private under({ hit }: Pointed): Picked | null {
+    // Figures at a table belong to the game, not to the drawing.
+    if (hit.token) return this.changed ? null : { kind: 'creature', id: hit.token };
+    if (hit.pin) return { kind: 'pin', id: hit.pin };
+    if (hit.light) return { kind: 'light', id: hit.light };
+    if (hit.prop && hit.prop !== GHOST) return { kind: 'prop', id: hit.prop };
+    if (hit.wall) return { kind: 'wall', id: hit.wall };
+    return null;
+  }
 
   /** Turns what is held or chosen by an eighth or a quarter. */
   turn(back = false) {
@@ -411,15 +461,6 @@ const cellOf = (at: Pointed): Point => ({ x: Math.floor(at.hit.x), z: Math.floor
 const brush = (board: Board, cell: Point, size: number) => brushCells(board, cell, Math.max(0, (size - 1) / 2), size > 2);
 
 const stampAt = (stamp: { width: number; depth: number }, cell: Point): Point => ({ x: cell.x - Math.floor(stamp.width / 2), z: cell.z - Math.floor(stamp.depth / 2) });
-
-function under({ hit }: Pointed): Picked | null {
-  if (hit.token) return { kind: 'creature', id: hit.token };
-  if (hit.pin) return { kind: 'pin', id: hit.pin };
-  if (hit.light) return { kind: 'light', id: hit.light };
-  if (hit.prop && hit.prop !== GHOST) return { kind: 'prop', id: hit.prop };
-  if (hit.wall) return { kind: 'wall', id: hit.wall };
-  return null;
-}
 
 /** Where a chosen thing stands and how much room it takes. */
 function placeOf(board: Board, { kind, id }: Picked): (Point & { reach: number }) | null {

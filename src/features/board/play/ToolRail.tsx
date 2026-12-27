@@ -6,7 +6,9 @@ import { useShortcut } from '@/core/shortcuts';
 import type { Ruleset } from '@/rules/types';
 import { Button, Checkbox, ColorField, cx, IconButton, NumberStepper, Segmented, type IconType } from '@/ui';
 import type { AreaLook, AreaShape } from '../model/types';
+import { Tools } from '../editor/Tools';
 import { insideOf, openHarm } from './combat';
+import { director } from './director';
 import { useBoard, type Now } from './now';
 import { Float } from './parts';
 import { boardUi, pickTool, setBoardUi, shapeArea, useBoardUi, type Tool } from './ui';
@@ -49,12 +51,13 @@ export function ToolRail({ ruleset }: { ruleset: Ruleset }) {
   const mayDraw = at.isGm || at.encounter.rules.playersDraw;
   const tools = TOOLS.filter((one) => (at.isGm || !one.gm) && (one.tool !== 'draw' || mayDraw));
   return (
-    <div className="absolute top-24 left-3 z-10 flex items-start gap-2">
+    <div className="pointer-events-none absolute top-24 bottom-24 left-3 z-10 flex items-start gap-2">
       <Float role="toolbar" aria-label="Tools" aria-orientation="vertical" className="grid gap-1 p-1.5">
         {tools.map((one) => (
           <ToolButton key={one.tool} info={one} active={tool === one.tool || (one.tool === 'draw' && tool === 'erase')} />
         ))}
       </Float>
+      {tool === 'build' && at.isGm && <Tools live ruleset={ruleset} onTurn={(back) => director()?.drafter.turn(back)} />}
       <Options at={at} tool={tool} ruleset={ruleset} />
     </div>
   );

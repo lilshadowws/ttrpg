@@ -29,6 +29,8 @@ export interface ToolSettings {
 
 interface Draft extends ToolSettings {
   board: Board | null;
+  /** The board lies on a table where people play. Its changes go there, and the table undoes them. */
+  send: ((patch: BoardPatch) => void) | null;
   /** Patches that take back what was done, the latest last. */
   past: readonly BoardPatch[];
   future: readonly BoardPatch[];
@@ -38,6 +40,7 @@ interface Draft extends ToolSettings {
 
 export const useDraft = create<Draft>(() => ({
   board: null,
+  send: null,
   past: [],
   future: [],
   picked: null,
@@ -73,7 +76,16 @@ export function pickTool(tool: DraftTool): void {
 export const pick = (picked: Picked | null): void => useDraft.setState({ picked });
 
 export function openDraft(board: Board): void {
-  useDraft.setState({ board, past: [], future: [], picked: null, tool: 'ground' });
+  stroke = null;
+  useDraft.setState({ board, send: null, past: [], future: [], picked: null, tool: 'ground' });
+}
+
+/** Draws on a board that is being played on. Called again whenever that board changed. */
+export function followBoard(board: Board, send: (patch: BoardPatch) => void): void {
+  const now = draft();
+  // What is being drawn right now goes first; the table takes it as a patch afterwards.
+  if (stroke || (now.board === board && now.send)) return;
+  useDraft.setState({ board, send, past: [], future: [], ...(now.board?.id === board.id && now.send ? {} : { picked: null, stamp: null, tool: 'choose' }) });
 }
 
 let stroke: { before: Board; patch: BoardPatch } | null = null;
@@ -86,8 +98,12 @@ export function begin(): void {
 
 /** Changes the board. Outside of a stroke this is a step of its own. */
 export function change(patch: BoardPatch): void {
-  const { board, past } = draft();
+  const { board, past, send } = draft();
   if (!board || isEmptyPatch(patch)) return;
+  if (send && !stroke) {
+    useDraft.setState({ board: applyPatch(board, patch) });
+    return send(patch);
+  }
   if (stroke) stroke.patch = mergePatches(stroke.patch, patch);
   const next = { ...applyPatch(board, patch), updatedAt: Date.now() };
   useDraft.setState(stroke ? { board: next } : { board: next, past: [...past, invertPatch(board, patch)].slice(-MOST), future: [] });
@@ -97,7 +113,10 @@ export function end(): void {
   if (!stroke) return;
   const { before, patch } = stroke;
   stroke = null;
-  if (!isEmptyPatch(patch)) useDraft.setState(({ past }) => ({ past: [...past, invertPatch(before, patch)].slice(-MOST), future: [] }));
+  const { send } = draft();
+  if (isEmptyPatch(patch)) return;
+  if (send) send(patch);
+  else useDraft.setState(({ past }) => ({ past: [...past, invertPatch(before, patch)].slice(-MOST), future: [] }));
 }
 
 /** Drops an unfinished stroke. */

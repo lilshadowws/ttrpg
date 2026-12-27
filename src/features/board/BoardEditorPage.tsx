@@ -111,7 +111,8 @@ function Editor({ first }: { first: Board }) {
       <BoardCanvas
         label="The board you draw"
         onReady={(ready, controls) => {
-          const made = new Drafter(ready, controls, ruleset);
+          const made = new Drafter(ready, ruleset);
+          controls.handlers = made.handlers;
           drafter.current = made;
           setView(ready);
           return () => {
