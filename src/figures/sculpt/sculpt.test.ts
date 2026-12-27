@@ -317,3 +317,12 @@ describe('solids', () => {
     expect(agree / (g.index.length / 3)).toBeGreaterThan(0.98);
   });
 });
+
+describe('a sheet that runs into a point', () => {
+  it('has a direction at every corner', () => {
+    const wing = sheet((u, v) => [u * v, v, 0.1 * u * v], 6, 5, 0.01);
+    for (let i = 0; i < wing.normal!.length; i += 3) {
+      expect(Math.hypot(wing.normal![i]!, wing.normal![i + 1]!, wing.normal![i + 2]!)).toBeCloseTo(1, 3);
+    }
+  });
+});

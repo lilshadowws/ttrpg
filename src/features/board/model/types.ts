@@ -314,6 +314,8 @@ export interface TokenStats {
   thresholds?: { major: number; severe: number };
   /** Taken off every hit (Twilight Sword). */
   soak?: number;
+  /** Cairn: what is left of a hit at 0 health comes off this vital, and only at 0 of it a figure falls. */
+  overflow?: string;
   resist?: string[];
   immune?: string[];
   vulnerable?: string[];

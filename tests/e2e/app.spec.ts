@@ -8,6 +8,7 @@ const GAMES = ['daggerheart', 'twilight-sword', 'dnd5e-2024', 'dnd5e-2014', 'cai
 const SCREENS = ['/', '/play', '/characters', '/characters/new', '/dice', '/dice/workshop', '/boards', '/compendium', '/learn', '/online', '/settings', '/credits'];
 
 test('from the first visit to the first turn, and back the next day', async ({ page }) => {
+  test.setTimeout(240_000);
   await page.addInitScript(() => localStorage.setItem('ttrpg.graphics.quality', '"low"'));
   watch(page);
   await page.goto('/');
@@ -53,6 +54,51 @@ for (const game of GAMES) {
     await page.context().close();
   });
 }
+
+test('a board is drawn, saved, and played on', async ({ browser }) => {
+  // The one test that needs the real 3D board, in a small window because software draws it slowly.
+  test.setTimeout(240_000);
+  const context = await browser.newContext({ viewport: { width: 1100, height: 700 }, deviceScaleFactor: 0.5 });
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    localStorage.setItem('ttrpg.graphics.quality', '"low"');
+    localStorage.setItem('ttrpg.game', '"dnd5e-2024"');
+  });
+  watch(page);
+  await page.goto('/#/boards?show=blank:open-field');
+  await page.getByRole('button', { name: 'Draw on it' }).click();
+  await page.waitForURL(/#\/boards\/.+/);
+  const undo = page.getByRole('button', { name: /^Undo/ });
+  await expect(undo).toBeDisabled();
+  await page.getByRole('toolbar', { name: 'Drawing tools' }).getByRole('button', { name: 'Room' }).click();
+  await page.waitForTimeout(2000);
+  await page.mouse.move(560, 330);
+  await page.mouse.down();
+  await page.mouse.move(640, 380, { steps: 3 });
+  await page.mouse.move(700, 420, { steps: 3 });
+  await page.mouse.up();
+  await expect(undo).toBeEnabled({ timeout: 20_000 });
+  await undo.click();
+  await expect(undo).toBeDisabled();
+  await page.getByRole('button', { name: /^Redo/ }).click();
+  await expect(undo).toBeEnabled();
+
+  await page.getByRole('button', { name: 'The place' }).click();
+  await page.getByRole('textbox', { name: 'Name' }).fill('The stone hut');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Play on it' }).click();
+  const setup = page.getByRole('dialog', { name: 'Set up a table' });
+  await expect(setup.getByText('The stone hut')).toBeVisible();
+  await setup.getByRole('button', { name: 'Open the table' }).click();
+  await page.waitForURL(/#\/play\/.+/);
+  await page.getByRole('tab', { name: 'Board' }).click();
+  await expect(page.getByRole('heading', { name: 'The stone hut' })).toBeVisible({ timeout: 30_000 });
+
+  await page.goto('/#/boards');
+  await expect(page.getByRole('button', { name: 'The stone hut' })).toBeVisible();
+  expectNoProblems(page);
+  await context.close();
+});
 
 test('characters move to another browser as one file', async ({ browser }) => {
   const old = await person(browser, { game: 'dnd5e-2024' });

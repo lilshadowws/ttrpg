@@ -313,6 +313,24 @@ export function sheet(
       cross([d[0] - u[0], d[1] - u[1], d[2] - u[2]], [r[0] - l[0], r[1] - l[1], r[2] - l[2]]),
     );
   });
+  // Where a whole edge runs into one point there is no direction. Such corners take the one of the nearest row or column.
+  const flat = (m: V3) => m[0] ** 2 + m[1] ** 2 + m[2] ** 2 < 0.2;
+  const known = normals.map((m) => !flat(m));
+  normals.forEach((m, q) => {
+    if (known[q]) return;
+    const i = q % (nu + 1);
+    const j = Math.floor(q / (nu + 1));
+    for (let k = 1; k <= Math.max(nu, nv); k++) {
+      const near = [[i, j - k], [i, j + k], [i - k, j], [i + k, j], [i - k, j - k], [i + k, j + k], [i - k, j + k], [i + k, j - k]].find(
+        ([a, b]) => a! >= 0 && a! <= nu && b! >= 0 && b! <= nv && known[id(a!, b!)],
+      );
+      if (near) {
+        normals[q] = normals[id(near[0]!, near[1]!)]!;
+        return;
+      }
+    }
+    normals[q] = [0, 1, 0];
+  });
   const n = front.length;
   const position: number[] = [];
   const normal: number[] = [];

@@ -71,6 +71,7 @@ function statsFrom(
   }
   const soak = firstNumber(stat(stats, 'soak', 'armour', 'armor')?.value);
   if (soak && !out.thresholds && defence?.id !== 'armor' && defence?.id !== 'armour') out.soak = soak;
+  if (vitals.some((vital) => vital.id === 'str' && vital.style === 'pool')) out.overflow = 'str';
   const resist = words(stat(stats, 'resistances', 'resistance', 'damage-resistances')?.value);
   if (resist) out.resist = resist;
   const immune = words(stat(stats, 'immunities', 'immunity', 'damage-immunities')?.value);

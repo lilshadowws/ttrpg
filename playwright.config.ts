@@ -4,6 +4,9 @@ import { defineConfig } from '@playwright/test';
 // The cloud sandbox ships its own Chromium. Everywhere else Playwright finds the one it installed.
 const sandboxChromium = '/opt/pw-browsers/chromium';
 
+/** A published copy to test. Left out, the app is built and served on this computer. */
+const address = process.env.ADDRESS || undefined;
+
 export default defineConfig({
   testDir: './tests/e2e',
   timeout: 90_000,
@@ -13,7 +16,7 @@ export default defineConfig({
   retries: 0,
   reporter: [['list']],
   use: {
-    baseURL: 'http://localhost:4173',
+    baseURL: address ?? 'http://localhost:4173',
     viewport: { width: 1440, height: 900 },
     trace: 'off',
     // Otherwise every test would download the whole app. The offline test turns it on for itself.
@@ -24,10 +27,10 @@ export default defineConfig({
       args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     },
   },
-  webServer: {
+  ...(address ? {} : { webServer: {
     command: 'npm run build && npm run preview -- --strictPort',
     url: 'http://localhost:4173',
     reuseExistingServer: true,
     timeout: 240_000,
-  },
+  } }),
 });

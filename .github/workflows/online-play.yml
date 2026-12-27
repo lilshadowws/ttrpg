@@ -3,6 +3,10 @@ name: Online play
 
 on:
   workflow_dispatch:
+    inputs:
+      address:
+        description: Play on a published copy instead of a fresh build, such as https://lilshadowws.github.io/ttrpg/
+        default: ''
   push:
     # Only where online play is worked on, so that other branches do not send mails about it.
     branches:
@@ -35,6 +39,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e -- online relays
+      - run: npm run e2e -- ${{ inputs.address && 'relays' || 'online relays' }}
         env:
           PUBLIC_RELAYS: 1
+          ADDRESS: ${{ inputs.address }}

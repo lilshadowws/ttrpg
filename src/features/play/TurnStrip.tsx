@@ -6,6 +6,7 @@ import { allowed, dispatch, getSession, useSession, useSlice, type TurnEntry, ty
 import { sliceOf } from '@/core/session/engine';
 import { useAssetUrl } from '@/core/storage';
 import type { Character } from '@/core/types/character';
+import { useTokenPicture } from '@/features/board';
 import type { RollSpec, Ruleset } from '@/rules/types';
 import { Button, cx, Dialog, IconButton, Markdown, Menu, NumberStepper, Popover, toast } from '@/ui';
 import { personOf, useTable } from './context';
@@ -167,7 +168,9 @@ function Entry({ entry, active, mode }: { entry: TurnEntry; active: boolean; mod
 }
 
 function Face({ character, entry }: { character?: Character; entry: TurnEntry }) {
-  const src = useAssetUrl(character?.portrait);
+  const portrait = useAssetUrl(character?.portrait);
+  const figure = useTokenPicture(entry.tokenId);
+  const src = portrait ?? figure;
   if (src) return <img src={src} alt="" className="size-full object-cover" />;
   return (
     <span className="grid size-full place-items-center pb-3 text-white/90">

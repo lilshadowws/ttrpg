@@ -9,7 +9,7 @@ test.skip(!process.env.PUBLIC_RELAYS, 'Set PUBLIC_RELAYS=1 to try the public rel
 
 test('the public relays answer', async ({ browser }) => {
   const page = await person(browser, { publicRelays: true });
-  await page.goto('/#/online');
+  await page.goto('./#/online');
   await page.getByText('Test it before the game').click();
   await page.getByRole('button', { name: 'Test the connection' }).click();
   const verdict = page.locator('details').getByRole('status').last();
@@ -46,7 +46,7 @@ for (const relayOnly of [false, true]) {
     await gm.keyboard.press('Escape');
     const ana = await person(browser, { relayOnly, publicRelays: true });
     const anaLines = timeline(ana);
-    await ana.goto(`/#/join/${code}`);
+    await ana.goto(`./#/join/${code}`);
     await ana.getByRole('textbox', { name: 'Your name' }).waitFor();
     const start = Date.now();
     await fillIn(ana, 'Ana');
