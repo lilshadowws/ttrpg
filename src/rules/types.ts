@@ -67,6 +67,16 @@ export interface DiceGroup {
   color?: string; // suggested hex
   keep?: { mode: 'highest' | 'lowest'; count: number };
   sign?: 1 | -1; // -1 for a die that is subtracted (Daggerheart disadvantage)
+  /** Roll again and add on this value or higher. */
+  explode?: number;
+  /** Reroll dice showing `below` or less: once, or until they are higher. */
+  reroll?: { below: number; once: boolean };
+  /** Treat anything lower as this value. */
+  minimum?: number;
+  /** Count dice at or above this value instead of adding them up. */
+  success?: number;
+  /** Custom faces, one per side. */
+  faces?: (number | string)[];
 }
 
 /** A request to roll. Sheets, stat blocks and boards all hand this to the dice tray. */
@@ -85,6 +95,8 @@ export interface RollSpec {
 
 export interface RollType {
   id: string;
+  /** Heading for sorting the quick-roll buttons: "Core", "Combat", "Rest", "Game master". */
+  group: string;
   label: string;
   help: string;
   dice: DiceGroup[];
@@ -306,13 +318,35 @@ export interface Entity {
   speedFeet: number;
   speeds?: Record<string, number>; // fly, swim, climb, burrow
   actions: EntityAction[];
+  /** Threat or legendary actions: how many turns it takes in a round. Default 1. */
+  turnsPerRound?: number;
   homebrew?: boolean;
+}
+
+/** A place with its own rules (Daggerheart environments, Twilight Sword landmarks). */
+export interface Environment {
+  id: string;
+  gameId: GameId;
+  name: string;
+  summary: string;
+  category: string; // "Exploration", "Social", "Traversal", "Event"
+  challenge: { label: string; value: number; text: string };
+  difficulty?: string;
+  impulses?: string[];
+  /** Entity ids that belong here, grouped by the heading in the source. */
+  foes: { label: string; ids: string[] }[];
+  features: { name: string; kind: EntityAction['kind']; text: string; question?: string; cost?: { resource: string; amount: number } }[];
+  /** Words for matching a preset board: "tavern", "river", "graveyard". */
+  boardTags: string[];
+  source: string;
 }
 
 export interface EntityAction {
   id: string;
   name: string;
   kind: 'trait' | 'action' | 'bonus' | 'reaction' | 'legendary' | 'lair' | 'passive' | 'fear';
+  /** Twilight Sword: the number on the d4 or d6 that picks this action. */
+  number?: number;
   text: string;
   attack?: RollSpec;
   damage?: RollSpec[];
@@ -383,10 +417,13 @@ export interface RulesetData {
   collectionDefs: CollectionDef[];
   collections: Record<string, RuleOption[]>;
   entities: Entity[];
+  environments: Environment[];
   conditions: Condition[];
   rollTypes: RollType[];
   play: PlayRules;
   guide: Guide;
+  /** True when the options come from a content pack that is not loaded yet. */
+  needsPack?: boolean;
 }
 
 /** What `loadRuleset(gameId)` resolves to. */
@@ -401,6 +438,9 @@ export interface Ruleset extends RulesetData {
   withEdge(spec: RollSpec, edge: number): RollSpec;
   /** Suggested strength of an encounter for a party. */
   encounter?(party: { level: number }[], foes: Entity[]): { label: string; detail: string; points: number; budget: number };
+  /** Stronger or elemental versions of a foe (Twilight Sword colours, Daggerheart tiers). */
+  variants?: { id: string; label: string; help: string; color?: string }[];
+  applyVariant?(entity: Entity, variantId: string): Entity;
 }
 
 /** A file the user can import: homebrew, or content typed in from their own book. */
@@ -413,7 +453,10 @@ export interface ContentPack {
   author?: string;
   collections: Record<string, RuleOption[]>;
   entities: Entity[];
+  environments?: Environment[];
   conditions?: Condition[];
+  /** Shown on the credits page while the pack is loaded. */
+  licence?: Licence;
 }
 
 /* The module exports (src/rules/index.ts):
