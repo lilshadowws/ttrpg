@@ -168,7 +168,7 @@ function OptionCard({ ruleset, collection, option, good, selected, looking, disa
       )}
     >
       {picture && (
-        <span className="block aspect-square overflow-hidden bg-raised">
+        <span className="block aspect-[1/0.92] overflow-hidden bg-[radial-gradient(circle_at_50%_38%,var(--ui-second-soft),var(--ui-raised)_72%)]">
           <img src={picture} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
         </span>
       )}

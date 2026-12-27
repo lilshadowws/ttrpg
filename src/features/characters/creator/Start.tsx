@@ -81,7 +81,7 @@ export function Start({
                   <p className="text-sm font-semibold text-accent-text">{hero.headline}</p>
                   <p className="leading-snug text-soft">{hero.pitch}</p>
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                    <Button size="sm" className="!bg-second !text-second-ink" onClick={() => onTake(hero)}>
+                    <Button size="sm" variant="primary" onClick={() => onTake(hero)}>
                       Take {hero.name.split(' ')[0]}
                     </Button>
                     {hero.easy && (

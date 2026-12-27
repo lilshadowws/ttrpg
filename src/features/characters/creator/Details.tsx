@@ -38,9 +38,9 @@ export function OptionDetails({
       {!repeats && <p className="leading-snug font-medium">{option.summary}</p>}
       {option.beginner && (
         <div className="rounded-card bg-raised p-3.5">
-          <p className="flex items-center gap-2.5 text-sm font-semibold">
+          <div className="flex items-center gap-2.5 text-sm font-semibold">
             <Pips value={option.beginner.difficulty} max={3} size={11} label="How hard it is to play" /> {DIFFICULTY[option.beginner.difficulty]}
-          </p>
+          </div>
           {option.beginner.playstyle !== option.summary && <p className="mt-1">{option.beginner.playstyle}</p>}
           {option.beginner.tip && <p className="mt-1.5 text-sm text-soft">{option.beginner.tip}</p>}
         </div>
