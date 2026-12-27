@@ -18,8 +18,10 @@ import { HandOver } from './HandOver';
 import { charactersOf, gmId } from './lib';
 import { LogPanel } from './LogPanel';
 import { PartyPanel } from './PartyPanel';
+import { Pause } from './Pause';
 import { QuickSheet } from './QuickSheet';
 import { RulesPanel } from './RulesPanel';
+import { useAmbience } from './Sound';
 import { TopBar } from './TopBar';
 import { TurnStrip } from './TurnStrip';
 
@@ -42,6 +44,7 @@ export function Table() {
   // The room around the table takes the colours of its game.
   useEffect(() => setGame(gameId), [gameId, setGame]);
   useEffect(() => void prepareDice(gameId), [gameId]);
+  useAmbience();
 
   // Whoever rolls also applies what the roll changes: Hope for them, Fear for the game master.
   useEffect(() => {
@@ -124,6 +127,7 @@ export function Table() {
             }}
           />
         )}
+        <Pause />
       </div>
     </TableContext>
   );

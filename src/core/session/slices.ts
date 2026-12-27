@@ -7,6 +7,7 @@
 import { registerEncounterIntents } from '@/features/board/encounter/intents';
 import { encounterSlice } from '@/features/board/encounter/slice';
 import { diceSlice } from '@/features/dice/session';
+import { tableSlice } from '@/features/play/slice';
 import { chatSlice } from '../sync/slices/chat';
 import { roomSlice } from '../sync/slices/room';
 import { registerSlice } from './engine';
@@ -22,6 +23,7 @@ registerSlice(countersSlice);
 registerSlice(logSlice);
 registerSlice(gmSlice);
 registerSlice(diceSlice);
+registerSlice(tableSlice);
 registerSlice(encounterSlice);
 registerEncounterIntents();
 registerSlice(chatSlice);
