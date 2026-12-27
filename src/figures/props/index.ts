@@ -1,11 +1,16 @@
 /** Every prop on a board, built from rules and a seed. One model serves all copies of the same kind and version. */
 
 import { modelOf, type Kit, type Model } from './kit';
+import { camp } from './camp';
 import { containers } from './containers';
 import { dungeon } from './dungeon';
 import { furniture } from './furniture';
 import { light } from './light';
+import { magic, treasure } from './magic';
 import { nature } from './nature';
+import { nautical, remains, traps } from './perils';
+import { graves, sacred } from './sacred';
+import { structures } from './structures';
 import { town } from './town';
 
 export type { Flame, Kit, Model, Part } from './kit';
@@ -19,7 +24,7 @@ export interface PropModel {
   draw: (k: Kit) => void;
 }
 
-const MODELS: Record<string, PropModel> = { ...nature, ...furniture, ...containers, ...light, ...town, ...dungeon };
+const MODELS: Record<string, PropModel> = { ...nature, ...furniture, ...containers, ...light, ...town, ...dungeon, ...camp, ...structures, ...sacred, ...graves, ...magic, ...treasure, ...traps, ...nautical, ...remains };
 
 const FALLBACK: PropModel = {
   draw: (k) => k.box('plank', 0.55, 0.5, 0.55, 0, 0, 0),
