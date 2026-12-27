@@ -1,0 +1,13 @@
+name: Relay probe
+on:
+  push:
+    paths: [.github/workflows/probe.yml, tests/e2e/probe.mjs]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - run: node tests/e2e/probe.mjs
