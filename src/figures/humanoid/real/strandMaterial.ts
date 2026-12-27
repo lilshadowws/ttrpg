@@ -60,6 +60,7 @@ vec4 guideAt( float g, float t ) {
 	// Catmull-Rom: smooth through every point.
 	return b + 0.5 * f * ( c - a + f * ( 2.0 * a - 5.0 * b + 4.0 * c - d + f * ( 3.0 * ( b - c ) + d - a ) ) );
 }
+vec3 gRope = vec3( 0.0 );
 vec3 strandAt( float t, vec4 set, vec4 more ) {
 	float r1 = strandRandom( 1.0 );
 	float r2 = strandRandom( 2.0 );
@@ -84,6 +85,7 @@ vec3 strandAt( float t, vec4 set, vec4 more ) {
 	float phase = follow.x * 2.39996 + ( r1 - 0.5 ) * mix( 1.1, 6.2832, more.w );
 	float turn = phase + set.w * 6.2832 * t;
 	p += ( side * cos( turn ) + up * sin( turn ) ) * set.z * mix( ramp * ( 0.75 + 0.5 * r3 ), smoothstep( 0.0, 0.06, t ) * sqrt( r3 ) * ( 1.0 - 0.5 * smoothstep( 0.9, 1.0, t ) ), more.w );
+	gRope = ( side * cos( turn ) + up * sin( turn ) ) * more.w;
 	// Fraying: every strand wanders by itself, and a few fly away.
 	float fly = 1.0 + 3.2 * step( 0.955, r2 );
 	float w1 = t * ( 5.0 + 5.0 * r1 ) + r3 * 40.0;
@@ -280,6 +282,7 @@ export function makeHair(
 	vDye = vec4( dye.rgb * dye.rgb, dye.a );
 	vAlong = strandView;
 	vOut = normalize( normalMatrix * ( transformed - uMiddle ) );
+	if ( strandMore.w > 0.5 ) vOut = normalize( vOut * 0.35 + normalMatrix * gRope );
 	vHair = vec3( position.y, strandRandom( 5.0 ), strandMore.y );`,
       ],
     ],

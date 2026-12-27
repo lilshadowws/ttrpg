@@ -3,7 +3,7 @@ import type { SculptData, V3 } from '../../sculpt';
 import { linearRgb } from '../../sculpt/field';
 import type { Frame } from '../frame';
 import { coversHair } from '../outfit';
-import type { BeardStyle, HairStyle, HumanoidLook } from '../types';
+import type { BeardStyle, BrowShape, HairStyle, HumanoidLook } from '../types';
 
 /**
  * Hair as strands, the way films do it: a few hundred guide hairs grow out of the scalp along a direction map, push
@@ -202,7 +202,7 @@ function comb(style: HairStyle, c: V3, rnd: () => number, knots: Knot[], hat: bo
       const long = style === 'undercut' ? smooth(7.86, 7.96, c[1]) : smooth(7.45, 7.9, c[1]);
       o.length = mix(style === 'undercut' ? 0.03 : cropped(0.4), 1.5, long);
       o.flow = long > 0.4 ? unit([-0.45, 0.05, -1]) : natural;
-      o.lift = mix(0.2, 0.4 + 0.75 * front, long);
+      o.lift = mix(0.2, (style === 'undercut' ? 0.22 : 0.4) + (style === 'undercut' ? 0.45 : 0.75) * front, long);
       o.fall = 0.62;
       o.hold = 0.9;
       o.gap = mix(0.02, 0.17 + 0.16 * front, long);
@@ -240,7 +240,7 @@ function comb(style: HairStyle, c: V3, rnd: () => number, knots: Knot[], hat: bo
       o.gap = 0.1 + 0.12 * top;
       o.clump = 0.97;
       o.clumpAt = 0.09;
-      o.curl = 0.062;
+      o.curl = 0.075;
       o.turns = 0.8;
       o.frizz = 0.012;
       o.rope = true;
@@ -336,7 +336,7 @@ function beardComb(kind: BeardStyle, c: V3, rnd: () => number): Comb | undefined
     case 'long':
       return { ...o, length: mix(0.4, 2.0, chin) + j(0.15), flow: unit([-c[0] * 0.5, -1, 0.2]), gap: 0.07, curl: 0.03 };
     case 'wizard':
-      return { ...o, length: mix(0.6, 3.5, chin) + j(0.2), flow: unit([-c[0] * 0.6, -1, 0.15]), gap: 0.07, curl: 0.035, turns: 0.8 };
+      return { ...o, length: mix(0.35, 3.3, chin ** 1.5) + j(0.2), flow: unit([-c[0] * 0.6, -1, 0.15]), gap: 0.07, curl: 0.035, turns: 0.8 };
     case 'forked':
       return { ...o, length: mix(0.35, 1.5, chin), flow: unit([side * 0.3, -1, 0.15]), gap: 0.05, fall: 0.5, clump: 0.8 };
     case 'braided':
@@ -353,6 +353,18 @@ const plait = (strand: number, s: number, r: number): [across: number, over: num
   const a = s * 2.6 / Math.max(0.05, r) * 0.42 + (strand * 2 * Math.PI) / 3;
   return [Math.sin(a) * r, Math.sin(2 * a) * r * 0.42];
 };
+
+/** The middle line of a brow and its height, in decimetres, `t` from the nose outwards. */
+export function browAt(kind: Exclude<BrowShape, 'none'>, t: number): { x: number; y: number; w: number } {
+  const tall = { soft: 0.05, straight: 0.05, arched: 0.045, thick: 0.08, angry: 0.06, thin: 0.026 }[kind];
+  const bow = { soft: 0.05, straight: 0.01, arched: 0.1, thick: 0.045, angry: 0.03, thin: 0.08 }[kind];
+  const slope = { soft: 0, straight: 0, arched: 0.02, thick: 0, angry: 0.09, thin: 0.02 }[kind];
+  return {
+    x: 0.1 + 0.45 * t,
+    y: 7.43 + bow * Math.sin(Math.PI * Math.min(1, t * 0.8 + 0.02)) + slope * (t - 0.4) - 0.03 * smooth(0.8, 1, t),
+    w: tall * (0.5 + 0.7 * smooth(0, 0.25, t)) * (1 - 0.75 * smooth(0.45, 1, t)),
+  };
+}
 
 export function growStrands(look: HumanoidLook, f: Frame, data: SculptData, fine: boolean): Strands | undefined {
   const { canon, blink, surf, position, normal, index } = data;
@@ -534,16 +546,18 @@ export function growStrands(look: HumanoidLook, f: Frame, data: SculptData, fine
       const strand = Math.floor(rnd() * 3);
       let q: P = at;
       let dir = out;
+      // The same side all the way down, or the tail would twist where it turns.
+      const bent = cross(out, [0, -1, 0]);
+      const across: P = len(bent) > 0.2 ? unit(bent) : [1, 0, 0];
       const steps = Math.ceil(whole / h);
       for (let i = 1; i <= steps; i++) {
-        const g = knot.kind === 'braid' ? 0.3 : 0.22;
+        const g = (knot.kind === 'braid' ? 0.3 : 0.26) * Math.min(1, 0.25 + i * 0.09);
         dir = unit([dir[0] * (1 - g * 0.2), dir[1] - g, dir[2] * (1 - g * 0.2)]);
         const room = (knot.r + 0.04) * S;
         const before = q;
         q = settle(along(q, dir, h), room);
         dir = unit(sub(q, before));
         const t = i / steps;
-        const across = unit(cross(dir, Math.abs(dir[1]) > 0.8 ? [0, 0, 1] : [0, 1, 0]));
         const over = cross(across, dir);
         let u: number;
         let v: number;
@@ -572,7 +586,7 @@ export function growStrands(look: HumanoidLook, f: Frame, data: SculptData, fine
       if (c[1] < 7.75 && c[2] > 0.95 && c[1] > 6.2 && Math.abs(c[0]) < 0.72 && o.length > 1.3) {
         const away = Math.sign(c[0] || root.c[0] || 1);
         to = along(to, [away, 0, -0.6], 1.6);
-        d = unit(along(d, [away, 0, -0.5], 0.5));
+        d = unit(along(d, [away, 0, -0.5], 0.9));
       }
       d = unit(along(d, to, 0.35 * keep));
       d = unit(along(d, [0, -1, 0], o.fall * (0.25 + t * 0.6) * (step / (0.12 * S)) * 0.55));
@@ -691,7 +705,7 @@ export function growStrands(look: HumanoidLook, f: Frame, data: SculptData, fine
   const knots = knotted();
   const many = fine ? 1 : 0.14;
   if (style !== 'bald') {
-    const wild = style === 'dreads' ? 110 : knots.length ? 420 : 520;
+    const wild = style === 'dreads' ? 84 : knots.length ? 420 : 520;
     const count = style === 'dreads' ? 15000 : style === 'afro' ? 26000 : 24000;
     const shaved = style === 'undercut' || style === 'mohawk';
     cover(scalp, (c) => comb(style, c, rnd, knots, hat), Math.round(wild * (fine ? 1 : 0.4)), Math.round(count * many), hair, shaved ? 0.75 : 0.8);
@@ -713,26 +727,18 @@ export function growStrands(look: HumanoidLook, f: Frame, data: SculptData, fine
   const dark = hair.map((v) => v * 0.45 + 0.004);
   if (look.face.brows !== 'none') {
     const kind = look.face.brows;
-    const tall = { soft: 0.05, straight: 0.05, arched: 0.045, thick: 0.08, angry: 0.06, thin: 0.026 }[kind];
-    const bow = { soft: 0.05, straight: 0.01, arched: 0.1, thick: 0.045, angry: 0.03, thin: 0.08 }[kind];
-    const slope = { soft: 0.0, straight: 0, arched: 0.02, thick: 0, angry: 0.09, thin: 0.02 }[kind];
-    const line = (x: number) => {
-      const t = (x - 0.11) / 0.42;
-      return 7.43 + bow * Math.sin(Math.PI * Math.min(1, t * 0.8 + 0.02)) + slope * (t - 0.4) - 0.03 * smooth(0.8, 1, t);
-    };
     cover(
       (c) => {
         const x = Math.abs(c[0]);
         if (x < 0.1 || x > 0.55 || c[2] < 0.8) return 0;
-        const t = (x - 0.1) / 0.45;
-        const w = tall * (0.5 + 0.7 * smooth(0, 0.25, t)) * (1 - 0.75 * smooth(0.45, 1, t));
-        return smooth(1, 0.55, Math.abs(c[1] - line(x)) / w);
+        const { y, w } = browAt(kind, (x - 0.1) / 0.45);
+        return smooth(1, 0.55, Math.abs(c[1] - y) / w);
       },
       (c) => {
         const t = (Math.abs(c[0]) - 0.1) / 0.45;
         const s = Math.sign(c[0]);
         return {
-          length: 0.082 - 0.025 * t, flow: unit([s * (0.45 + t), 0.85 - 1.15 * t + (line(Math.abs(c[0])) - c[1]) * 2, 0]), lift: 0.22, fall: 0, hold: 1, gap: 0.006,
+          length: 0.082 - 0.025 * t, flow: unit([s * (0.45 + t), 0.85 - 1.15 * t + (browAt(kind, t).y - c[1]) * 2, 0]), lift: 0.22, fall: 0, hold: 1, gap: 0.006,
           clump: 0, clumpAt: 1, curl: 0, turns: 0, frizz: 0.002, thick: 1,
         };
       },
@@ -780,7 +786,7 @@ export function growStrands(look: HumanoidLook, f: Frame, data: SculptData, fine
   const out: Strands = {
     points, guides: starts.length, guide: Float32Array.from(guide), strands: count, root: new Float32Array(count * 3), follow: new Float32Array(count * 3),
     tint: new Uint8Array(count * 4), blink: new Float32Array(count * 3), ties, unit: S,
-    scalp: style === 'bald' ? 0 : style === 'crest' || style === 'tonsure' ? 0.12 : 0.85,
+    scalp: style === 'bald' ? 0 : style === 'crest' || style === 'tonsure' ? 0.12 : style === 'undercut' || style === 'mohawk' ? 0.85 : 1,
   };
   order.forEach((from, to) => {
     for (let k = 0; k < 3; k++) {

@@ -387,6 +387,24 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
     const n = fine ? 28 : 14;
     // The seam is at the back.
     const turn = (i: number) => (i / n) * Math.PI * 2 + Math.PI;
+    if (f.hulls) {
+      // On a real body the hem lies where the tilted cut of the neckline (see `torso`) meets the garment.
+      const plane = (z: number) => f.neckY + 0.0074 * T - (z + 0.0316 * T) * 0.447;
+      let ring = Array.from({ length: n }, (_, i): V3 => {
+        const a = turn(i);
+        const [x, z] = [Math.sin(a), Math.cos(a)];
+        let far = 0.03 * T;
+        while (far < 0.2 * T && hit([x * far, plane(z * far), z * far], [0, 1, 0], 1e-5)) far += 0.003 * T;
+        return [x * far, plane(z * far), z * far];
+      });
+      for (let k = 0; k < 2; k++)
+        ring = ring.map((q, i): V3 => {
+          const [b, c] = [ring[(i + 1) % n]!, ring[(i + n - 1) % n]!];
+          return [0, 1, 2].map((m) => q[m]! * 0.5 + b[m]! * 0.25 + c[m]! * 0.25) as unknown as V3;
+        });
+      solids.push({ ...l, bone: 'chest', geo: closed(ring, r * T, fine ? 10 : 5) });
+      return;
+    }
     let height = Array.from({ length: n }, (_, i) => {
       const a = turn(i);
       const from: V3 = [Math.sin(a) * end, f.neckY + 0.12 * T, Math.cos(a) * end - 0.006 * T];

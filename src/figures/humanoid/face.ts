@@ -2,6 +2,7 @@ import { mixHex } from './color';
 import { CanvasTexture, SRGBColorSpace, type Texture } from 'three';
 import { seeded } from '@/core/random';
 import type { FaceMap } from './head';
+import { browAt } from './real/strands';
 import type { HumanoidLook } from './types';
 
 /**
@@ -729,6 +730,20 @@ export function paintRealFace(look: HumanoidLook, size: number): FaceTextures | 
   const f = look.face;
   const human = look.skin.texture === 'skin';
   const color = make((ctx) => {
+    if (f.brows !== 'none') {
+      // Skin shows darker between the hairs of a brow.
+      const kind = f.brows;
+      soft(ctx, 7, () => {
+        ctx.fillStyle = alpha(mixHex(look.hair.color, '#1a1009', 0.45), 0.6);
+        for (const s of [1, -1]) {
+          const line = Array.from({ length: 13 }, (_, i) => browAt(kind, i / 12));
+          ctx.beginPath();
+          for (const { x, y, w } of line) ctx.lineTo(s * x, y + w * 0.75 - 7.15);
+          for (const { x, y, w } of line.toReversed()) ctx.lineTo(s * x, y - w * 0.75 - 7.15);
+          ctx.fill();
+        }
+      });
+    }
     if (human) {
       const own = mixHex(look.skin.color, '#a4383c', 0.42);
       soft(ctx, 9, () => {

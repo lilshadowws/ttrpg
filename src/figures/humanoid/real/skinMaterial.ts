@@ -168,7 +168,7 @@ if ( vTex == 15 ) {
 	diffuseColor.rgb = 0.8 * skinTone( diffuseColor.rgb, vCanon );
 	float fine = texture( uDetail, vCanon * 14.0 ).r;
 	float roots = scalpMask( vCanon ) * uScalp;
-	diffuseColor.rgb = mix( diffuseColor.rgb, uRoots * ( 0.5 + 0.6 * fine ), roots * ( 0.72 + 0.25 * fine ) );
+	diffuseColor.rgb = mix( diffuseColor.rgb, uRoots * ( 0.5 + 0.6 * fine ), roots * ( 0.86 + 0.14 * fine ) );
 	diffuseColor.rgb = mix( diffuseColor.rgb, mix( diffuseColor.rgb, uRoots, 0.55 ) * vec3( 0.86, 0.9, 0.95 ), beardMask( vCanon ) * uShadow * ( 0.35 + 0.65 * smoothstep( 0.35, 0.7, fine ) ) );
 	vec4 paint = faceLayer( uFace, vCanon );
 	diffuseColor.rgb = mix( diffuseColor.rgb, paint.rgb / max( paint.a, 0.001 ), paint.a );

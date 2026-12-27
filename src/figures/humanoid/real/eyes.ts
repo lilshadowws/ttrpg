@@ -115,8 +115,9 @@ const COLOR = /* glsl */ `
 	float fibre = eyeRing( a, r, 11.0, 1.1 );
 	float thin = eyeRing( a, r, 26.0, 0.7 );
 	float collar = smoothstep( 0.1, 0.0, abs( r - uPupil - 0.16 - 0.06 * ( fibre - 0.5 ) ) );
-	vec3 iris = uIris * ( 0.5 + 0.75 * fibre ) * ( 0.7 + 0.6 * thin );
-	iris = mix( iris, iris * vec3( 1.35, 1.05, 0.7 ) + uIris * 0.12, collar * 0.75 );
+	vec3 own = mix( uIris, vec3( dot( uIris, vec3( 0.3, 0.59, 0.11 ) ) ), 0.22 ) * 0.62;
+	vec3 iris = own * ( 0.5 + 0.75 * fibre ) * ( 0.7 + 0.6 * thin );
+	iris = mix( iris, iris * vec3( 1.35, 1.05, 0.7 ) + own * 0.12, collar * 0.75 );
 	iris *= mix( 1.25, 0.8, smoothstep( 0.35, 0.8, r ) );
 	// Pits between the fibres.
 	iris *= 1.0 - 0.5 * smoothstep( 0.62, 0.8, eyeRing( a + 1.0, r * 2.0, 6.0, 3.0 ) ) * smoothstep( 0.95, 0.6, r );
@@ -125,6 +126,8 @@ const COLOR = /* glsl */ `
 	iris *= 1.0 - 0.86 * limbal;
 	iris *= open;
 	diffuseColor.rgb = mix( white, iris, inside );
+	// The upper lid and the lashes throw a shadow on the eye.
+	diffuseColor.rgb *= 1.0 - 0.55 * smoothstep( 0.02, 0.42, vEye.y );
 	diffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ), uGrey );
 	gIris = inside;
 	// The iris is a shallow bowl, so light from one side lands on the other.
