@@ -13,7 +13,7 @@ import { Missing } from './CharacterCreatorPage';
 import { copyHero, removeHero, saveHeroes } from './library';
 import { levelField } from './model';
 import { HitButton } from './sheet/Hit';
-import { Attacks, Block, Conditions, EdgeSwitch, Features, Notes, Powers, Proficiencies, Skills, Stats, Story, Things, Traits, Vitals } from './sheet/parts';
+import { Attacks, Block, Conditions, EdgeSwitch, Features, Notes, Powers, Proficiencies, Skills, Stats, skillGroups, Story, Things, Traits, Vitals } from './sheet/parts';
 import { RestAlone } from './sheet/RestAlone';
 import { SheetContext, useSheet, useSoloSheet } from './sheet/state';
 import { useBox } from './useBox';
@@ -68,7 +68,7 @@ function Sheet({ game }: { game: GameMeta }) {
   if (phone) {
     return (
       <div ref={root} className="flex min-h-full flex-col">
-        <div className="grid flex-1 content-start gap-4 p-4 pb-24">
+        <div className="grid flex-1 grid-cols-[minmax(0,1fr)] content-start gap-4 p-4 pb-24">
           <Header game={game} small />
           <Card className={cx(section !== 'now' && 'hidden')}>
             <Vitals />
@@ -90,13 +90,13 @@ function Sheet({ game }: { game: GameMeta }) {
                   </Block>
                 </Card>
               )}
-              {sheet.skills.length > 0 && (
-                <Card>
-                  <Block title={sheet.skillsLabel ?? 'Skills'} help={sheet.skillsHelp}>
-                    <Skills />
+              {skillGroups(sheet).map(({ title, help, group }) => (
+                <Card key={title}>
+                  <Block title={title} help={help}>
+                    <Skills group={group} />
                   </Block>
                 </Card>
-              )}
+              ))}
             </>
           )}
           {section === 'powers' && (
@@ -157,13 +157,13 @@ function Sheet({ game }: { game: GameMeta }) {
           </Block>
         </Card>
       )}
-      {sheet.skills.length > 0 && (
-        <Card>
-          <Block title={sheet.skillsLabel ?? 'Skills'} help={sheet.skillsHelp}>
-            <Skills columns={sheet.skills.length > 7} />
+      {skillGroups(sheet).map(({ title, help, group, count }) => (
+        <Card key={title}>
+          <Block title={title} help={help}>
+            <Skills group={group} columns={count > 5} />
           </Block>
         </Card>
-      )}
+      ))}
     </>
   );
 
@@ -172,7 +172,7 @@ function Sheet({ game }: { game: GameMeta }) {
       <Header game={game} />
       <PackNotice ruleset={ruleset} className="mt-5" />
       <div className={cx('mt-7 grid items-start gap-5', columns === 3 ? 'grid-cols-[19.5rem_minmax(0,1fr)_minmax(0,1.12fr)]' : 'grid-cols-[17.5rem_minmax(0,1fr)]')}>
-        <div className="grid gap-5">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
           <Card>
             <Vitals />
             <Conditions />
@@ -187,7 +187,7 @@ function Sheet({ game }: { game: GameMeta }) {
             </Card>
           )}
         </div>
-        <div className="grid gap-5">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
           {middle}
           {columns === 2 && <Side part={part} setPart={setPart} />}
         </div>
@@ -227,7 +227,7 @@ function Side({ part, setPart }: { part: 'powers' | 'features' | 'things' | 'sto
   );
 }
 
-const Card = ({ className, ...rest }: ComponentProps<'div'>) => <div className={cx('paper plaque grid content-start gap-5 bg-panel p-5 shadow-card', className)} {...rest} />;
+const Card = ({ className, ...rest }: ComponentProps<'div'>) => <div className={cx('paper plaque grid grid-cols-[minmax(0,1fr)] content-start gap-5 bg-panel p-5 shadow-card', className)} {...rest} />;
 
 function Header({ game, small }: { game: GameMeta; small?: boolean }) {
   const { character, ruleset, sheet } = useSheet();

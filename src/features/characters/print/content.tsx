@@ -3,7 +3,8 @@ import type { DerivedSheet, RollSpec, RuleOption, Ruleset, Vital } from '@/rules
 import { Markdown } from '@/ui';
 import { keyFacts } from '../creator/facets';
 import { shownValue, signed } from '../model';
-import { isSlot, vitalNow } from '../sheet/state';
+import { skillGroups } from '../sheet/parts';
+import { isOpen, isSlot, vitalNow } from '../sheet/state';
 import type { Piece } from './flow';
 import { pieces } from './paginate';
 
@@ -66,7 +67,8 @@ function VitalBox({ vital, paper }: { vital: Vital; paper: Paper }) {
 /** The left column of the first page: what goes up and down, and what to hit things with. */
 export function fightPieces(paper: Paper): Piece[] {
   const { sheet } = paper;
-  const vitals = sheet.vitals.filter((vital) => vital.max > 0 && !isSlot(vital));
+  // The box "For a while" beside the Hit Points stands for temporary ones.
+  const vitals = sheet.vitals.filter((vital) => vital.max > 0 && !isSlot(vital) && !isOpen(vital));
   const slots = sheet.vitals.filter((vital) => vital.max > 0 && isSlot(vital));
   const out: Piece[] = [];
   if (vitals.length) {
@@ -120,14 +122,14 @@ export function fightPieces(paper: Paper): Piece[] {
 export function bagPieces(paper: Paper): Piece[] {
   const { sheet, character } = paper;
   const out: Piece[] = [];
-  if (sheet.skills.length) {
-    out.push({ key: 'skills-title', node: <Heading first>{sheet.skillsLabel ?? 'Skills'}</Heading>, withNext: true });
-    const two = sheet.skills.length > 8;
+  skillGroups(sheet).forEach(({ title, group, count }, at) => {
+    out.push({ key: `skills-title-${title}`, node: <Heading first={at === 0}>{title}</Heading>, withNext: true });
+    const two = count > 5;
     out.push({
-      key: 'skills',
+      key: `skills-${title}`,
       node: (
         <ul style={{ columns: two ? 2 : 1, columnGap: '5mm', paddingBottom: '1mm' }}>
-          {sheet.skills.map((skill) => (
+          {sheet.skills.filter((skill) => skill.group === group).map((skill) => (
             <li key={skill.id} style={{ display: 'flex', alignItems: 'center', gap: '1.6mm', breakInside: 'avoid', borderBottom: '0.2mm solid var(--ui-line)', padding: '0.55mm 0' }}>
               <span className="chip" data-on={skill.trained >= 1 ? '' : undefined} style={{ width: '2.5mm', height: '2.5mm', ...(skill.trained === 0.5 ? { background: 'linear-gradient(90deg, var(--ui-ink) 50%, transparent 50%)' } : {}), ...(skill.trained === 2 ? { outline: '0.3mm solid var(--ui-ink)', outlineOffset: '0.4mm' } : {}) }} />
               <span style={{ flex: 1 }}>{skill.label}</span>
@@ -137,7 +139,7 @@ export function bagPieces(paper: Paper): Piece[] {
         </ul>
       ),
     });
-  }
+  });
   const counts = (character.sheet.extra.counts ?? {}) as Record<string, number>;
   const things = [
     ...sheet.inventory.map((item, i) => ({ name: item.name, note: item.note, quantity: counts[item.id ?? `${item.name}-${i}`] ?? item.quantity })),
@@ -171,7 +173,8 @@ export function textPieces(paper: Paper, powers: boolean): Piece[] {
     const foot = (last: boolean) => ({ paddingBottom: last ? '2.6mm' : '1.1mm' });
     out.push({
       key,
-      withNext: false,
+      // "You can do the following:" stays with what follows.
+      withNext: parts.length > 1 && /:\W*$/.test(parts[0]!),
       node: (
         <div style={foot(parts.length <= 1)}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '2.5mm' }}>

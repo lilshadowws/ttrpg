@@ -7,3 +7,4 @@ export { heroPicture } from './creator/pictures';
 export { HeroCard } from './HeroCard';
 export { SessionSheet, type SessionSheetProps } from './SessionSheet';
 export { characterToCombatant, type CharacterCombatant, type CombatantAttack, type CombatantPool } from './combatant';
+export { AgainDialog, type AgainDialogProps, againFields } from './sheet/Again';

@@ -270,7 +270,7 @@ function poseOf(id: PoseId, h: Holding, spots: Spots): Stance {
         { two: 0 },
         h.main === 'pole'
           ? arm('R', { fwd: 78, out: 24, bend: 14 })
-          : arm(side, { fwd: 146, out: 14, bend: 14, wrist: [44, 0, 0] }),
+          : arm(side, { out: 114, turn: -40, bend: 56, wrist: [36, 0, 0] }),
         ...(offFree ? [arm(other, { fwd: -10, out: 26, bend: 34 })] : []),
       );
     case 'thinking':
@@ -352,7 +352,7 @@ function poseOf(id: PoseId, h: Holding, spots: Spots): Stance {
         { two: 0 },
         offFree
           ? arm(other, { fwd: 8, out: 98, turn: -86, bend: 74, roll: -20 })
-          : arm(side, { fwd: 146, out: 14, bend: 14, wrist: [44, 0, 0] }),
+          : arm(side, { out: 114, turn: -40, bend: 56, wrist: [36, 0, 0] }),
       );
     case 'performing':
       if (h.main === 'lute')
