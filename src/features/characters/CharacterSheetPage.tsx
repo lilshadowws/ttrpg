@@ -171,7 +171,7 @@ function Sheet({ game }: { game: GameMeta }) {
     <div ref={root} className="mx-auto max-w-[1720px] px-6 py-7 lg:px-9">
       <Header game={game} />
       <PackNotice ruleset={ruleset} className="mt-5" />
-      <div className={cx('mt-7 grid items-start gap-5', columns === 3 ? 'grid-cols-[19.5rem_minmax(0,1fr)_minmax(0,1.12fr)]' : 'grid-cols-[17.5rem_minmax(0,1fr)]')}>
+      <div className={cx('mt-7 grid items-start gap-5', columns === 3 ? 'grid-cols-[21.5rem_minmax(0,1fr)_minmax(0,1.12fr)]' : 'grid-cols-[21.5rem_minmax(0,1fr)]')}>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
           <Card>
             <Vitals />
@@ -202,12 +202,13 @@ function Side({ part, setPart }: { part: 'powers' | 'features' | 'things' | 'sto
   return (
     <Card className="!pt-2">
       <Tabs
+        compact
         label="More of the sheet"
         value={part}
         onChange={setPart}
         tabs={[
           ...(sheet.powers.length ? [{ value: 'powers' as const, label: sheet.powers.length === 1 ? sheet.powers[0]!.label : 'Powers' }] : []),
-          ...(sheet.features.length ? [{ value: 'features' as const, label: 'What you can do', count: sheet.features.length }] : []),
+          ...(sheet.features.length ? [{ value: 'features' as const, label: 'Features', count: sheet.features.length }] : []),
           { value: 'things' as const, label: 'Things', count: sheet.inventory.length + character.sheet.inventory.length || undefined },
           { value: 'story' as const, label: 'Story' },
         ]}

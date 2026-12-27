@@ -64,7 +64,7 @@ If the heroes hesitate, the bell rings again. This time somebody rings it badly.
         'Inside the mill it is too quiet. The great wheel hangs in its pit and trembles, as if it wanted to turn and could not.\n\nBehind it, where nobody has looked for eighty years, there is an arch of old stone, and steps that lead down. The wheel is in the way. On the top step, just out of reach, lies a paper boat.',
       notes: `**This is a job for everybody.** The wheel has to move by the width of one hero and stay there until all of them are through. Go around the table and ask: *What do you do to help?* Every idea counts, also the strange ones.
 
-{group}
+{group} Then the wheel turns.
 
 If it goes wrong, they get through all the same. It only costs something: the wheel swings back, every hero {scrape}, and the last lantern goes out. A failed roll should change the story, never stop it.`,
       checks: [
@@ -172,7 +172,7 @@ Roll only when they argue with him, or when they want to trick him.
         'The fiddler is playing again. Somebody has put a dry blanket around your shoulders and a bowl into your hands, and the geese have decided that you belong here. Osric Tamm can’t say anything. He just keeps filling your bowls.\n\nOn the pond the lanterns go out, one after another. Behind the mill, the wheel begins to turn.',
       notes: `**Give them a quiet moment.** Go around the table once more: *What does your hero do now?* Some of the best scenes of an evening happen over soup.
 
-This is also the time for thanks: {reward}
+This is also the time for thanks. The village collects what it can, and Gesa finds the rest behind the flour: {pay}. {grow}
 
 Then, when everybody thinks that it is over, Ilka pulls at somebody’s sleeve. *“He said I should tell you about the door.”*`,
       checks: [],

@@ -6,7 +6,7 @@ import { ConditionTags, VitalMeter } from '@/features/play/parts';
 import type { DerivedSheet, Feature, RollSpec, RuleOption, Vital } from '@/rules/types';
 import { Button, cx, Disclosure, Explain, IconButton, Markdown, NumberStepper, Pips, Popover, Segmented, TextArea, TextInput } from '@/ui';
 import { keyFacts } from '../creator/facets';
-import { shownValue } from '../model';
+import { isName, shownValue } from '../model';
 import { AgainButton } from './Again';
 import { isOpen, isSlot, mainVital, useSheet, vitalNow } from './state';
 
@@ -139,7 +139,7 @@ export function Stats({ columns = 3 }: { columns?: 3 | 4 }) {
   return (
     <dl className={cx('grid gap-2', columns === 4 ? 'grid-cols-4' : 'grid-cols-3')}>
       {sheet.stats.map((stat) => (
-        <div key={stat.id} className="rounded-control bg-raised px-1.5 py-2 text-center">
+        <div key={stat.id} className="rounded-control bg-raised px-0.5 py-2 text-center">
           <dd className={cx('nums leading-tight font-bold', stat.value.length > 6 ? 'text-base' : 'text-2xl')}>{stat.value}</dd>
           <dt className="text-sm leading-tight text-soft">
             <Explain term={stat.label}>
@@ -214,6 +214,9 @@ export function skillGroups(sheet: DerivedSheet): { title: string; help?: string
   }));
 }
 
+/** Under the heading "Saving throws" the word "save" is not needed on every line. */
+export const skillName = (skill: DerivedSheet['skills'][number]) => (skill.group ? skill.label.replace(/ (save|saving throw)$/i, '') : skill.label);
+
 export function Skills({ columns, group }: { columns?: boolean; group?: string }) {
   const { sheet, roll, editable } = useSheet();
   const skills = sheet.skills.filter((skill) => skill.group === group);
@@ -228,7 +231,7 @@ export function Skills({ columns, group }: { columns?: boolean; group?: string }
               style={skill.trained === 0.5 ? { background: 'linear-gradient(90deg, var(--ui-accent) 50%, transparent 50%)' } : undefined}
               data-tip={skill.trained === 2 ? 'Expert' : skill.trained === 1 ? 'Trained' : skill.trained ? 'Half trained' : 'Not trained'}
             />
-            <span className="min-w-0 flex-1 truncate">{skill.label}</span>
+            <span className="min-w-0 flex-1 truncate">{skillName(skill)}</span>
             <span className="nums font-bold">{shownValue(skill)}</span>
           </button>
         </li>
@@ -313,7 +316,7 @@ export function Powers() {
 
 function Group({ group }: { group: PowerGroup }) {
   const { ruleset, character, patch, editable } = useSheet();
-  const options = useMemo(() => group.ids.map((id) => ruleset.collections[group.collection]?.find((one) => one.id === id)).filter((one): one is RuleOption => one !== undefined), [group, ruleset]);
+  const options = useMemo(() => [...new Set(group.ids)].map((id) => ruleset.collections[group.collection]?.find((one) => one.id === id)).filter((one): one is RuleOption => one !== undefined), [group, ruleset]);
   const { limit } = group;
   const chosen = character.sheet.ready[group.label];
   const some = limit !== undefined && options.length > limit;
@@ -507,7 +510,7 @@ export function Story() {
   const answers = ruleset
     .steps(character.choices)
     .flatMap((step) => step.fields)
-    .filter((field) => field.kind === 'text')
+    .filter((field) => field.kind === 'text' && !isName(field))
     .map((field) => ({ id: field.id, label: field.label, text: character.choices[field.id] }))
     .filter((one): one is { id: string; label: string; text: string } => typeof one.text === 'string' && one.text.trim() !== '');
   if (!answers.length) return null;

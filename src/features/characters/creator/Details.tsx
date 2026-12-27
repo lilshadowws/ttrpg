@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { DerivedSheet, Feature, RuleOption, Ruleset } from '@/rules/types';
 import { Button, cx, Disclosure, Explain, IconButton, Markdown, Pips } from '@/ui';
 import { shownValue } from '../model';
+import { isOpen } from '../sheet/state';
 import { keyFacts } from './facets';
 
 const DIFFICULTY = ['', 'Easy to play', 'Takes some practice', 'For experienced players'];
@@ -25,6 +26,8 @@ export function OptionDetails({
   onClose?: () => void;
 }) {
   const facts = keyFacts(ruleset, collection, option, 6);
+  // Many options tell their abilities in the text already.
+  const features = option.features?.filter((feature) => !option.text?.includes(feature.text.slice(0, 80)));
   const repeats = option.text?.startsWith(option.summary.replace(/…$/, ''));
   return (
     <article key={option.id} className="paper plaque grid animate-rise gap-4 bg-panel p-5 shadow-pop" aria-label={option.name}>
@@ -50,7 +53,7 @@ export function OptionDetails({
           {option.text}
         </Markdown>
       )}
-      {option.features && option.features.length > 0 && <FeatureList features={option.features} />}
+      {features && features.length > 0 && <FeatureList features={features} />}
       {onChoose && !selected && (
         <Button variant="primary" icon={Check} full onClick={onChoose}>
           Choose {option.name}
@@ -84,7 +87,8 @@ export function FeatureList({ features }: { features: readonly Feature[] }) {
 
 /** What the answers so far add up to. Every number explains itself. */
 export function SoFar({ sheet, children }: { sheet: DerivedSheet; children?: ReactNode }) {
-  const pools = sheet.vitals.filter((vital) => vital.max > 0).slice(0, 6);
+  const pools = sheet.vitals.filter((vital) => vital.max > 0 && !isOpen(vital) && !/^death-/.test(vital.id)).slice(0, 6);
+  const tight = sheet.traits.some((trait) => trait.label.length > 10);
   return (
     <aside className="paper plaque grid gap-4 bg-panel p-5 shadow-pop" aria-label="Your hero so far">
       {children}
@@ -94,7 +98,7 @@ export function SoFar({ sheet, children }: { sheet: DerivedSheet; children?: Rea
             <div key={trait.id} className="rounded-control bg-raised px-1.5 py-1.5 text-center">
               <dd className="nums text-xl leading-tight font-bold">{shownValue(trait)}</dd>
               <dt className="truncate text-sm text-soft">
-                <Explain term={trait.label}>{trait.help}</Explain>
+                <Explain term={tight ? trait.short : trait.label}>{tight ? `${trait.label}. ${trait.help}` : trait.help}</Explain>
               </dt>
             </div>
           ))}

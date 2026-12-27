@@ -52,7 +52,7 @@ const FOLLOW: Auto = { people: true, clothes: true, colors: true, gear: true };
 const KEEP: Auto = { people: false, clothes: false, colors: false, gear: false };
 
 /** Collections that say who somebody is, over all games. */
-const PEOPLE = ['ancestries', 'species', 'races', 'kin', 'peoples', 'lineages'];
+export const PEOPLE = ['ancestries', 'species', 'races', 'kin', 'peoples', 'lineages'];
 /** Collections that say what somebody does, the best clue first. */
 const ROLES = ['classes', 'ways', 'playbooks', 'roles', 'backgrounds', 'origins'];
 /** Text fields that say the same in games without lists. */
@@ -65,6 +65,9 @@ export const picked = (choices: Choices, id: string): string[] => {
 };
 
 export const optionOf = (ruleset: Ruleset, collection: string, id: string): RuleOption | undefined => ruleset.collections[collection]?.find((one) => one.id === id);
+
+/** The question for the hero's name, which the creator asks itself on the last page. */
+export const isName = (field: Field) => field.kind === 'text' && field.id === 'name';
 
 export interface Chosen {
   field: PickField;
@@ -226,6 +229,8 @@ export function outfitted(ruleset: Ruleset, choices: Choices, body: HumanoidLook
   const colors = roleColors(role, seed);
   let look = dressAs(body, role, colors ? { outfit: { ...colors, capeColor: colors.second } } : undefined);
 
+  // A hand on the chin hides the face behind wide sleeves. Players can still choose it.
+  if (look.pose === 'thinking') look = patchLook(look, { pose: 'relaxed' });
   const sheet = ruleset.derive(choices);
   const weapons = sheet.attacks.map((attack) => heldFor(attack.name)).filter((item) => item !== undefined && item !== 'none');
   const things = sheet.inventory.map((item) => item.name);
@@ -403,7 +408,8 @@ export function toCharacter(draft: Draft, ruleset: Ruleset, old?: Character, now
     ...(draft.playerName.trim() ? { playerName: draft.playerName.trim() } : {}),
     level: sheet.level,
     headline: sheet.headline,
-    choices: draft.choices,
+    // Some games ask for the name among their questions. The one from the last page counts.
+    choices: 'name' in draft.choices || ruleset.steps(draft.choices).some((step) => step.fields.some(isName)) ? { ...draft.choices, name: draft.name.trim() || 'Nameless hero' } : draft.choices,
     sheet: { ...emptySheet(), ...old?.sheet, extra: { ...old?.sheet.extra, ownPicture: draft.ownPicture }, vitals: fitVitals(old, ruleset, sheet) },
     appearance: figureSpec(draft.look),
     ...(draft.portrait ? { portrait: draft.portrait } : {}),
