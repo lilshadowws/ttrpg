@@ -32,35 +32,36 @@ export function torso(
   const { puff = 0, layer = 'body', from = 'pelvis', smooth = false } = o;
   const d = f.depth;
   const base = { ...look, layer };
+  const c = f.chestW;
+  const w = f.waistW;
   const shapes: Shape[] = [
+    // One loft from the waist to the collarbones, so there is no seam where the ribs begin.
     {
       ...base,
-      kind: 'ball',
-      at: [0, f.chestY, -0.004 * f.T],
-      r: [f.chestW + puff, 0.12 * f.B + puff, f.chestW * d + puff],
-      bone: 'chest',
+      kind: 'tube',
+      pts: [
+        [0, f.waistY - 0.03 * f.B, 0],
+        [0, f.waistY + 0.01 * f.B, 0],
+        [0, lerp(f.waistY, f.chestY, 0.52), -0.002 * f.T],
+        [0, f.chestY, -0.004 * f.T],
+        [0, f.chestY + 0.058 * f.B, -0.006 * f.T],
+        [0, f.shoulder[1] - 0.012 * f.T, -0.008 * f.T],
+      ],
+      r: [w * 1.02, w, lerp(w, c, 0.6), c, c * 0.93, c * 0.6].map((r) => r + puff),
+      scale: [1, 1, d],
+      bone: 'spine',
+      bones: ['hips', 'spine', 'spine', 'chest', 'chest', 'chest'],
       blend: 0,
     },
     {
       ...base,
       kind: 'limb',
-      a: [0, f.waistY - 0.02 * f.B, 0],
-      b: [0, f.chestY - 0.03 * f.B, 0],
-      ra: f.waistW + puff,
-      rb: f.chestW * 0.86 + puff,
-      scale: [1, 1, d],
-      bone: 'spine',
-      blend: 0.05 * f.T,
-    },
-    {
-      ...base,
-      kind: 'limb',
-      a: [-f.shoulder[0] * 0.74, f.shoulder[1] + 0.002, -0.004],
-      b: [f.shoulder[0] * 0.74, f.shoulder[1] + 0.002, -0.004],
-      ra: 0.042 * f.T * (0.85 + 0.15 * f.bulk) + puff,
-      rb: 0.042 * f.T * (0.85 + 0.15 * f.bulk) + puff,
+      a: [-f.shoulder[0] * 0.78, f.shoulder[1] + 0.002, -0.004],
+      b: [f.shoulder[0] * 0.78, f.shoulder[1] + 0.002, -0.004],
+      ra: 0.043 * f.T * (0.85 + 0.15 * f.bulk) + puff,
+      rb: 0.043 * f.T * (0.85 + 0.15 * f.bulk) + puff,
       bone: 'chest',
-      blend: 0.1 * f.T,
+      blend: 0.06 * f.T,
     },
   ];
   if (from === 'pelvis') {
@@ -94,12 +95,12 @@ export function torso(
     });
   }
   if (f.chestAmount > 0.02) {
-    const c = f.chestAmount;
-    const r = f.T * (0.034 + 0.026 * c);
+    const amount = f.chestAmount;
+    const r = f.T * (0.034 + 0.026 * amount);
     shapes.push({
       ...base,
       kind: 'ball',
-      at: [f.chestW * 0.42, f.chestY + 0.012 * f.B, f.chestW * d * (0.62 + 0.16 * c)],
+      at: [f.chestW * 0.42, f.chestY + 0.012 * f.B, f.chestW * d * (0.62 + 0.16 * amount)],
       r: [r + puff, r * 0.96 + puff, r * 0.92 + puff],
       bone: 'chest',
       blend: (smooth ? 0.05 : 0.028) * f.T,
@@ -159,7 +160,7 @@ export function arms(
       at: add3(f.shoulder, [0, 0.002, 0]),
       r: f.rUpper * 1.1 + 0.003 * f.T + puff,
       bone: 'upper.L',
-      blend: 0.075 * f.T,
+      blend: 0.055 * f.T,
     });
   }
   const upperEnd = Math.min(1, to * 2);

@@ -155,10 +155,12 @@ uniform float uGrey;
 
 // x: height for the bumps, y: brightness, z: change in roughness, w: how strong the bumps are.
 vec4 figureDetail( vec3 p, vec3 n ) {
-	if ( vTex == 1 ) { // scales
-		vec4 v = texture( uDetail, p * vec3( 8.4, 6.6, 8.4 ) );
+	if ( vTex == 1 || vTex == 13 ) { // scales
+		float fine = vTex == 13 ? 3.3 : 1.0;
+		vec4 v = texture( uDetail, p * vec3( 4.4, 3.4, 4.4 ) * fine );
 		float dome = smoothstep( 0.02, 0.5, v.a );
-		return vec4( dome * 0.8 + v.g * 0.5, mix( 0.55, 1.12, dome ) * ( 0.88 + 0.24 * v.b ), -0.16 * dome, 0.0042 );
+		float tone = mix( fine > 1.0 ? 0.74 : 0.55, 1.12, dome ) * ( 0.88 + 0.24 * v.b );
+		return vec4( dome * 0.8 + v.g * 0.5, tone, -0.16 * dome, 0.0085 / fine );
 	}
 	if ( vTex == 2 ) { // fur
 		float a = texture( uDetail, p * vec3( 9.0, 1.7, 9.0 ) ).r;
@@ -166,11 +168,13 @@ vec4 figureDetail( vec3 p, vec3 n ) {
 		float s = a * 0.65 + b * 0.35;
 		return vec4( s, 0.66 + 0.7 * s, 0.12, 0.0052 );
 	}
-	if ( vTex == 3 ) { // feathers
-		vec4 v = texture( uDetail, p * vec3( 6.0, 3.0, 6.0 ) );
-		float barb = texture( uDetail, p * vec3( 14.0, 3.0, 14.0 ) ).r;
+	if ( vTex == 3 || vTex == 14 ) { // feathers
+		float fine = vTex == 14 ? 4.4 : 1.0;
+		vec4 v = texture( uDetail, p * vec3( 3.0, 1.5, 3.0 ) * fine );
+		float barb = texture( uDetail, p * vec3( 14.0, 3.0, 14.0 ) * ( fine > 1.0 ? 1.5 : 1.0 ) ).r;
 		float dome = smoothstep( 0.0, 0.45, v.a );
-		return vec4( dome + barb * 0.25, mix( 0.6, 1.1, dome ) * ( 0.84 + 0.32 * barb ), 0.02, 0.0045 );
+		float tone = mix( fine > 1.0 ? 0.88 : 0.6, 1.1, dome ) * ( 0.84 + 0.32 * barb );
+		return vec4( dome + barb * 0.25, tone, 0.02, fine > 1.0 ? 0.0013 : 0.009 );
 	}
 	if ( vTex == 4 ) { // bark
 		float a = texture( uDetail, p * vec3( 3.2, 0.55, 3.2 ) ).r;

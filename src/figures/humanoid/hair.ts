@@ -116,7 +116,16 @@ export function hair(
     return [x, y, z];
   };
 
-  const lock = (o: Lock, from?: V3) => {
+  /** On a snouted head the eyes sit where a fringe would hang, so front hair is combed back. */
+  const snouted = !['human', 'shade', 'insect', 'mushroom', 'skull', 'ape'].includes(
+    look.head.shape,
+  );
+  const lock = (given: Lock, from?: V3) => {
+    let o = given;
+    if (snouted && !from && Math.cos(o.az) > 0.3 && o.el < 1.02) {
+      if (o.el < 0.5) return;
+      o = { ...o, el: 1.06, len: o.len * 0.72, flow: [Math.sin(o.az), 0.55, -0.7], drop: 0.24 };
+    }
     const n: V3 = [
       Math.sin(o.az) * Math.cos(o.el),
       Math.sin(o.el),

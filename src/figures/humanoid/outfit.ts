@@ -10,6 +10,7 @@ import {
   type Look,
   orb,
   place,
+  probe,
   type RawGeometry,
   type Shape,
   sheet,
@@ -138,6 +139,26 @@ function dye(g: RawGeometry, at: (p: V3) => string): RawGeometry {
   return { ...g, color };
 }
 
+/** Moves grid lines so that a tight pair of them runs along each mark. Colour edges stay crisp. */
+function crease(n: number, marks: readonly number[]) {
+  const at = new Map<number, number>([
+    [0, 0],
+    [n, 1],
+  ]);
+  for (const m of marks) {
+    const k = clamp(Math.round(m * n - 0.5), 1, n - 2);
+    at.set(k, m - 0.002);
+    at.set(k + 1, m + 0.002);
+  }
+  const keys = [...at.keys()].sort((a, b) => a - b);
+  return (t: number) => {
+    const i = t * n;
+    const b = keys.find((k) => k >= i - 1e-6) ?? n;
+    const a = keys.findLast((k) => k <= i + 1e-6) ?? 0;
+    return a === b ? at.get(a)! : lerp(at.get(a)!, at.get(b)!, (i - a) / (b - a));
+  };
+}
+
 interface SkirtOptions {
   look: Look;
   top: number;
@@ -178,8 +199,17 @@ function skirt(f: Frame, fine: boolean, seed: number, o: SkirtOptions): Solid {
   const nv = fine ? 14 : 7;
   const tears = Array.from({ length: nu + 1 }, () => rnd() ** 2);
   const hipV = clamp((top - f.hip[1]) / Math.max(1e-4, top - hem), 0.02, 0.9);
+  const edge = 1 - (o.trimAt ?? 0.07);
+  // The stripe is an angle, so it widens with the skirt.
+  const stripe = Math.asin(clamp(((o.stripe ?? 0) * T) / g.x)) / (Math.PI * 2);
+  const warpU = crease(nu, stripe ? [0.5 - stripe, 0.5 + stripe] : []);
+  const warpV = crease(nv, o.trim ? [edge] : []);
+  const ink: boolean[] = [];
   const geo = sheet(
-    (u, v) => {
+    (u0, v0) => {
+      const u = warpU(u0);
+      const v = warpV(v0);
+      ink.push(v > edge || Math.abs(u - 0.5) < stripe);
       const a = from + (to - from) * u;
       const c = -Math.cos(a);
       const s = -Math.sin(a);
@@ -198,7 +228,7 @@ function skirt(f: Frame, fine: boolean, seed: number, o: SkirtOptions): Solid {
         (0.4 + spread * 7);
       const rx = lerp(x0, wide, curve) + fold;
       const rz = lerp(z0, deep, curve) + fold;
-      const tear = ragged ? tears[Math.round(u * nu) % nu]! * ragged * T : 0;
+      const tear = ragged ? tears[Math.round(u0 * nu) % nu]! * ragged * T : 0;
       const y = lerp(top, hem + tear, v);
       return [s * rx, y, c * rz];
     },
@@ -206,14 +236,11 @@ function skirt(f: Frame, fine: boolean, seed: number, o: SkirtOptions): Solid {
     nv,
     thick * T,
   );
-  const trimY = hem + (top - hem) * (o.trimAt ?? 0.07);
-  const stripe = (o.stripe ?? 0) * T;
   const painted = o.trim
-    ? dye(geo, (q) =>
-        q[1] < trimY || (q[2] > 0 && Math.abs(q[0]) < stripe * (1 + (top - q[1]) * 0.7))
-          ? o.trim!
-          : look.color,
-      )
+    ? {
+        ...geo,
+        color: [...ink, ...ink].flatMap((on) => linearRgb(on ? o.trim! : look.color)),
+      }
     : geo;
   return {
     ...look,
@@ -317,17 +344,32 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
         mirror: true,
       },
     );
-  const collar = (l: Look, r = 0.011, up = 0.012) => {
-    const y = f.neckY + up * T;
+  const arm = /upper|fore|hand/;
+  /** A rolled hem that follows the clothes around the neck. */
+  const collar = (l: Look, r = 0.011, layer = 'shirt') => {
+    const hit = probe(
+      shapes.filter((s) => s.layer === layer && s.op !== 'cut' && !arm.test(s.bone)),
+    );
+    const R = f.rNeck * 1.08 + r * 0.72 * T;
+    const n = fine ? 22 : 12;
+    const pts = Array.from({ length: n }, (_, i): V3 => {
+      const a = (i / n) * Math.PI * 2;
+      const at: V3 = [Math.sin(a) * R, f.neckY + 0.12 * T, Math.cos(a) * R - 0.006 * T];
+      const q = hit(at, [0, -1, 0], 0.3 * T);
+      return [at[0], q ? q[1] + r * 0.8 * T : f.neckY + 0.01 * T, at[2]];
+    });
+    solids.push({ ...l, bone: 'chest', geo: closed(pts, r * T) });
+    // Nothing of the garment climbs the neck inside the hem.
     add({
       ...l,
-      layer: 'collar',
-      kind: 'torus',
-      at: [0, y, -0.012 * T],
-      R: f.rNeck * 1.14 + 0.008 * T,
-      r: r * T,
-      rot: [0.2, 0, 0],
-      bone: 'neck',
+      layer,
+      op: 'cut',
+      kind: 'cone',
+      a: [0, f.neckY - 0.05 * T, -0.006 * T],
+      b: [0, f.neckY + 0.3 * T, -0.006 * T],
+      ra: R,
+      rb: R,
+      bone: 'chest',
       blend: 0,
     });
   };
@@ -384,22 +426,23 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
     cover.arms = Math.max(cover.arms, to - 0.06);
   };
   /** The upper garment. */
-  const top = (l: Look, puff: number, layer = 'shirt', soft = true) => {
+  const top = (l: Look, puff: number, layer = 'shirt', soft = true, open = false) => {
     add(
       ...torso(f, l, { puff: puff * T, layer, smooth: soft }),
       ...traps(f, l, { puff: puff * T * 0.5, layer }),
     );
-    // An opening for the neck.
-    add({
-      ...l,
-      layer,
-      op: 'cut',
-      kind: 'ball',
-      at: [0, f.neckY + 0.052 * T, 0.004 * T],
-      r: [f.rNeck * 1.12 + 0.012 * T, 0.05 * T, f.rNeck * 1.22 + 0.016 * T],
-      bone: 'chest',
-      blend: 0.006 * T,
-    });
+    if (open) {
+      add({
+        ...l,
+        layer,
+        op: 'cut',
+        kind: 'ball',
+        at: [0, f.neckY + 0.052 * T, 0.004 * T],
+        r: [f.rNeck * 1.12 + 0.012 * T, 0.05 * T, f.rNeck * 1.22 + 0.016 * T],
+        bone: 'chest',
+        blend: 0.006 * T,
+      });
+    }
     cover.torso = true;
   };
   const trousers = (l: Look, to = 0.93, puff = 0.008, layer = 'trousers') => {
@@ -407,24 +450,61 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
     add(...legs(f, l, { puff: puff * T, layer, to, shape: look.extras.legs }));
     cover.legs = Math.max(cover.legs, to - 0.08);
   };
+  /** Finds the outermost layer of clothes, so that belts and straps never sink in or float. */
+  let known = -1;
+  let layers: ReturnType<typeof probe>[] = [];
+  const outside = (from: V3, dir: V3): V3 | undefined => {
+    if (known !== shapes.length) {
+      known = shapes.length;
+      layers = ['body', 'trousers', 'under', 'shirt', 'plate', 'fur', 'wrap']
+        .map((name) => shapes.filter((s) => (s.layer ?? 'body') === name && !arm.test(s.bone)))
+        .filter((s) => s.length)
+        .map((s) => probe(s));
+    }
+    let best: V3 | undefined;
+    let near = Infinity;
+    for (const hit of layers) {
+      const q = hit(from, dir, 0.5 * T * f.bulk + 0.3 * T);
+      if (!q) continue;
+      const d = Math.hypot(q[0] - from[0], q[1] - from[1], q[2] - from[2]);
+      if (d < near) {
+        near = d;
+        best = q;
+      }
+    }
+    return best;
+  };
+  /** A point on the clothes at a height, seen from an angle, with a gap outward. */
+  const around = (a: number, y: number, puff: number): V3 => {
+    const g = girth(f, y);
+    const [s, c] = [Math.sin(a), Math.cos(a)];
+    const guess = Math.hypot(s * g.x, c * (c > 0 ? g.front : g.back)) + puff * T;
+    const out: V3 = [s * g.x, 0, c * (c > 0 ? g.front : g.back)];
+    const l = Math.hypot(out[0], out[2]) || 1;
+    const d: V3 = [out[0] / l, 0, out[2] / l];
+    const far = guess + 0.14 * T;
+    const q = outside([d[0] * far, y, d[2] * far], [-d[0], 0, -d[2]]);
+    const r = Math.max(guess, q ? Math.hypot(q[0], q[2]) + 0.006 * T : 0);
+    return [d[0] * r, y, d[2] * r];
+  };
   const beltAt = (y: number, l: Look, puff: number, buckle = true, h = 0.03) => {
-    const pts = ring(f, y, puff * T, fine ? 26 : 16);
+    const n = fine ? 32 : 18;
+    // The first and last points meet at the back.
+    const pts = Array.from({ length: n + 1 }, (_, i) =>
+      around(Math.PI + (i / n) * Math.PI * 2, y, puff),
+    );
     const geo = sheet(
       (u, v) => {
-        const i = u * pts.length;
-        const a = pts[(Math.floor(i) + Math.floor(pts.length / 2)) % pts.length]!;
-        const b = pts[(Math.floor(i) + 1 + Math.floor(pts.length / 2)) % pts.length]!;
-        const q = mix3(a, b, i % 1);
+        const q = pts[Math.round(u * n)]!;
         return [q[0], y + (0.5 - v) * h * T, q[2]];
       },
-      fine ? 36 : 18,
+      n,
       1,
       0.011 * T,
     );
     solids.push({ ...l, bone: y > f.waistY + 0.03 * f.B ? 'spine' : 'hips', geo });
     if (buckle) {
-      const g = girth(f, y);
-      const z = g.front + (puff + 0.011) * T;
+      const z = around(0, y, puff)[2] + 0.009 * T;
       solids.push({
         ...metal,
         bone: 'hips',
@@ -455,12 +535,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
     }
   };
   const pouch = (a: number, y: number, s = 1) => {
-    const g = girth(f, y);
-    const at: V3 = [
-      Math.sin(a) * (g.x + 0.03 * T),
-      y - 0.03 * T,
-      Math.cos(a) * ((Math.cos(a) > 0 ? g.front : g.back) + 0.03 * T),
-    ];
+    const at = add3(around(a, y, 0.034), [0, -0.028 * T, 0]);
     add({
       ...belt,
       layer: 'pouch',
@@ -482,15 +557,21 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
         ),
       });
   };
+  /** How far the clothes reach forward (1) or back (-1) at a place on the chest. */
+  const cover3 = (x: number, y: number, side: 1 | -1, puff: number): number => {
+    const g = girth(f, y);
+    const s = clamp(x / (g.x * 1.04), -1, 1);
+    const guess = Math.sqrt(1 - s * s * 0.92) * ((side > 0 ? g.front : g.back) + puff * T);
+    const q = outside([x, y, side * (guess + 0.16 * T)], [0, 0, -side]);
+    return side * (q ? side * q[2] + 0.005 * T : guess);
+  };
   /** Straps that cross the chest. */
   const strap = (l: Look, from: V3, to: V3, puff: number) => {
     const pts: V3[] = [];
     const n = 7;
     for (let i = 0; i <= n; i++) {
       const q = mix3(from, to, i / n);
-      const g = girth(f, q[1]);
-      const s = clamp(q[0] / (g.x * 1.04), -1, 1);
-      pts.push([q[0], q[1], Math.sqrt(1 - s * s * 0.92) * (g.front + puff * T)]);
+      pts.push([q[0], q[1], cover3(q[0], q[1], 1, puff)]);
     }
     solids.push({
       ...l,
@@ -501,11 +582,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
         { sides: 6, steps: 3, flat: 0.26, up: [0, 0, 1] },
       ),
     });
-    const back = pts.map(([x, y]) => {
-      const g = girth(f, y);
-      const s = clamp(x / (g.x * 1.04), -1, 1);
-      return [x, y, -Math.sqrt(1 - s * s * 0.92) * (g.back + puff * T)] as V3;
-    });
+    const back = pts.map(([x, y]) => [x, y, cover3(x, y, -1, puff)] as V3);
     solids.push({
       ...l,
       bone: 'chest',
@@ -529,9 +606,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
       (u, v) => {
         const y = lerp(y1, y0, v);
         const x = lerp(x1, x0, v) + (u - 0.5) * 2 * lerp(w1, w0, v) * T;
-        const g = girth(f, y);
-        const s = clamp(x / (g.x + puff * T), -0.98, 0.98);
-        return [x, y, Math.sqrt(1 - s * s) * (g.front + puff * T) + 0.002 * T];
+        return [x, y, cover3(x, y, 1, puff) + 0.001 * T];
       },
       fine ? 6 : 3,
       fine ? 16 : 7,
@@ -742,7 +817,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
     );
   };
 
-  const under = cloth(shade(o.second, 0.9));
+  const under = cloth(shade(mixHex(o.second, o.leather, 0.5), 0.92));
   switch (o.style) {
     case 'none':
       // A plain loincloth keeps everyone decent.
@@ -870,11 +945,11 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
         }),
       );
       strip(trim, [0, f.waistY + 0.004 * T], [0, f.neckY + 0.008 * T], 0.034, 0.034, 0.018);
-      collar(trim, 0.014, 0.014);
+      collar(trim, 0.014);
       cover.legs = 0.7;
       break;
     case 'dress':
-      top(main, 0.009, 'shirt', false);
+      top(main, 0.009, 'shirt', false, true);
       cover.torso = false;
       sleeves(main, 0.01 * T, 'shirt', trim);
       solids.push(
@@ -916,7 +991,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
           geo: closed(ring(f, y, 0.0215 * T, fine ? 22 : 14), 0.0036 * T),
         });
       }
-      collar(main, 0.018, 0.016);
+      collar(main, 0.018);
       break;
     }
     case 'leathers': {
@@ -1035,7 +1110,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
           trim: o.second,
         }),
       );
-      collar(mail(o.metal), 0.014, 0.012);
+      collar(mail(o.metal), 0.014);
       break;
     case 'scale': {
       const l: Look = { color: o.metal, metal: 0.85, rough: 0.34, tex: 'scales' };
@@ -1060,7 +1135,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
           trimAt: 0.1,
         }),
       );
-      collar(belt, 0.014, 0.012);
+      collar(belt, 0.014);
       break;
     }
     case 'plate':
@@ -1072,7 +1147,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
       tassets(metal);
       armPlates(metal);
       legPlates(metal);
-      collar(metal, 0.016, 0.016);
+      collar(metal, 0.016);
       break;
     case 'half-plate':
       bottoms(under, main);
@@ -1091,7 +1166,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
         }),
       );
       add(...arms(f, metal, { puff: 0.02 * T, layer: 'armplate2', from: 0.62, to: 0.9 }));
-      collar(main, 0.013, 0.012);
+      collar(main, 0.013);
       break;
     case 'furs': {
       const l = pelt(o.primary);
@@ -1231,12 +1306,12 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
           0.024,
           0.024,
         );
-      collar(main, 0.02, 0.022);
+      collar(main, 0.02);
       break;
     case 'wraps': {
       bottoms(main, trim);
       const l = cloth(o.primary);
-      top(l, 0.01, 'shirt', false);
+      top(l, 0.01, 'shirt', false, true);
       cover.torso = false;
       add({
         ...l,
@@ -1252,15 +1327,19 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
         blend: 0.004 * T,
       });
       sleeves(l, 0.012 * T, 'shirt', trim, o.sleeves);
+      const low = f.chestY - 0.03 * f.B;
       for (const m of [1, -1]) {
         const pts: V3[] = [];
-        for (let i = 0; i <= 6; i++) {
-          const t = i / 6;
-          const y = lerp(f.shoulderY + 0.012 * T, f.waistY + 0.01 * T, t);
-          const g = girth(f, y);
-          const x = m * lerp(f.rNeck * 1.5, -0.03 * T, t);
-          const s = x / g.x;
-          pts.push([x, y, Math.sqrt(Math.max(0, 1 - s * s)) * (g.front + 0.013 * T)]);
+        // Lapels run along the opening. The left one goes on across the belly to the belt.
+        const n = m === 1 ? 9 : 5;
+        for (let i = 0; i <= n; i++) {
+          const y =
+            i <= 5
+              ? lerp(f.neckY + 0.012 * T, low, i / 5)
+              : lerp(low, f.waistY + 0.005 * T, (i - 5) / (n - 5));
+          const x =
+            i <= 5 ? m * lerp(0.052, 0.012, i / 5) * T : lerp(0.012, -0.04, (i - 5) / (n - 5)) * T;
+          pts.push([x, y, cover3(x + m * 0.012 * T, y, 1, 0.013) + (m === 1 ? 0.002 : -0.003) * T]);
         }
         solids.push({
           ...trim,
@@ -1349,7 +1428,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
           blend: 0.006 * T,
         },
       );
-      collar(cloth(lighten(o.second)), 0.014, 0.014);
+      collar(cloth(lighten(o.second)), 0.014);
       break;
     case 'noble': {
       bottoms(under, trim);
