@@ -8,7 +8,8 @@ const ARCHETYPES = new Set(
   'humanoid giant skeleton ghost winged-humanoid quadruped hoofed dragon dinosaur serpent worm avian insect spider crab aquatic tentacled ooze cube plant tree elemental construct swarm centaur orb object'.split(' '),
 );
 
-const REFRESH = new Set(['rest', 'short rest', 'long rest', 'scene', 'session', 'day', 'dawn']);
+/** "recharge" is for things that no rest brings back: the feature says how, and somebody marks it by hand. */
+const REFRESH = new Set(['rest', 'short rest', 'long rest', 'scene', 'session', 'day', 'dawn', 'recharge']);
 
 const picker = (seed: number) => {
   const random = seeded(seed);
@@ -62,7 +63,7 @@ function checkSheet(rules: Ruleset, choices: Choices, where: string) {
     for (const [id, rolls] of Object.entries(power.rolls ?? {})) for (const spec of rolls) checkSpec(spec, `${where}: ${id}`);
   }
   // A rest has to know what it gives back, so the words have to be the ones that rests use.
-  for (const vital of sheet.vitals) if (vital.recovers) expect(REFRESH.has(vital.recovers), `${where}: ${vital.id} recovers after "${vital.recovers}"`).toBe(true);
+  for (const vital of sheet.vitals) if (vital.recovers) expect(vital.recovers !== 'recharge' && REFRESH.has(vital.recovers), `${where}: ${vital.id} recovers after "${vital.recovers}"`).toBe(true);
   for (const feature of sheet.features) {
     if (feature.uses) expect(REFRESH.has(feature.uses.per), `${where}: ${feature.id} per "${feature.uses.per}"`).toBe(true);
     if (feature.roll) checkSpec(feature.roll, `${where}: ${feature.id}`);
