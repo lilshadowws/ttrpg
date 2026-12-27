@@ -1,6 +1,6 @@
 /** Which design each die of a throw gets. */
 import type { RolledDie } from '@/core/dice/types';
-import { dieShape } from '../geometry/shapes';
+import { dieShape, outcomesFor } from '../geometry/shapes';
 import type { DieModel } from '../render/diceField';
 import type { CollectionLook } from './clean';
 import { brightness, contrast, fromHsl, hslOf, mix } from './color';
@@ -69,7 +69,13 @@ function model(look: CollectionLook, sides: number, kind: DieModel['kind'], role
 export function trayDie(look: CollectionLook, die: RolledDie): TrayDie {
   const kind = die.role === 'tens' ? 'tens' : die.role === 'ones' ? 'ones' : die.faces ? 'faces' : isFate(die) ? 'fate' : 'number';
   const role = die.role === 'tens' ? 'tens' : die.role;
-  return { model: model(look, die.sides, kind, role, die.faces), natural: Math.min(die.sides, Math.max(1, die.natural ?? die.value)), dice: [die] };
+  const natural = Math.min(die.sides, Math.max(1, die.natural ?? die.value));
+  const made = model(look, die.sides, kind, role, die.faces);
+  if (made.shape.outcomes.some((o) => o.value === natural)) return { model: made, natural, dice: [die] };
+  // A rare size, such as d137, is a ball that does not have room for every number. The nearest one is printed over.
+  const near = made.shape.outcomes[outcomesFor(made.shape, natural)[0]].value;
+  const faces = Array.from({ length: die.sides }, (_, i) => String(i + 1 === near ? natural : i + 1));
+  return { model: model(look, die.sides, 'faces', role, faces), natural: near, dice: [die] };
 }
 
 const isFate = (die: RolledDie) => die.sides === 3 && die.natural !== undefined && die.value === die.natural - 2;

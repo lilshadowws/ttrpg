@@ -74,7 +74,8 @@ export class DiceField {
   private quality: QualityLevel;
   private readonly detail: 1 | 2;
   private seeds = 0;
-  private readonly keys = new WeakMap<DieModel, string>();
+  private keys = new WeakMap<DieModel, string>();
+  private readonly homes = new WeakMap<DieView, Batch>();
 
   constructor(quality: QualityLevel, detail: 1 | 2 = 1) {
     this.quality = quality;
@@ -85,7 +86,7 @@ export class DiceField {
   private keyOf(model: DieModel): string {
     let key = this.keys.get(model);
     if (!key) {
-      key = `${printKey(model)}|${JSON.stringify(model.design)}`;
+      key = `${this.quality}|${printKey(model)}|${JSON.stringify(model.design)}`;
       this.keys.set(model, key);
     }
     return key;
@@ -136,11 +137,12 @@ export class DiceField {
     batch.views.push(view);
     batch.seeds.push(seed);
     batch.dirty = true;
+    this.homes.set(view, batch);
     return view;
   }
 
   remove(view: DieView) {
-    const batch = this.batches.get(this.keyOf(view.model));
+    const batch = this.homes.get(view);
     const at = batch?.views.indexOf(view) ?? -1;
     if (!batch || at < 0) return;
     batch.views.splice(at, 1);
@@ -195,9 +197,11 @@ export class DiceField {
     }
   }
 
+  /** Dice that are added from now on use this quality. */
   setQuality(quality: QualityLevel) {
     if (quality === this.quality) return false;
     this.quality = quality;
+    this.keys = new WeakMap();
     return true;
   }
 

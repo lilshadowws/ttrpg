@@ -334,7 +334,8 @@ function line(grid: Float64Array, offset: number, step: number, n: number, f: Fl
   z[0] = -FAR;
   z[1] = FAR;
   f[0] = grid[offset];
-  for (let q = 1, k = 0, s = 0; q < n; q++) {
+  for (let q = 1, k = 0; q < n; q++) {
+    let s: number;
     f[q] = grid[offset + q * step];
     const q2 = q * q;
     do {

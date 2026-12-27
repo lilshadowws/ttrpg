@@ -656,7 +656,7 @@ DieLook dieShade() {
   #if DIE_INK == 2
     s.glow += markColor * ( mark * ( 2.4 + 3.0 * state ) + halo * ( 1.0 - ink ) * ( 0.22 + 0.5 * state ) );
   #else
-    s.glow += uInk * state * ( ink * 1.6 + halo * ( 1.0 - ink ) * 0.35 );
+    s.glow += uInk * state * ( ink * 1.1 + halo * ( 1.0 - ink ) * 0.22 );
   #endif
 
   if ( trim > 0.0 ) {
@@ -684,8 +684,8 @@ DieLook dieShade() {
   #endif
 
   /* Light on the edges for dice that count, grey for dice that do not. */
-  float edgeLight = pow( 1.0 - cosine, 2.5 );
-  s.glow += mix( uC2, uInk, 0.35 ) * edgeLight * state * 1.3 + ( vec3( 0.6 ) + uInk * 0.4 ) * vState.w * ( 0.25 + edgeLight );
+  float edgeLight = pow( 1.0 - cosine, 4.5 );
+  s.glow += mix( uC1, uC2, 0.6 ) * edgeLight * state * 0.5 + ( vec3( 0.6 ) + uInk * 0.4 ) * vState.w * ( 0.25 + edgeLight );
   float dim = vState.y;
   if ( dim > 0.0 ) {
     s.color = mix( s.color, vec3( dot( s.color, vec3( 0.3, 0.6, 0.1 ) ) ) * 0.55, dim * 0.8 );
