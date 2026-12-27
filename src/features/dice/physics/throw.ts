@@ -9,9 +9,9 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { seeded } from '@/core/random';
 import {
   bodySymmetries,
+  readableTurn,
   readOutcome,
   restHeight,
-  steeringTurn,
   type DieShape,
 } from '../geometry/shapes';
 import { qMul, qRandom, scale as scaleV, type Q4, type V3 } from '../geometry/vec';
@@ -99,6 +99,8 @@ export interface ThrowRecording {
   settledAt: number[];
   /** Times that a die leaning on something had to be knocked loose. */
   nudges: number;
+  /** How well the numbers can be read from the near side, from -1 (all upside down) to 1. */
+  readable: number;
 }
 
 export interface ThrowOptions {
@@ -111,11 +113,15 @@ export interface ThrowOptions {
   gravity?: number;
 }
 
-export const GRAVITY = 260;
+/** Lower than on a real table, where dice of this size would be too fast to follow. */
+export const GRAVITY = 190;
 const DT = 1 / 120;
 const RECORD_EVERY = 2;
-const MAX_SECONDS = 9;
+const MAX_SECONDS = 7;
 const FLAT = 0.9994;
+/** Steps a die has to lie still before it counts as at rest, or before it gets a tap when it leans on something. */
+const REST = 12;
+const LEAN = 34;
 
 /** Half the size of the arena along x and z. */
 export function arenaExtent(arena: Arena): { x: number; z: number } {
@@ -188,15 +194,15 @@ export function simulateThrow(rapier: Rapier, options: ThrowOptions): ThrowRecor
       })
       .setLinvel(s.velocity[0], s.velocity[1], s.velocity[2])
       .setAngvel({ x: s.spin[0], y: s.spin[1], z: s.spin[2] })
-      .setLinearDamping(0.12)
-      .setAngularDamping(0.35)
+      .setLinearDamping(0.06)
+      .setAngularDamping(0.22)
       .setCcdEnabled(true);
     const rb = world.createRigidBody(desc);
     const collider = world.createCollider(
       hull(rapier, d.shape, d.radius)
         .setDensity(d.density ?? 1)
-        .setFriction(0.45)
-        .setRestitution(0.32)
+        .setFriction(0.4)
+        .setRestitution(0.42)
         .setActiveEvents(rapier.ActiveEvents.COLLISION_EVENTS),
       rb,
     );
@@ -213,6 +219,7 @@ export function simulateThrow(rapier: Rapier, options: ThrowOptions): ThrowRecor
   const still = new Array<number>(n).fill(0);
   const done = new Array<boolean>(n).fill(false);
   const before: V3[] = starts.map((s) => s.velocity);
+  const calm = dice.map((d) => (d.shape.body === 'coin' ? 1.1 : d.shape.solid.faces.length > 30 ? 1 : 2.2));
   let nudges = 0;
 
   const record = () => {
@@ -267,7 +274,13 @@ export function simulateThrow(rapier: Rapier, options: ThrowOptions): ThrowRecor
       before[i] = [v.x, v.y, v.z];
       const speed = Math.hypot(v.x, v.y, v.z) + dice[i].radius * Math.hypot(w.x, w.y, w.z);
       still[i] = speed < 0.9 ? still[i] + 1 : 0;
-      if (still[i] >= 14) {
+      // Coins spin on their edge and balls roll on for ages. The longer they take, the more the tray slows them.
+      if (time > calm[i] && step % 12 === 0) {
+        const drag = (time - calm[i]) * 2.4;
+        b.setAngularDamping(0.22 + drag);
+        b.setLinearDamping(0.06 + drag * 0.6);
+      }
+      if (still[i] >= REST) {
         if (!done[i]) {
           const q = b.rotation();
           const p = b.translation();
@@ -277,7 +290,7 @@ export function simulateThrow(rapier: Rapier, options: ThrowOptions): ThrowRecor
           if (flatness > FLAT && Math.abs(p.y - height) < 0.12 * dice[i].radius) {
             done[i] = true;
             settledAt[i] = time;
-          } else if (step < maxSteps - 160) {
+          } else if (still[i] >= LEAN && step < maxSteps - 160) {
             // Leaning on the rim or on another die. Give it a tap towards the middle, as a player would.
             const r = Math.hypot(p.x, p.z) || 1;
             const push = 7 + 9 * random();
@@ -310,11 +323,13 @@ export function simulateThrow(rapier: Rapier, options: ThrowOptions): ThrowRecor
 
   // Put each wanted value where the die came to rest.
   const last = (frames - 1) * n * 7;
+  let readable = 0;
   for (let i = 0; i < n; i++) {
     const o = last + i * 7 + 3;
     const final: Q4 = [data[o], data[o + 1], data[o + 2], data[o + 3]];
     const landed = readOutcome(dice[i].shape, final).index;
-    const turn = steeringTurn(dice[i].shape, dice[i].wanted, landed, random());
+    const { turn, upright } = readableTurn(dice[i].shape, dice[i].wanted, landed, final, random());
+    readable += upright / n;
     if (bodySymmetries(dice[i].shape.body).length === 0) continue;
     for (let f = 0; f < frames; f++) {
       const k = f * n * 7 + i * 7 + 3;
@@ -336,7 +351,30 @@ export function simulateThrow(rapier: Rapier, options: ThrowOptions): ThrowRecor
     hits,
     settledAt,
     nudges,
+    readable,
   };
+}
+
+/**
+ * Throws a few times with different luck and keeps the prettiest: no die had to be tapped loose, it does not drag on,
+ * and the numbers stand upright. The values are the same in all of them, so this changes nothing about the roll.
+ */
+export function bestThrow(rapier: Rapier, options: ThrowOptions, tries = 5, budget = 70): ThrowRecording {
+  const start = performance.now();
+  let best: ThrowRecording | null = null;
+  let bestScore = Infinity;
+  for (let i = 0; i < tries; i++) {
+    // Every device has to pick the same throw, so only a very slow one is allowed to stop early.
+    if (best && performance.now() - start > budget * (options.dice.length > 12 ? 2 : 1)) break;
+    const made = simulateThrow(rapier, { ...options, seed: options.seed + i * 7919 });
+    const seconds = (made.frames - 1) * made.step;
+    const score = made.nudges * 1.2 + Math.max(0, seconds - 2.3) * 1.5 + Math.max(0, 1.3 - seconds) * 1.2 - made.readable * 0.7;
+    if (score < bestScore) {
+      best = made;
+      bestScore = score;
+    }
+  }
+  return best!;
 }
 
 const hullCache = new Map<string, Float32Array>();
@@ -416,11 +454,11 @@ function startingPlaces(options: ThrowOptions, random: () => number): Start[] {
   const { arena, dice, gesture } = options;
   const size = arenaExtent(arena);
   const reach = Math.max(size.x, size.z);
-  const side = (random() - 0.5) * 0.9;
-  const speed = 30 + reach * 1.9 + random() * 14;
+  const side = (random() - 0.5) * 1.1;
+  const speed = 34 + reach * 2 + random() * 16;
   const hand: ThrowGesture = gesture ?? {
-    origin: [side * size.x * 0.9, 5.5, size.z * 0.72],
-    velocity: [-side * speed * 0.75 + (random() - 0.5) * 10, -12 - random() * 14, -speed],
+    origin: [side * size.x * 0.85, 7.5 + random() * 1.5, size.z * 0.74],
+    velocity: [-side * speed * 0.8 + (random() - 0.5) * 14, -4 - random() * 12, -speed],
   };
   const v = Math.hypot(hand.velocity[0], hand.velocity[2]);
   const dir: [number, number] = v < 1 ? [0, -1] : [hand.velocity[0] / v, hand.velocity[2] / v];
@@ -440,9 +478,9 @@ function startingPlaces(options: ThrowOptions, random: () => number): Start[] {
   return dice.map((d) => {
     const orientation = qRandom(random(), random(), random());
     const spin: V3 = [
-      (random() - 0.5) * 2 * 22 + dir[1] * 12,
+      (random() - 0.5) * 2 * 20 + dir[1] * 20,
       (random() - 0.5) * 2 * 14,
-      (random() - 0.5) * 2 * 22 - dir[0] * 12,
+      (random() - 0.5) * 2 * 20 - dir[0] * 20,
     ];
     if (d.from) {
       const towardsMiddle = Math.hypot(d.from[0], d.from[2]) || 1;
@@ -450,9 +488,9 @@ function startingPlaces(options: ThrowOptions, random: () => number): Start[] {
         position: [d.from[0], d.from[1] + 0.05, d.from[2]],
         orientation,
         velocity: [
-          (-d.from[0] / towardsMiddle) * 9 + (random() - 0.5) * 22,
-          62 + random() * 16,
-          (-d.from[2] / towardsMiddle) * 9 + (random() - 0.5) * 22,
+          (-d.from[0] / towardsMiddle) * 10 + (random() - 0.5) * 20,
+          52 + random() * 14,
+          (-d.from[2] / towardsMiddle) * 10 + (random() - 0.5) * 20,
         ],
         spin,
       };

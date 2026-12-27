@@ -413,6 +413,46 @@ export function steeringTurn(shape: DieShape, wanted: number, landed: number, pi
   return qFromTo(a, b);
 }
 
+const printCache = new WeakMap<DieShape, (V3 | null)[]>();
+
+/** Where the top of the number points when this outcome is up, in the die's own frame. Null for a d4. */
+export function printUp(shape: DieShape, outcome: number): V3 | null {
+  let known = printCache.get(shape);
+  if (!known) {
+    known = shape.outcomes.map((o) => {
+      for (const w of shape.windows) {
+        const slot = w.slots.find((s) => s.value === o.value && dot(shape.solid.normals[s.face], o.up) > 0.999);
+        if (slot) return slot.up;
+      }
+      return null;
+    });
+    printCache.set(shape, known);
+  }
+  return known[outcome] ?? null;
+}
+
+/**
+ * Of all turns that put `wanted` on top, the one that leaves its number closest to upright for someone at the near
+ * side of the table. `orientation` is how the die came to rest. Also tells how upright it is, from -1 to 1.
+ */
+export function readableTurn(shape: DieShape, wanted: number, landed: number, orientation: Q4, pick: number): { turn: Q4; upright: number } {
+  const a = shape.outcomes[wanted].up;
+  const b = shape.outcomes[landed].up;
+  const up = printUp(shape, wanted);
+  if (!up) return { turn: steeringTurn(shape, wanted, landed, pick), upright: 0.5 };
+  let best: Q4 | null = null;
+  let upright = -2;
+  for (const q of bodySymmetries(shape.body)) {
+    if (dot(qRotate(q, a), b) < 0.9999) continue;
+    const away = -qRotate(orientation, qRotate(q, up))[2];
+    if (away > upright) {
+      upright = away;
+      best = q;
+    }
+  }
+  return best ? { turn: best, upright } : { turn: qFromTo(a, b), upright: 0 };
+}
+
 /** Outcome indices that show this value. Most dice have one, a d3 has two. */
 export function outcomesFor(shape: DieShape, value: number): number[] {
   const exact = shape.outcomes.flatMap((o, i) => (o.value === value ? [i] : []));
