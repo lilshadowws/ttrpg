@@ -261,7 +261,9 @@ export function spellDamage(hero: Hero, spell: RuleOption, ability: Ability, dic
   if (cantrip && spell.id === 'eldritch-blast' && picks(hero.choices, 'invocations').includes('agonizing-blast')) parts.push({ label: 'Agonizing Blast', value: hero.mods.cha });
   if (cantrip && types.length && ability === 'wis' && (picked(hero.choices, 'strikes') ?? '').endsWith('potent-spellcasting')) parts.push({ label: 'Potent Spellcasting', value: hero.mods.wis });
   if (hero.has('evoker-empowered-evocation') && types.length && dataOf(spell, 's', '') === 'evocation') parts.push({ label: 'Empowered Evocation', value: hero.mods.int });
-  return diceRoll(hero.gameId, dataOf(spell, 'heal', false) ? 'heal' : 'damage', label, dice, parts, types[0]);
+  // Bless and Guidance roll a die too, but it hurts nobody.
+  const kind = dataOf(spell, 'heal', false) ? 'heal' : types.length ? 'damage' : 'bonus';
+  return diceRoll(hero.gameId, kind, label, dice, parts, types[0]);
 }
 
 /** The buttons of a spell: the attack, the damage or healing, and the same with the higher slots this hero has. */

@@ -144,6 +144,7 @@ export function readHero(year: Hero['year'], gameId: GameId, look: Lookup, choic
   else if (dataOf(past, 'free', false) && year === '2024') for (const id of picks(choices, 'feat-background').slice(0, 1)) feats.push({ slot: 'background', id, level: 1 });
   if (year === '2024' && species?.id === 'human') for (const id of picks(choices, 'feat-species').slice(0, 1)) feats.push({ slot: 'species', id, level: 1 });
   for (const at of featLevels(rules, level)) for (const id of picks(choices, `feat-${at}`).slice(0, 1)) feats.push({ slot: `feat-${at}`, id, level: at });
+  if (cls?.id === 'warlock' && picks(choices, 'invocations').includes('lessons-of-the-first-ones')) for (const id of picks(choices, 'feat-lessons').slice(0, 1)) feats.push({ slot: 'lessons', id, level: 2 });
 
   const scores = { ...start };
   for (const { slot, id } of feats) {

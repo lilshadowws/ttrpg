@@ -293,8 +293,11 @@ export interface DerivedSheet {
   /** Things that go up and down in play. The sheet stores the current value under the same id. */
   vitals: Vital[];
   stats: { id: string; label: string; value: string; detail?: string; help: string }[]; // AC, Evasion, Speed...
-  /** `shown` as for `traits`: what to print instead of the modifier. */
-  skills: { id: string; label: string; trait: string; modifier: number; shown?: string; trained: 0 | 0.5 | 1 | 2; roll: RollSpec }[];
+  /**
+   * `shown` as for `traits`: what to print instead of the modifier. `group` is a heading of their own for some of them,
+   * such as "Saving throws". The ones without it stand under `skillsLabel`.
+   */
+  skills: { id: string; label: string; trait: string; modifier: number; shown?: string; trained: 0 | 0.5 | 1 | 2; group?: string; roll: RollSpec }[];
   attacks: { id: string; name: string; attack?: RollSpec; damage?: RollSpec; range: string; text: string }[];
   features: Feature[];
   /** Heading and help for `skills`, when the game calls them something else ("Experiences", "Moves"). */
