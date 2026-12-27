@@ -43,3 +43,6 @@ export const putOnTable: typeof Table.putOnTable = async (...args) => (await imp
 
 /** Boards that fit words like "tavern" or "graveyard", best first. `found.make()` draws one for `putOnTable`. */
 export const findBoards: typeof Shelf.findBoards = async (...args) => (await import('./library/shelf')).findBoards(...args);
+
+/** Pictures of figures for lists: `useTokenPicture(entry.tokenId)` for the turn order, `useFigurePicture(entity.figure)` for a creature. Null until ready. */
+export { useFigurePicture, useTokenPicture } from './library/figurePicture';
