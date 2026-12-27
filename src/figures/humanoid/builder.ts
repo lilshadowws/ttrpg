@@ -23,10 +23,12 @@ import type { Figure, FigureBuilder, FigureOptions, FigureSpec } from '../types'
 import { Rig } from './animate';
 import { type FaceTextures, paintFace, paintRealFace } from './face';
 import { type EyeFlash, makeEye } from './real/eyes';
+import { makeFlex } from './real/flex';
 import { addSkin, type SkinUniforms } from './real/skinMaterial';
 import { type Built, make } from './make';
 import { dropStrands, type Hair, makeHair } from './real/strandMaterial';
 import type { Strands } from './real/strands';
+import { clamp } from './frame';
 import type { Detail, Recipe } from './recipe';
 import { completeLook } from './species';
 import type { HumanoidLook } from './types';
@@ -375,7 +377,12 @@ export async function buildHumanoid(
       own.push(tie.material);
     }
   }
-  const comb = (delta: number) => locks?.follow(sculpture.bones.head!, sculpture.bones.chest!, delta);
+  const flex = skin && makeFlex(sculpture.bones, data.bones, rest.frame.armDir, rest.frame.headH / 2.33, look.body.muscle, 0.6 + 0.6 * clamp(look.body.belly), skin.uMuscle.value, skin.uShake.value);
+  /** Everything soft follows the bones: muscles and hair. */
+  const comb = (delta: number) => {
+    flex?.update(delta);
+    locks?.follow(sculpture.bones.head!, sculpture.bones.chest!, delta);
+  };
   if (skin && eyes.length) {
     const { uBlink } = skin;
     blink = (closed) => {

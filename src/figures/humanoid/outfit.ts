@@ -389,7 +389,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
     const turn = (i: number) => (i / n) * Math.PI * 2 + Math.PI;
     if (f.hulls) {
       // On a real body the hem lies where the tilted cut of the neckline (see `torso`) meets the garment.
-      const plane = (z: number) => f.neckY + 0.0074 * T - (z + 0.0316 * T) * 0.447;
+      const plane = (z: number) => f.neckY + 0.0324 * T - (z + 0.0316 * T) * 0.447;
       let ring = Array.from({ length: n }, (_, i): V3 => {
         const a = turn(i);
         const [x, z] = [Math.sin(a), Math.cos(a)];
@@ -402,7 +402,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
           const [b, c] = [ring[(i + 1) % n]!, ring[(i + n - 1) % n]!];
           return [0, 1, 2].map((m) => q[m]! * 0.5 + b[m]! * 0.25 + c[m]! * 0.25) as unknown as V3;
         });
-      solids.push({ ...l, bone: 'chest', geo: closed(ring, r * T, fine ? 10 : 5) });
+      solids.push({ ...l, bone: 'chest', geo: closed(ring, r * 0.74 * T, fine ? 10 : 5) });
       return;
     }
     let height = Array.from({ length: n }, (_, i) => {

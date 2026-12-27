@@ -53,12 +53,27 @@ export function torso(
         layer,
         op: 'cut',
         kind: 'box',
-        at: [0, f.neckY + 0.19 * f.T, 0.05 * f.T],
+        at: [0, f.neckY + 0.215 * f.T, 0.05 * f.T],
         size: [0.36 * f.T * f.bulk, 0.4 * f.T, 0.6 * f.T],
         round: 0.02 * f.T,
         rot: [0.42, 0, 0],
         bone: 'chest',
         blend: 0.008 * f.T,
+      },
+      // Cloth is a thin shell there, so inside the neckline there is skin and not more cloth.
+      {
+        ...look,
+        layer,
+        op: 'cut',
+        kind: 'hull',
+        volume: f.hulls.trunk,
+        puff: -0.004 * f.T,
+        between: [
+          [0, f.neckY + 0.12 * f.T, 0],
+          [0, f.neckY - 0.1 * f.T, 0],
+        ],
+        bone: 'chest',
+        blend: 0,
       },
     ];
   }

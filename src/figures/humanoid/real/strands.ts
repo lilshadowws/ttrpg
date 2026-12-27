@@ -296,7 +296,7 @@ function comb(style: HairStyle, c: V3, rnd: () => number, knots: Knot[], hat: bo
       break;
     }
     case 'tonsure':
-      if (c[1] > 7.95 + 0.1 * Math.sin(x * 9)) return undefined;
+      if (c[1] > 7.86 + 0.05 * Math.sin(x * 9) || (c[2] > 0.85 && ax < 0.6)) return undefined;
       o.length = cropped(0.45);
       o.lift = 0.4;
       o.gap = 0.04;
