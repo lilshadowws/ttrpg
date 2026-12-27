@@ -50,6 +50,35 @@ The stand-in pages are there to be replaced.
   1 unit is one 5-foot square, the origin is between the feet, looking towards +Z.
 - **Shell slots**: `registerShellSlot('root' | 'status' | 'session', part)` from `@/core/shell`.
 
+## 3D
+
+Every 3D view uses `src/three`, so that they share one look: PBR textures, procedural instancing, planar reflections,
+emissive bloom, volumetric light and colour grading. Desktop first, with quality levels for weaker machines.
+
+```tsx
+<StageView mood="tavern" background="mood" className="h-full" onStage={(stage) => {
+  const floor = new Mesh(new PlaneGeometry(20, 20).rotateX(-Math.PI / 2), createSurface('wood', { mapping: 'world' }));
+  floor.receiveShadow = true;
+  stage.scene.add(floor);
+  stage.addReflection(floor);                     // planar mirror, blurred by the surface's roughness
+  stage.addBeam(spotLight, { strength: 1 });      // volumetric beam, cut by real shadows. The light needs castShadow
+  stage.addGlow(torchPointLight);                 // glow in the air around a flame
+  const stop = stage.onFrame((delta, time) => { figure.update(delta, time); tickWind(time); });
+  return () => { stop(); figure.dispose(); };
+}} />
+```
+
+- `new Stage(options)` is the same without React. `stage.scene`, `stage.camera`, `stage.setMood(name)`, `stage.setGrade(name, changes)`,
+  `stage.snapshot({ width, height, transparent })`, `stage.quality`. `background: 'transparent'` lets the page show through, for overlays.
+- `surface(name, options)` gives a shared, cached PBR material, `createSurface` one you own. 38 names in `surfaces/recipes.ts`
+  (stone, flagstone, planks, grass, lava, water, gold, steel, felt, leather, skin, scales, fur, crystal, runes …). Use
+  `mapping: 'triplanar'` for built shapes without good UVs and `'world'` for floors and walls. Tintable ones take any `color`.
+- Glow: `emissive` with `emissiveIntensity` above 1 blooms. No fake glow sprites.
+- Many of the same: `scatter(rules)` with `instanced(geometry, material, places)`, `Batch` to merge still meshes, `grassField`, `pebbles`, `crystals`.
+- In the air: `createMotes({ kind: 'dust' | 'embers' | 'fireflies' | 'snow' | 'rain' | 'magic' })`.
+- Own shaders: `patchMaterial(material, patch)`, never `onBeforeCompile` directly, or the patches replace each other.
+- `/#/lab?mood=dungeon&floor=obsidian&view=nature&quality=high` shows it all. Software rendering is slow: use `quality=low` in tests.
+
 ## Design
 
 Tokens are in `src/styles/index.css`, and Tailwind's own colours are switched off. Use `bg-panel`, `bg-raised`,
