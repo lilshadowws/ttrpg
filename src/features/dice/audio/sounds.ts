@@ -4,10 +4,12 @@
  */
 import { seeded } from '@/core/random';
 import { getPref, setPref } from '@/core/storage';
+import { useOnline } from '@/features/online/state';
 import type { FloorId, MaterialId, RimId } from '../design/types';
 
 const PREF = 'dice.volume';
-export const getVolume = (): number => getPref<number>(PREF, 0.7);
+/** A second window on the same device stays quiet, because the first one plays the sounds already. */
+export const getVolume = (): number => (useOnline.getState().guest?.visit.here ? 0 : getPref<number>(PREF, 0.7));
 export const setVolume = (value: number) => setPref(PREF, Math.min(1, Math.max(0, value)));
 
 interface Body {

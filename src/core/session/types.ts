@@ -181,6 +181,8 @@ export interface SessionBackend {
   /** Takes back the last change, where this device is the authority. */
   undo?(): boolean;
   canUndo?(): boolean;
+  /** Makes all changes that happen while `run` works one step for undo. */
+  together?<T>(run: () => Promise<T>): Promise<T>;
   /** Ends subscriptions and connections. The state stays saved on the authority. */
   close(): void;
 }
