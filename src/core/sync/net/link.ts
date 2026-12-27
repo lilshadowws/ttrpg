@@ -144,16 +144,21 @@ export class Link {
   }
 
   get quiet(): boolean {
-    return this.clock.now() - this.heardAt > QUIET_AFTER;
+    return this.silence > QUIET_AFTER;
+  }
+
+  /** Milliseconds since anything arrived. */
+  get silence(): number {
+    return this.clock.now() - this.heardAt;
   }
 
   get over(): boolean {
     return this.ended;
   }
 
-  /** Bytes of files that still have to go out. Senders use it to pace themselves. */
-  get fileBacklog(): number {
-    return this.files.backlog;
+  /** Bytes of JSON that the other side has not confirmed yet. Senders use it to pace themselves. */
+  get backlog(): number {
+    return this.control.backlog;
   }
 
   /* ------------------------------------------------------------- sending */
@@ -404,7 +409,7 @@ export class Link {
   private beat(): void {
     if (this.ended) return;
     const now = this.clock.now();
-    if (now - this.heardAt > SILENT_AFTER[this.options.role]) {
+    if (this.silence > SILENT_AFTER[this.options.role]) {
       this.end({ kind: 'silent' });
       return;
     }
