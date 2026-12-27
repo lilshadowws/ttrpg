@@ -7,7 +7,7 @@ import type { Effects } from './effects-2024';
 import { MARTIAL_DIE, MONK_SPEED } from './effects-2024';
 import { at, type Hero, trainedWith } from './hero';
 import { readItems } from './make';
-import { castingParts, knownSpells, spellCount, spellDc, spellRolls } from './spells';
+import { boltsOf, cantripDice, castingParts, hasPact, knownSpells, spellCount, spellDc, spellRolls } from './spells';
 
 /** Works out every number of a hero. Both editions share it, and say in `Edition` where they differ. */
 export interface Edition {
@@ -124,7 +124,8 @@ function attacks(hero: Hero, owned: Owned, edition: Edition): DerivedSheet['atta
   const critical = hero.has('champion-superior-critical') ? 18 : hero.has('champion-improved-critical') ? 19 : 20;
   const monk = hero.has('monk-martial-arts');
   const martialDie = hero.year === '2024' ? at(MARTIAL_DIE, level) : [4, 6, 8, 10][level >= 17 ? 3 : level >= 11 ? 2 : level >= 5 ? 1 : 0];
-  const pact = picks(hero.choices, 'invocations').includes('pact-of-the-blade') || picked(hero.choices, 'pact') === 'pact-of-the-blade';
+  // The newer rules let a warlock fight with Charisma.
+  const pact = hero.year === '2024' && hasPact(hero, 'pact-of-the-blade');
 
   for (const weapon of owned.weapons) {
     const properties = dataOf<string[]>(weapon, 'properties', []);
@@ -161,7 +162,7 @@ function attacks(hero: Hero, owned: Owned, edition: Edition): DerivedSheet['atta
     const mastery = dataOf(weapon, 'mastery', '');
     const range = dataOf<number[]>(weapon, 'range', []);
     const text = [
-      properties.length ? `${properties.map((id) => capital(id.replace('-', ' '))).join(', ')}.` : '',
+      properties.length ? `${properties.map((id) => capital(id)).join(', ')}.` : '',
       mastery && masteries.has(dataOf(weapon, 'base', weapon.id)) ? `**${capital(mastery)}.** ${edition.trick(mastery)}` : '',
       trained ? '' : 'You are not trained with it, so your Proficiency Bonus is missing.',
     ].filter(Boolean).join('\n\n');
@@ -192,7 +193,8 @@ function attacks(hero: Hero, owned: Owned, edition: Edition): DerivedSheet['atta
     if (!damage) continue;
     const save = dataOf(spell, 'sv', '');
     const attack = rolls.find((roll) => roll.rollType === 'attack');
-    made.push({ id: `cantrip-${id}`, name: spell.name, ...(attack ? { attack } : {}), damage, range: dataOf(spell, 'r', ''), text: save && !attack ? `They need a ${abilityName(save)} save, DC ${spellDc(hero, ability)}.` : spell.summary });
+    const bolts = boltsOf(spell, level);
+    made.push({ id: `cantrip-${id}`, name: spell.name, ...(attack ? { attack } : {}), damage, range: dataOf(spell, 'r', ''), text: save && !attack ? `They need a ${abilityName(save)} save, DC ${spellDc(hero, ability)}.` : `${spell.summary.replace(/\d+d\d+/, cantripDice(spell, level))}${bolts > 1 ? ` You throw ${bolts} of them, each with its own roll.` : ''}` });
   }
   return made;
 }
@@ -250,6 +252,10 @@ function features(hero: Hero, edition: Edition): Feature[] {
   for (const feature of hero.features) add(feature);
   option('class-options', picked(choices, 'order'), hero.cls?.name ?? '');
   option('class-options', hero.sub ? picked(choices, 'affinity') : undefined, hero.sub?.name ?? '');
+  if (hero.year === '2014') {
+    if (hero.has('warlock-pact-boon')) option('class-options', picked(choices, 'pact'), hero.cls?.name ?? '');
+    if (hero.sub?.id === 'hunter') for (const field of ['prey', 'tactics', 'multiattack', 'superior-defense']) option('class-options', picked(choices, field), hero.sub.name);
+  }
   for (const id of styles(hero)) option('styles', id, 'Fighting style');
   if (hero.has('warlock-eldritch-invocations')) for (const id of picks(choices, 'invocations')) option('invocations', id, 'Invocation');
   if (hero.has('sorcerer-metamagic')) for (const id of picks(choices, 'metamagic')) option('metamagic', id, 'Metamagic');
@@ -362,10 +368,13 @@ export function deriveSheet(hero: Hero, edition: Edition): DerivedSheet {
     ...new Set([
       ...dataOf<string[]>(hero.species, 'resist', []),
       ...dataOf<string[]>(hero.lineage, 'resist', []),
-      ...(hero.sub && picked(choices, 'affinity') ? [String(picked(choices, 'affinity')).replace('affinity-', '')] : []),
+      ...(year === '2024' && hero.element ? [hero.element] : []),
     ]),
-  ].filter((entry) => entry && entry !== 'no-such-thing');
-  const swings = hero.has('fighter-three-extra-attacks') ? 4 : hero.has('fighter-two-extra-attacks') ? 3 : hero.features.some((feature) => /-extra-attack$/.test(feature.id)) ? 2 : 1;
+  ].filter(Boolean);
+  const veteran = year === '2014' && hero.cls?.id === 'fighter';
+  const secrets = hasPact(hero, 'pact-of-the-blade') ? picks(choices, 'invocations') : [];
+  const blade = secrets.includes('devouring-blade') ? 3 : secrets.includes('thirsting-blade') ? 2 : 1;
+  const swings = blade > 1 ? blade : hero.has('fighter-three-extra-attacks') || (veteran && level >= 20) ? 4 : hero.has('fighter-two-extra-attacks') || (veteran && level >= 11) ? 3 : hero.features.some((feature) => /-extra-attack$/.test(feature.id)) ? 2 : 1;
   const sizeId = picked(choices, 'size') ?? dataOf<string[]>(hero.species, 'sizes', ['medium'])[0];
   const size = sizeId === 'small' ? 'small' : 'medium';
 
@@ -383,7 +392,7 @@ export function deriveSheet(hero: Hero, edition: Edition): DerivedSheet {
       { id: 'spell-attack', label: 'Spell attack', value: signed(castingParts(hero, own).reduce((sum, entry) => sum + entry.value, 0)), detail: `With ${abilityName(own)}.`, help: 'Add it to a d20 when a spell says “spell attack”.' },
     );
   }
-  if (swings > 1) stats.push({ id: 'attacks', label: 'Attacks', value: String(swings), help: 'So many attacks with each Attack action.' });
+  if (swings > 1) stats.push({ id: 'attacks', label: 'Attacks', value: String(swings), ...(blade > 1 ? { detail: 'With your pact weapon.' } : {}), help: 'So many attacks with each Attack action.' });
   if (darkvision) stats.push({ id: 'darkvision', label: 'Darkvision', value: `${darkvision} ft`, help: 'You see in the dark as if it were dim light, without colors.' });
   if (resist.length) stats.push({ id: 'resistances', label: 'Resistances', value: resist.map(capital).join(', '), help: 'You take half damage from these.' });
 
@@ -397,7 +406,7 @@ export function deriveSheet(hero: Hero, edition: Edition): DerivedSheet {
   return {
     gameId,
     level,
-    headline: `Level ${level} ${[hero.lineage && year === '2014' ? hero.lineage.name : hero.species?.name, hero.cls?.name ?? 'adventurer'].filter(Boolean).join(' ')}${hero.sub ? ` (${hero.sub.name})` : ''}`,
+    headline: `Level ${level} ${[hero.lineage && year === '2014' && hero.species?.id !== 'dragonborn' ? hero.lineage.name : hero.species?.name, hero.cls?.name ?? 'adventurer'].filter(Boolean).join(' ')}${hero.sub ? ` (${hero.sub.name})` : ''}`,
     traits: ABILITIES.map((ability) => ({
       id: ability.id,
       label: ability.label,
@@ -409,7 +418,7 @@ export function deriveSheet(hero: Hero, edition: Edition): DerivedSheet {
         gameId,
         'check',
         `${ability.label} check`,
-        [part(ability.label, mods[ability.id]), part('Jack of All Trades', year === '2014' ? half : 0)],
+        [part(ability.label, mods[ability.id]), part('Jack of All Trades', year === '2014' ? half : 0), part('Remarkable Athlete', !half && ['str', 'dex', 'con'].includes(ability.id) ? athlete : 0)],
         { die: lucky },
       ),
     })),

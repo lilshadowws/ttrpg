@@ -2,9 +2,11 @@ import { autoFill, checkSteps, lookup, picks, type Lookup } from '../shared/crea
 import { built } from '../shared/ruleset';
 import type { Choices, CreationStep, GameId, Problem, Ruleset, RulesetData } from '../types';
 import { encounter, interpret, takeDamage, withEdge } from './core';
+import { EFFECTS_2014 } from './effects-2014';
 import { EFFECTS_2024, TRAIT_LEVEL } from './effects-2024';
 import { type Hero, readHero } from './hero';
 import { deriveSheet, type Edition, remarks } from './sheet';
+import { steps2014 } from './steps-2014';
 import { steps2024 } from './steps-2024';
 
 /** The same engine for both editions. What differs is in the steps, the effects and the data. */
@@ -61,3 +63,5 @@ const fifthEdition = (book: Book) =>
   });
 
 export const createFifthEdition2024 = fifthEdition({ year: '2024', gameId: 'dnd5e-2024', steps: steps2024, effects: EFFECTS_2024, traitLevel: TRAIT_LEVEL });
+
+export const createFifthEdition2014 = fifthEdition({ year: '2014', gameId: 'dnd5e-2014', steps: steps2014, effects: EFFECTS_2014, traitLevel: {} });

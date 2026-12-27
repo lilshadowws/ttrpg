@@ -40,6 +40,8 @@ export interface Hero {
   /** The highest level of spell that can be cast. 0 without spells. */
   reach: number;
   casting?: Casting;
+  /** The kind of damage that a sorcerer with dragon blood does best. */
+  element?: string;
 }
 
 /** Slots of a full caster by level. */
@@ -99,6 +101,9 @@ export const FEAT_BOOSTS: Record<string, { count: number; from: Ability[]; cap: 
   'boon-of-truesight': { count: 1, from: ABILITY_IDS, cap: 30 },
 };
 
+/** In the 2014 rules a feat gives points only when it is the points. */
+export const boostOf = (year: Hero['year'], feat: string) => (year === '2014' && feat !== 'ability-score-improvement' ? undefined : FEAT_BOOSTS[feat]);
+
 /** Levels at which this class gets a feat, up to the level of the hero. */
 export const featLevels = (rules: ClassRules | undefined, level: number): number[] =>
   [...(rules?.feats ?? []), ...(rules?.boon ? [rules.boon] : [])].filter((at) => at <= level).sort((a, b) => a - b);
@@ -148,7 +153,7 @@ export function readHero(year: Hero['year'], gameId: GameId, look: Lookup, choic
 
   const scores = { ...start };
   for (const { slot, id } of feats) {
-    const boost = FEAT_BOOSTS[id];
+    const boost = boostOf(year, id);
     if (!boost) continue;
     for (const pick of picks(choices, `boost-${slot}`).slice(0, boost.count)) {
       const known = ability(pick);
@@ -171,6 +176,7 @@ export function readHero(year: Hero['year'], gameId: GameId, look: Lookup, choic
   const all = new Set(SKILLS.map((skill) => skill.id));
   const givenSkills = new Set<string>([...dataOf<string[]>(past, 'skills', []), ...dataOf<string[]>(species, 'skills', [])]);
   for (const field of ['skills-background', 'skills-species', 'skills-extra', 'skills-sub']) for (const id of picks(choices, field)) givenSkills.add(id);
+  if (has('warlock-eldritch-invocations')) for (const id of picks(choices, 'invocations')) for (const skill of dataOf<string[]>(look.get('invocations', id), 'skills', [])) givenSkills.add(skill);
   for (const { slot, id } of feats) if (id === 'skilled') for (const skill of picks(choices, `skilled-${slot}`).slice(0, 3)) givenSkills.add(skill);
   for (const id of [...givenSkills]) if (!all.has(id)) givenSkills.delete(id);
   const skills: Record<string, number> = {};
@@ -187,7 +193,7 @@ export function readHero(year: Hero['year'], gameId: GameId, look: Lookup, choic
   for (const id of dataOf<string[]>(sub, 'armor', [])) armor.add(id);
   for (const id of [...dataOf<string[]>(species, 'weapons', []), ...dataOf<string[]>(lineage, 'weapons', []), ...dataOf<string[]>(sub, 'weapons', [])]) weapons.push(id);
   for (const id of [...dataOf<string[]>(species, 'armor', []), ...dataOf<string[]>(lineage, 'armor', [])]) armor.add(id);
-  const tools = [...new Set([...(rules?.tools ?? []), ...dataOf<string[]>(past, 'tools', []), ...dataOf<string[]>(species, 'tools', []), ...picks(choices, 'tools'), ...picks(choices, 'tool-background'), ...picks(choices, 'tool-species')])];
+  const tools = [...new Set([...(rules?.tools ?? []), ...dataOf<string[]>(past, 'tools', []), ...dataOf<string[]>(species, 'tools', []), ...dataOf<string[]>(lineage, 'tools', []), ...picks(choices, 'tools'), ...picks(choices, 'tool-background'), ...picks(choices, 'tool-species')])];
   const saves = new Set<string>(rules?.saves ?? []);
   if (has('monk-disciplined-survivor') || has('monk-diamond-soul')) ABILITY_IDS.forEach((id) => saves.add(id));
   if (has('rogue-slippery-mind')) { saves.add('wis'); if (year === '2024') saves.add('cha'); }
@@ -200,8 +206,13 @@ export function readHero(year: Hero['year'], gameId: GameId, look: Lookup, choic
   else if (casting?.kind === 'half') slots = year === '2014' && level === 1 ? [] : SLOTS[Math.ceil(level / 2) - 1];
   else if (casting?.kind === 'pact') pact = { count: PACT[level - 1], level: Math.min(5, Math.ceil(level / 2)) };
   const reach = pact ? pact.level : slots.length;
+  const element = has('draconic-sorcery-elemental-affinity')
+    ? picked(choices, 'affinity')?.replace('affinity-', '')
+    : has('draconic-bloodline-elemental-affinity')
+      ? dataOf<string | undefined>(look.get('class-options', picked(choices, 'ancestor')), 'damageType', undefined)
+      : undefined;
 
-  return { year, gameId, look, choices, level, cls, rules, sub, species, lineage, past, start, scores, mods, bonus: proficiencyAt(level), feats, features, has, skills, givenSkills, saves, tools, armor, weapons, slots, pact, reach, casting };
+  return { year, gameId, look, choices, level, cls, rules, sub, species, lineage, past, start, scores, mods, bonus: proficiencyAt(level), feats, features, has, skills, givenSkills, saves, tools, armor, weapons, slots, pact, reach, casting, ...(element ? { element } : {}) };
 }
 
 /** May this hero use the weapon without a disadvantage? */
