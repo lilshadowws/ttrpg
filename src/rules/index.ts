@@ -10,6 +10,7 @@ const LOADERS: Record<string, Loader> = {
   'dnd5e-2024': () => import('./dnd5e/index-2024'),
   'dnd5e-2014': () => import('./dnd5e/index-2014'),
   cairn: () => import('./cairn'),
+  'basic-fantasy': () => import('./basic-fantasy'),
   freeform: () => import('./freeform'),
 };
 
