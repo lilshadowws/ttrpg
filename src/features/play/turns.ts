@@ -41,7 +41,7 @@ export function entriesFor(session: SessionState): TurnEntry[] {
 export const sideOf = (entry: TurnEntry): 'party' | 'foes' => (entry.characterId ? 'party' : 'foes');
 
 export const MODES: Record<TurnMode, { label: string; help: string }> = {
-  initiative: { label: 'Initiative', help: 'Everyone rolls once and then acts from high to low, round after round.' },
+  initiative: { label: 'Initiative', help: 'Everyone rolls once and then acts in that order, round after round.' },
   spotlight: { label: 'Spotlight', help: 'No fixed order. Click whoever acts next.' },
   sides: { label: 'Sides', help: 'The heroes act in any order they like, then the foes, then a new round starts.' },
   free: { label: 'Free', help: 'Nobody keeps track of turns.' },

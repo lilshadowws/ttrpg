@@ -9,12 +9,12 @@ import { Color, PointLight, Vector3 } from 'three';
 import type { RolledDie, RollResult } from '@/core/dice/types';
 import { seeded } from '@/core/random';
 import type { Stage } from '@/three';
-import { playKnock } from '../audio/sounds';
+import { playKnock, playResult } from '../audio/sounds';
 import type { CollectionLook } from '../design/clean';
 import { trayDice, type TrayDie } from '../design/collection';
 import type { DieDesign, TrayDesign } from '../design/types';
-import { outcomesFor, printUp, restHeight } from '../geometry/shapes';
-import { lerp, qAxisAngle, qConj, qFromTo, qMul, qRotate, qSlerp, type Q4, type V3 } from '../geometry/vec';
+import { outcomesFor } from '../geometry/shapes';
+import { lerp, qAxisAngle, qConj, qMul, qSlerp, type Q4, type V3 } from '../geometry/vec';
 import {
   arenaExtent,
   bestThrow,
@@ -27,6 +27,7 @@ import {
 } from '../physics/throw';
 import { Bursts } from './bursts';
 import { DiceField, type DieView } from './diceField';
+import { restingPose } from './pose';
 import { buildTray, type TrayModel } from './tray';
 
 export type Motion = 'full' | 'short' | 'off';
@@ -96,6 +97,9 @@ const MOMENTS: Partial<Record<RollResult['outcome']['tone'], string>> = { triump
 const HAND = 5.2;
 const FLY_IN = 0.16;
 
+/** Nothing moves in a window that nobody sees, so everything there happens at once. */
+const unseen = () => typeof document !== 'undefined' && document.hidden;
+
 export class DiceTable {
   readonly field: DiceField;
   readonly bursts = new Bursts();
@@ -122,11 +126,16 @@ export class DiceTable {
   private flights: Flight[] = [];
   private tweens: Tween[] = [];
   private hand: { lying: Lying[]; at: V3; speed: V3; target: V3; spin: number[]; offsets: V3[]; time: number } | null = null;
+  private grabbed: { lying: Lying; home: { position: V3; rotation: Q4 }; held: boolean; up: number; wait: number } | null = null;
+  /** Counts the calls of `show`, so that only the last one counts. */
+  private wish = 0;
   private shake = 0;
   private focus = { x: 0, z: 0, amount: 0 };
   private focusNow = { x: 0, z: 0, amount: 0 };
   private viewNow = { height: 60, turn: 0, zoom: 1, x: 0, y: 0 };
   private fitted = { key: '', distance: 30, dx: 0, dy: 0 };
+  /** The same, but moving there gently when a panel opens or closes. */
+  private fitNow = { size: '', distance: 30, dx: 0, dy: 0 };
   private wanted: TrayDesign | null = null;
   private level: string;
   private disposed = false;
@@ -140,7 +149,12 @@ export class DiceTable {
     stage.scene.add(this.field.group, this.bursts.points, this.moment);
     stage.addGlow(this.moment, 0.5);
     this.stopFrames = stage.onFrame((delta, time) => this.frame(delta, time));
+    document.addEventListener('visibilitychange', this.onSight);
   }
+
+  private readonly onSight = () => {
+    if (unseen()) this.finish();
+  };
 
   /* --------------------------------------------------------------------------------------------- tray */
 
@@ -180,16 +194,21 @@ export class DiceTable {
   /** How big dice are, so that this many fit. */
   private dieSize(count: number): number {
     const size = this.tray ? arenaExtent(this.tray.arena) : { x: 9, z: 6.5 };
-    return clamp(Math.sqrt((size.x * size.z * 3.4 * 0.21) / (Math.max(1, count) * 4)), 0.4, 1.22);
+    return clamp(Math.sqrt((size.x * size.z * 3.4 * 0.21) / (Math.max(1, count) * 4)), 0.4, 1.42);
   }
 
   /* ----------------------------------------------------------------------------------------- showcase */
 
-  /** Lays dice out in rows, best side up, to look at before the throw. */
-  async show(dice: readonly TrayDie[]): Promise<void> {
+  /**
+   * Lays dice out in rows, best side up, to look at before the throw. `live` is for changes to a design: the dice
+   * stay where they are and only look different.
+   */
+  async show(dice: readonly TrayDie[], live = false): Promise<void> {
     const some = dice.slice(0, 40);
+    const wish = ++this.wish;
     await this.prepare(some);
-    if (this.disposed || this.flights.length || this.hand) return;
+    if (this.disposed || wish !== this.wish || this.flights.length || this.hand) return;
+    this.grabbed = null;
     const size = this.dieSize(some.length) * 1.02;
     const gap = size * 2.55;
     const extent = this.tray ? arenaExtent(this.tray.arena) : { x: 9, z: 6.5 };
@@ -200,8 +219,18 @@ export class DiceTable {
       const row = Math.floor(i / columns);
       const inRow = Math.min(columns, some.length - row * columns);
       const column = (i % columns) - (inRow - 1) / 2;
-      const place = this.atRest(die, size, [column * gap, 0, (row - (rows - 1) / 2) * gap * 0.98 + Math.abs(column) ** 1.7 * -0.1 + 0.3], (column * 7 * Math.PI) / 180);
-      const at = free.findIndex((l) => l.die.model === die.model);
+      const place = restingPose(die, size, [column * gap, 0, (row - (rows - 1) / 2) * gap * 0.98 + Math.abs(column) ** 1.7 * -0.1 + 0.3], (column * 7 * Math.PI) / 180);
+      let at = free.findIndex((l) => l.die.model === die.model);
+      if (at < 0 && live) {
+        at = free.findIndex((l) => l.die.model.shape.sides === die.model.shape.sides && l.die.model.kind === die.model.kind);
+        if (at >= 0) {
+          const { view: was } = free[at];
+          const view = this.field.add(die.model, was.seed);
+          Object.assign(view, { position: was.position, rotation: was.rotation, radius: was.radius, shown: 1 });
+          this.field.remove(was);
+          free[at] = { view, die };
+        }
+      }
       if (at >= 0) {
         const [old] = free.splice(at, 1);
         const from = { p: old.view.position, q: old.view.rotation, r: old.view.radius, glow: old.view.glow, dim: old.view.dim };
@@ -236,20 +265,62 @@ export class DiceTable {
     this.lying = next;
     this.focus.amount = 0;
     this.moment.intensity = 0;
+    this.field.tidy(40);
   }
 
-  /** Place, turn and size of a die that lies on the floor with a value on top, its number upright. */
-  private atRest(die: TrayDie, size: number, spot: V3, turn = 0): { position: V3; rotation: Q4; radius: number } {
-    const { shape, design } = die.model;
-    const [outcome] = outcomesFor(shape, die.natural);
-    const radius = size * shape.scale * design.size;
-    let rotation = qFromTo(shape.outcomes[outcome].up, [0, 1, 0]);
-    const up = printUp(shape, outcome);
-    if (up) {
-      const v = qRotate(rotation, up);
-      rotation = qMul(qAxisAngle([0, 1, 0], Math.atan2(v[0], v[2]) * -1 + Math.PI + turn), rotation);
+  /* ------------------------------------------------------------------------------- turning one die */
+
+  /** Takes hold of the die under a point of the view, to look at it from all sides. */
+  grab(x: number, y: number): TrayDie | null {
+    const places = this.places();
+    let best = -1;
+    let near = 1.1;
+    places.forEach((p, i) => {
+      const d = Math.hypot(p.x - x, p.y - y) / p.r;
+      if (d < near) {
+        near = d;
+        best = i;
+      }
+    });
+    if (best < 0 || this.busy) return null;
+    const l = this.lying[best];
+    if (this.grabbed?.lying !== l) this.grabbed = { lying: l, home: { position: l.view.position, rotation: l.view.rotation }, held: true, up: 0, wait: 0 };
+    this.grabbed.held = true;
+    return l.die;
+  }
+
+  /** Turns the die in the fingers by a movement of the pointer in pixels. */
+  turnGrabbed(dx: number, dy: number) {
+    const g = this.grabbed;
+    if (!g) return;
+    const { camera } = this.stage;
+    const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    const up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    const turn = qMul(qAxisAngle([up.x, up.y, up.z], dx * 0.011), qAxisAngle([right.x, right.y, right.z], dy * 0.011));
+    g.lying.view.rotation = qMul(turn, g.lying.view.rotation);
+    g.up = 1;
+  }
+
+  /** Lets the die go. After a moment it lies down again as before. */
+  releaseGrabbed() {
+    if (this.grabbed) Object.assign(this.grabbed, { held: false, wait: this.grabbed.up ? 1.4 : 0 });
+  }
+
+  private moveGrabbed(delta: number) {
+    const g = this.grabbed!;
+    const { view } = g.lying;
+    if (!g.held && (g.wait -= delta) <= 0) {
+      g.up = 0;
+      const k = 1 - Math.exp(-delta * 9);
+      view.rotation = qSlerp(view.rotation, g.home.rotation, k);
+      if (Math.abs(view.position[1] - g.home.position[1]) < 0.004) {
+        Object.assign(view, g.home);
+        this.grabbed = null;
+        return;
+      }
     }
-    return { position: [spot[0], restHeight(shape, outcome) * radius, spot[2]], rotation, radius };
+    const [x, y, z] = g.home.position;
+    view.position = lerp(view.position, [x, y + g.up * view.radius * 0.9, z], 1 - Math.exp(-delta * 12));
   }
 
   /* --------------------------------------------------------------------------------------------- throw */
@@ -259,6 +330,8 @@ export class DiceTable {
     const motion: Motion = options.motion ?? 'full';
     const dice = trayDice(options.look, result.dice.slice(0, MAX_SHOWN + 10)).slice(0, MAX_SHOWN);
     if (!this.tray || this.disposed) return;
+    this.wish++;
+    this.grabbed = null;
     this.finish();
     if (!dice.length) {
       this.clear();
@@ -285,7 +358,7 @@ export class DiceTable {
         first: wave === order[0],
         speed: options.rush ? 2 : motion === 'short' ? 1.6 : 1,
         fast,
-        off: motion === 'off',
+        off: motion === 'off' || unseen(),
         suspense: last && !fast && (result.outcome.critical === true || result.outcome.tone === 'disaster'),
         gesture: wave === order[0] ? (options.gesture ?? null) : null,
       });
@@ -293,6 +366,7 @@ export class DiceTable {
       if (!last && !fast) await this.wait(0.22);
     }
     this.celebrate(result, motion);
+    if (this.sound && result.outcome.tone !== 'neutral') playResult(result.outcome.tone);
     this.onSettle?.(result);
   }
 
@@ -335,9 +409,9 @@ export class DiceTable {
     const record = bestThrow(rapier, { arena, dice: toThrow, resting, seed: how.seed, ...(how.gesture ? { gesture: how.gesture } : {}) }, tries);
 
     /* Which die on the table becomes which die of the throw. */
-    const free = how.first ? [...this.lying] : [];
     const held = this.hand;
     this.hand = null;
+    const free = how.first ? [...(held?.lying ?? []), ...this.lying] : [];
     const bodies: Lying[] = dice.map((die, i) => {
       const parent = parents[i];
       if (parent && again.has(parent)) {
@@ -476,15 +550,15 @@ export class DiceTable {
     if (!color) return;
     const strong = tone === 'triumph' || tone === 'disaster';
     this.moment.color.set(color);
-    this.moment.position.set(x, 3.4, z + 0.5);
-    const peak = strong ? 170 : 60;
+    this.moment.position.set(x, 4.6, z - 0.6);
+    const peak = strong ? 80 : 24;
     this.tween(strong ? 2.6 : 1.8, (t) => (this.moment.intensity = peak * Math.min(1, t * 9) * (1 - t) ** 1.6 + peak * 0.1 * Math.min(1, t * 4)));
     if (motion === 'off' || this.calm) return;
     if (tone === 'triumph') {
       for (const l of this.lying.filter((v) => (any ? special(v) : v.die.dice.some((d) => d.kept))).slice(0, 4)) {
         const [px, py, pz] = l.view.position;
         this.bursts.celebrate(px, py + 0.4, pz, l.view.model.design.landing === 'none' ? color : l.view.model.design.colors[2], 1);
-        this.tray?.ring(px, pz, 1, color);
+        this.tray?.ring(px, pz, 0.6, color);
       }
       this.shake = Math.max(this.shake, 0.25);
     } else if (tone === 'disaster') {
@@ -493,12 +567,14 @@ export class DiceTable {
         this.bursts.land('dust', l.view.position[0], l.view.position[2], '#401010', 1);
         this.tray?.ring(l.view.position[0], l.view.position[2], 1, color);
       }
-    } else this.tray?.ring(x, z, 0.5, color);
+    } else this.tray?.ring(x, z, 0.35, color);
   }
 
   /** Takes all dice off the tray. */
   clear(seconds = 0.3) {
     this.finish();
+    if (this.hand) this.lying.push(...this.hand.lying);
+    this.hand = null;
     for (const l of this.lying) this.dissolve(l.view, seconds);
     this.lying = [];
     this.focus.amount = 0;
@@ -634,7 +710,7 @@ export class DiceTable {
   /* --------------------------------------------------------------------------------------------- frame */
 
   private tween(seconds: number, run: (t: number) => void, wait = 0, end?: () => void) {
-    if (seconds <= 0) {
+    if (seconds <= 0 || unseen()) {
       run(1);
       end?.();
       return;
@@ -661,6 +737,7 @@ export class DiceTable {
       }
     }
     if (this.hand) this.moveHeld(delta);
+    if (this.grabbed) this.moveGrabbed(delta);
     for (const f of [...this.flights]) this.fly(f, delta);
     this.moveCamera(delta, time);
     this.field.update(time);
@@ -810,7 +887,14 @@ export class DiceTable {
     f.z += (this.focus.z - f.z) * (f.amount < 0.02 ? 1 : slow);
 
     const { camera, width, height } = this.stage;
-    const fit = this.fit();
+    const goal = this.fit();
+    const fit = this.fitNow;
+    const size = `${width}x${height}`;
+    const move = fit.size === size ? 1 - Math.exp(-delta * 6) : 1;
+    fit.size = size;
+    fit.distance += (goal.distance - fit.distance) * move;
+    fit.dx += (goal.dx - fit.dx) * move;
+    fit.dy += (goal.dy - fit.dy) * move;
     const e = ((now.height + now.y * 2.2) * Math.PI) / 180;
     const a = ((now.turn + now.x * 3.2) * Math.PI) / 180;
     const closer = f.amount * this.pushIn;
@@ -842,6 +926,7 @@ export class DiceTable {
 
   dispose() {
     this.disposed = true;
+    document.removeEventListener('visibilitychange', this.onSight);
     this.stopFrames();
     this.finish();
     this.tray?.dispose();

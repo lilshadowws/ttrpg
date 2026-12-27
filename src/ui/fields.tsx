@@ -66,6 +66,8 @@ export interface SelectOption<T extends string> {
   value: T;
   label: string;
   disabled?: boolean;
+  /** Options with the same heading stand together under it. */
+  group?: string;
 }
 
 export function Select<T extends string>({
@@ -93,11 +95,22 @@ export function Select<T extends string>({
       onChange={(event) => onChange(event.target.value as T)}
       {...rest}
     >
-      {options.map((option) => (
-        <option key={option.value} value={option.value} disabled={option.disabled}>
-          {option.label}
-        </option>
-      ))}
+      {[...new Set(options.map((option) => option.group))].map((group) => {
+        const list = options
+          .filter((option) => option.group === group)
+          .map((option) => (
+            <option key={option.value} value={option.value} disabled={option.disabled}>
+              {option.label}
+            </option>
+          ));
+        return group ? (
+          <optgroup key={group} label={group}>
+            {list}
+          </optgroup>
+        ) : (
+          list
+        );
+      })}
     </select>
   );
 }
