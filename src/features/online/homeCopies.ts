@@ -1,12 +1,13 @@
 import { sliceOf } from '@/core/session/engine';
-import { collection } from '@/core/storage';
+import { assets, collection } from '@/core/storage';
 import type { ClientBackend } from '@/core/sync/client';
 import type { Character } from '@/core/types/character';
 
 /**
  * A player's character lives in their own library and is copied to the table. While they play, what happens at the
  * table is copied back, so wounds and treasure are still there when they are home. When the character was changed at
- * home in the meantime, for example for a new level, the person decides which version counts.
+ * home in the meantime, for example for a new level, the person decides which version counts. A character that the
+ * game master prepared for them comes home too, once: whoever deletes it from their library does not get it again.
  *
  * Clocks of different devices can't be compared, so this remembers which version both sides had in common.
  */
@@ -49,17 +50,23 @@ export function keepHomeCopies(
     memory.write({ ...memory.read(), [character.id]: character.updatedAt });
   };
 
+  const takeHome = async (character: Character) => {
+    await library.put(character);
+    agree(character);
+    // Its picture may only be on the game master's device. Asking for it once keeps it here.
+    if (character.portrait) void assets.get(character.portrait).catch(() => undefined);
+  };
+
   const compare = async () => {
     const changed: Character[] = [];
     for (const atTable of mine()) {
       const atHome = await library.get(atTable.id);
-      // Characters that the game master handed out are not from this library.
-      if (!atHome) continue;
-      if (atHome.updatedAt === atTable.updatedAt) agree(atTable);
-      else if (memory.read()[atTable.id] === atHome.updatedAt) {
-        await library.put(atTable);
-        agree(atTable);
-      } else changed.push(atHome);
+      const common = memory.read()[atTable.id];
+      if (!atHome) {
+        if (common === undefined) await takeHome(atTable);
+      } else if (atHome.updatedAt === atTable.updatedAt) agree(atTable);
+      else if (common === atHome.updatedAt) await takeHome(atTable);
+      else changed.push(atHome);
     }
     if (!stopped) onChangedAtHome(changed);
   };
@@ -99,8 +106,7 @@ export function keepHomeCopies(
     async keepTable(id) {
       const atTable = mine().find((character) => character.id === id);
       if (!atTable) return;
-      await library.put(atTable);
-      agree(atTable);
+      await takeHome(atTable);
       await run();
     },
     flush: () => (timer ? run() : running),

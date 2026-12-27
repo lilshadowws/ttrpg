@@ -4,13 +4,17 @@ import { GiMeeple } from 'react-icons/gi';
 import { useSession, useSlice, useViewer } from '@/core/session/hooks';
 import type { Verdict } from '@/core/session/types';
 import { useAssetUrl, useCollection } from '@/core/storage';
+import { isWaiting } from '@/core/sync/slices/room';
 import type { Character } from '@/core/types/character';
-import { cx, EmptyState, LinkButton, SectionTitle, Spinner, toast } from '@/ui';
+import { confirm, cx, EmptyState, LinkButton, SectionTitle, Spinner, toast } from '@/ui';
 import { bringCharacter, takeCharacter } from '../bringing';
+
+/** Seats that the game master set up without a name are called this. */
+const NOBODY_YET = /^Player \d+$/;
 
 /**
  * Who do you play? Shows the characters in this device's library that fit the game of the open table, and those at
- * the table that nobody plays yet.
+ * the table that wait for someone.
  */
 export function PickCharacter({
   forId,
@@ -33,33 +37,52 @@ export function PickCharacter({
 
   const owner = forId ?? viewer.id;
   const mine = library?.filter((character) => character.gameId === session.gameId);
-  const free = Object.values(atTable)
-    .filter((entry) => entry.ownerId === null)
-    .map((entry) => entry.character);
+  // On another device this includes those that the game master keeps at a seat for somebody.
+  const waiting = Object.values(atTable)
+    .filter(({ ownerId, character }) =>
+      viewer.role === 'gm' ? ownerId === null : isWaiting(session, character.id),
+    )
+    .map(({ ownerId, character }) => {
+      const seat = ownerId ? session.participants[ownerId]?.name : undefined;
+      // A seat without a player's name carries a number, or the name of the character.
+      const named = seat && !NOBODY_YET.test(seat) && seat !== character.name;
+      return { character, keptFor: named ? seat : undefined };
+    });
   const mayTake = viewer.role === 'gm' || Boolean(room?.freeCharacters);
 
-  const pick = async (character: Character, work: Promise<Verdict>) => {
+  const pick = async (character: Character, work: () => Promise<Verdict>) => {
     setBusy(character.id);
-    const verdict = await work;
+    const verdict = await work();
     setBusy(null);
     if (verdict.ok) onPick?.(character.id);
     else toast({ text: verdict.reason, tone: 'bad' });
   };
+  const take = async (character: Character, keptFor?: string) => {
+    const sure =
+      !keptFor ||
+      (await confirm({
+        title: `Are you ${keptFor}?`,
+        body: `${character.name} is kept for ${keptFor}. Take the character only if that is you.`,
+        action: `Play ${character.name}`,
+      }));
+    if (sure) await pick(character, () => takeCharacter(character.id, owner));
+  };
 
   return (
-    <div className={cx('grid gap-8', className)}>
-      {mayTake && free.length > 0 && (
+    <div className={cx('@container grid gap-8', className)}>
+      {mayTake && waiting.length > 0 && (
         <section>
           <SectionTitle>Ready to play</SectionTitle>
-          <p className="mt-1 text-soft">These characters are at the table, and nobody plays them yet.</p>
-          <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {free.map((character) => (
+          <p className="mt-1 text-soft">These characters are at the table and wait for a player.</p>
+          <ul className="mt-4 grid gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
+            {waiting.map(({ character, keptFor }) => (
               <li key={character.id}>
                 <CharacterCard
                   character={character}
+                  note={keptFor && `Kept for ${keptFor}`}
                   busy={busy === character.id}
                   disabled={busy !== null}
-                  onPick={() => void pick(character, takeCharacter(character.id, owner))}
+                  onPick={() => void take(character, keptFor)}
                 />
               </li>
             ))}
@@ -94,7 +117,7 @@ export function PickCharacter({
             Make one now, step by step. The table stays open, and you bring the character here when it is done.
           </EmptyState>
         ) : (
-          <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="mt-4 grid gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
             {mine.map((character) => {
               const entry = atTable[character.id];
               return (
@@ -107,8 +130,7 @@ export function PickCharacter({
                       busy !== null || (entry !== undefined && entry.ownerId !== null)
                     }
                     onPick={() =>
-                      void pick(
-                        character,
+                      void pick(character, () =>
                         entry ? takeCharacter(character.id, owner) : bringCharacter(character, owner),
                       )
                     }
@@ -125,12 +147,14 @@ export function PickCharacter({
 
 function CharacterCard({
   character,
+  note,
   here,
   busy,
   disabled,
   onPick,
 }: {
   character: Character;
+  note?: string;
   here?: boolean;
   busy: boolean;
   disabled: boolean;
@@ -161,6 +185,7 @@ function CharacterCard({
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 font-display text-2xl">{character.name}</span>
         <span className="mt-0.5 line-clamp-2 block text-sm text-soft">{character.headline}</span>
+        {note && <span className="mt-1 block text-sm font-semibold text-accent-text">{note}</span>}
       </span>
       {busy && <Spinner label="" className="!gap-0" />}
       {here && (

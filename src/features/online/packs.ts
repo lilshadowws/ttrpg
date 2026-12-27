@@ -38,8 +38,7 @@ function wrap(pack: ContentPack): Blob {
   return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/octet-stream' });
 }
 
-async function unwrap(id: AssetId): Promise<ContentPack | null> {
-  const blob = await assets.get(id);
+async function unwrap(blob: Blob | undefined): Promise<ContentPack | null> {
   if (!blob) return null;
   try {
     const bytes = inflateSync(new Uint8Array(await blob.arrayBuffer()), {
@@ -129,8 +128,14 @@ export async function sharePacksFor(backend: SessionBackend, character: Characte
   );
 }
 
-/** Loads the packs that others brought to the table, and gives them to the rules while the table is open. */
-export function followTablePacks(backend: SessionBackend): () => void {
+/**
+ * Loads the packs that others brought to the table, and gives them to the rules while the table is open. `load` gets
+ * the file. A player's device keeps it in memory only, because the pack belongs to somebody else.
+ */
+export function followTablePacks(
+  backend: SessionBackend,
+  load: (id: AssetId) => Promise<Blob | undefined> = assets.get,
+): () => void {
   const loaded = new Map<AssetId, ContentPack | null>();
   let seen: unknown = null;
   let stopped = false;
@@ -147,11 +152,13 @@ export function followTablePacks(backend: SessionBackend): () => void {
     for (const { asset } of wanted) {
       if (loaded.has(asset)) continue;
       loaded.set(asset, null);
-      void unwrap(asset).then((pack) => {
-        if (pack) loaded.set(asset, pack);
-        else loaded.delete(asset);
-        show();
-      });
+      void load(asset)
+        .then(unwrap)
+        .then((pack) => {
+          if (pack) loaded.set(asset, pack);
+          else loaded.delete(asset);
+          show();
+        });
     }
   };
   look();

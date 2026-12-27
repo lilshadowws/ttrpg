@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { GiEnvelope } from 'react-icons/gi';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { useCollection } from '@/core/storage';
+import { PERSON_COLORS } from '@/core/sync/colors';
 import { formatRoomCode, normalizeRoomCode } from '@/core/sync/net/roomCode';
 import { randomInt } from '@/core/random';
 import {
@@ -23,7 +24,7 @@ import { CodeEntry } from './join/CodeEntry';
 import { OnTheWay } from './join/OnTheWay';
 import { join, leave, visitClaim } from './joining';
 import { createVisit } from './newRecords';
-import { PERSON_COLORS, rememberedPerson, type Visit } from './records';
+import { rememberedPerson, seatedAs, type Visit } from './records';
 import { useOnline } from './state';
 import { farewellWords } from './words';
 
@@ -53,8 +54,8 @@ export default function JoinPage() {
 
 function Sheet({ children }: { children: ReactNode }) {
   return (
-    <Page className="grid min-h-full max-w-3xl content-center">
-      <div className="paper plaque plaque-frame relative bg-panel px-7 py-9 shadow-pop sm:px-12 sm:py-12">
+    <Page className="grid min-h-full content-center">
+      <div className="paper plaque plaque-frame relative mx-auto w-full max-w-3xl bg-panel px-7 py-9 shadow-pop sm:px-12 sm:py-12">
         {children}
       </div>
     </Page>
@@ -120,7 +121,7 @@ function Invitation({ invite }: { invite: Invite }) {
       <div className="flex items-start justify-between gap-6">
         <div>
           <h1 className="font-display text-5xl">
-            {seats.length > 0 ? 'Welcome back' : 'You are invited'}
+            {seats.some((seat) => seat.sessionId) ? 'Welcome back' : 'You are invited'}
           </h1>
           <p className="mt-2 text-soft">
             Table <span className="nums font-semibold text-ink">{formatRoomCode(code)}</span>
@@ -168,10 +169,10 @@ function Seats({ seats, onSomeoneElse }: { seats: readonly Visit[]; onSomeoneEls
           onClick={() => void join(seat)}
           className="flex items-center gap-4 rounded-card bg-raised p-4 text-left transition-colors hover:bg-accent-soft"
         >
-          <Avatar name={seat.person.name} color={seat.person.color} size={52} />
+          <Avatar {...seatedAs(seat)} size={52} />
           <span className="min-w-0 flex-1">
             <span className="block text-lg font-semibold">
-              {elsewhere.includes(seat.id) ? 'Move here' : 'Go in'} as {seat.person.name}
+              {elsewhere.includes(seat.id) ? 'Move here' : 'Go in'} as {seatedAs(seat).name}
             </span>
             <span className="block text-sm text-soft">
               {elsewhere.includes(seat.id)
@@ -230,6 +231,7 @@ function WhoAreYou({ invite }: { invite: Invite }) {
           value={person.color}
           onChange={(color) => setPerson({ ...person, color })}
         />
+        <p className="text-sm text-soft">If somebody at the table has it already, you get another one.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <Button type="submit" variant="primary" size="lg" iconRight={ArrowRight}>
