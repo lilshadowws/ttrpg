@@ -47,6 +47,9 @@ const FINISH: Record<string, [number, number]> = {
   wood: [0.86, 0.42],
   bone: [0.78, 0.26],
 };
+/** Height of the relief in die radii, for materials that have one. */
+const RELIEF: Record<string, number> = { stone: 0.006, wood: 0.006, bone: 0.009, metal: 0.008, resin: 0.01, pearl: 0.006 };
+const BUMPY = new Set(['marble', 'speckle', 'cracks', 'scales', 'grain', 'ripples']);
 const INKS = { paint: 0, metal: 1, glow: 2 } as const;
 const PLANES = 32;
 
@@ -74,10 +77,12 @@ export function dieMaterial(options: {
   const ink = INKS[design.inkStyle];
   const outline = design.outline ? 1 : 0;
   const [dull, polished] = FINISH[design.material];
+  const relief = quality !== 'low' && !(clear && design.clarity > 0.6) && (BUMPY.has(design.pattern) || ['stone', 'wood', 'bone', 'metal'].includes(design.material));
   const flags = {
     [`DIE_${design.material.toUpperCase()}`]: '1',
     ...(clear ? { DIE_CLEAR: '1' } : {}),
     ...(atlas.picture ? { DIE_PICTURE: '1' } : {}),
+    ...(relief ? { DIE_RELIEF: glsl((RELIEF[design.material] ?? 0.012) * (BUMPY.has(design.pattern) ? 2.2 : 1)) } : {}),
     DIE_FRAME: String(frame),
     DIE_INK: String(ink),
     DIE_OUTLINE: String(outline),
@@ -95,7 +100,7 @@ export function dieMaterial(options: {
   const material =
     shimmer || lacquer > 0
       ? new MeshPhysicalMaterial({
-          ...(shimmer ? { iridescence: design.material === 'pearl' ? 0.9 : 0.6, iridescenceIOR: 1.35, iridescenceThicknessRange: [140, 420] } : {}),
+          ...(shimmer ? { iridescence: design.material === 'pearl' ? 0.9 : 0.6, iridescenceIOR: 1.35, iridescenceThicknessMinimum: 140, iridescenceThicknessMaximum: 420 } : {}),
           ...(lacquer > 0 ? { clearcoat: lacquer, clearcoatRoughness: 0.18 } : {}),
         })
       : new MeshStandardMaterial();

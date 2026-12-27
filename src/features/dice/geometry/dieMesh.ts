@@ -64,7 +64,7 @@ interface SkeletonPoint {
 }
 
 /** Splits a convex polygon so that the distance to its nearest edge is linear on every piece. */
-function skeleton(points: [number, number][]): SkeletonPoint[][] {
+export function skeleton(points: [number, number][]): SkeletonPoint[][] {
   const n = points.length;
   const lines = points.map((p, i) => {
     const q = points[(i + 1) % n];

@@ -259,7 +259,7 @@ const PATTERNS: Record<PatternId, string> = {
     vec4 a = dieN( q * vec3( 0.22, 0.06, 0.22 ) );
     vec4 f = dieN( q * vec3( 2.3, 0.14, 2.3 ) );
     vec2 c = p.xz + vec2( 0.9, 0.35 ) + ( a.rg - 0.5 ) * 0.55;
-    float t = fract( length( c ) * mix( 8.0, 3.2, DIE_SIZE ) + a.b * 0.5 );
+    float t = fract( length( c ) * mix( 8.0, 3.2, DIE_SIZE ) + a.r * 0.6 );
     float late = smoothstep( 0.05, 0.8, t ) * ( 1.0 - smoothstep( 0.86, 1.0, t ) );
     float pores = smoothstep( 0.72, 0.95, f.g );
     r.color = mix( uC0, uC1, late * 0.85 ) * ( 0.86 + 0.28 * f.r );
@@ -273,8 +273,8 @@ const PATTERNS: Record<PatternId, string> = {
     float s = mix( 0.42, 0.16, DIE_SIZE );
     vec4 a = dieN( q * s );
     vec4 b = dieN( q * s * 2.3 + a.rgb * 0.35 );
-    float t = abs( fract( ( a.r * 1.4 + b.r * 0.35 + p.y * 0.18 ) * 5.5 ) - 0.5 ) * 2.0;
-    float k = smoothstep( 0.34, 0.62, t );
+    float t = abs( fract( ( a.r * 1.1 + b.r * 0.22 + p.y * 0.3 ) * 4.2 ) - 0.5 ) * 2.0;
+    float k = smoothstep( 0.2, 0.8, t );
     r.color = mix( uC0, uC1, k );
     r.accent = ( 1.0 - smoothstep( 0.0, 0.14, abs( t - 0.48 ) ) ) * 0.6;
     r.color = mix( r.color, uC2, r.accent * 0.6 );
@@ -388,8 +388,11 @@ vec3 dieEnv( vec3 d, float rough ) {
   return mix( sky, uGround, smoothstep( 0.05, - 0.4, w.y ) );
 }
 
+float dieFarEdge;
+
 /* The far side of the die along a ray that starts inside. */
 float dieExit( vec3 o, vec3 d, out vec3 n, out int face ) {
+  dieFarEdge = 0.0;
   if ( uPlaneCount == 0 ) {
     float b = dot( o, d );
     float t = - b + sqrt( max( 0.0, b * b - dot( o, o ) + 0.94 ) );
@@ -398,14 +401,18 @@ float dieExit( vec3 o, vec3 d, out vec3 n, out int face ) {
     return max( t, 0.02 );
   }
   float best = 1e9;
+  float next = 1e9;
   face = 0;
   for ( int i = 0; i < uPlaneCount; i ++ ) {
     float k = dot( uPlanes[ i ].xyz, d );
     if ( k <= 1e-4 ) continue;
     float t = ( uPlanes[ i ].w - dot( uPlanes[ i ].xyz, o ) ) / k;
-    if ( t < best ) { best = t; face = i; }
+    if ( t < best ) { next = best; best = t; face = i; }
+    else if ( t < next ) next = t;
   }
   n = uPlanes[ face ].xyz;
+  /* The edges on the far side are rounded and catch the light. */
+  dieFarEdge = smoothstep( 0.075, 0.0, next - best );
   return clamp( best, 0.0, 4.0 );
 }
 
@@ -432,7 +439,8 @@ vec3 dieInside( vec3 o, vec3 d, vec3 ambient ) {
   /* Light takes on the main colour on its way (Beer and Lambert). */
   vec3 tint = - log( clamp( uC0, 0.015, 0.985 ) ) * mix( 1.5, 0.62, DIE_CLARITY );
   vec3 sunObj = dieToObject( uSunDir );
-  float wobble = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 0.5 + 0.25;
+  float grain_ = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+  float wobble = 0.5 + ( grain_ - 0.5 ) * 0.12;
   for ( int b = 0; b < DIE_BOUNCES; b ++ ) {
     vec3 n;
     int face;
@@ -455,6 +463,9 @@ vec3 dieInside( vec3 o, vec3 d, vec3 ambient ) {
       through *= 1.0 - ink * 0.88;
     }
     through *= exp( - tint * t );
+    float edge_ = dieFarEdge * DIE_CLARITY;
+    sum += through * edge_ * ( ambient * 0.9 + uSunColor * 0.35 );
+    through *= 1.0 - edge_ * 0.6;
     o += d * t;
     vec3 leaving = refract( d, - n, ior_ );
     if ( dot( leaving, leaving ) < 0.5 ) {
@@ -466,7 +477,8 @@ vec3 dieInside( vec3 o, vec3 d, vec3 ambient ) {
     float f = f0 + ( 1.0 - f0 ) * pow( 1.0 - dieSat( dot( leaving, n ) ), 5.0 );
     sum += through * ( 1.0 - f ) * dieEnv( leaving, mix( 0.28, 0.02, DIE_POLISH ) );
     /* The sun shines in through the far side: bright sparks in cut stones. */
-    sum += through * ( 1.0 - f ) * uSunColor * pow( dieSat( dot( leaving, sunObj ) ), mix( 24.0, 160.0, DIE_POLISH ) ) * 2.5;
+    float towards = dieSat( dot( leaving, sunObj ) );
+    sum += through * ( 1.0 - f ) * uSunColor * ( pow( towards, mix( 24.0, 160.0, DIE_POLISH ) ) * 3.0 + pow( towards, 5.0 ) * 0.7 );
     through *= f;
     d = reflect( d, n );
     o -= n * 1e-3;
@@ -513,10 +525,21 @@ DieLook dieShade() {
   DiePaint paint = diePattern( vObj, v, true );
   s.color = paint.color;
   s.accent = paint.accent;
-  s.height = paint.height * 0.03;
+  s.height = 0.0;
   s.glow = uC2 * paint.accent * DIE_GLOW * 2.6;
   s.clear = 0.0;
   dieBend = vec3( 0.0 );
+  #ifdef DIE_RELIEF
+  {
+    /* The slope of the relief, measured over at least one pixel, so that it stays calm from afar. */
+    float e = max( ( length( qx ) + length( qy ) ) * 0.9, 0.014 );
+    vec3 tx = normalize( cross( n, abs( n.y ) < 0.9 ? vec3( 0.0, 1.0, 0.0 ) : vec3( 1.0, 0.0, 0.0 ) ) );
+    vec3 ty = cross( n, tx );
+    float hx = diePattern( vObj + tx * e, v, true ).height - paint.height;
+    float hy = diePattern( vObj + ty * e, v, true ).height - paint.height;
+    dieBend -= ( tx * hx + ty * hy ) * DIE_RELIEF / e;
+  }
+  #endif
   float cosine = dieSat( - dot( n, v ) );
   #ifdef DIE_METAL
     s.metal = 1.0;
@@ -555,6 +578,7 @@ DieLook dieShade() {
   float ink = 0.0;
   float line_ = 0.0;
   float halo = 0.0;
+  vec3 carved = vec3( 0.0 );
   if ( vFace.z > - 0.5 && max( abs( vFace.x ), abs( vFace.y ) ) < 0.995 ) {
     vec2 l = vFace.xy;
     float scale_ = uGrid.z * 2.0;
@@ -579,7 +603,7 @@ DieLook dieShade() {
       if ( abs( det ) > 1e-12 ) {
         vec3 right = normalize( ( qx * ly.y - qy * lx.y ) / det );
         vec3 up = normalize( ( qy * lx.x - qx * ly.x ) / det );
-        dieBend += ( right * slope.x + up * slope.y ) * wall * mix( 0.35, 1.25, uMark.x );
+        carved = ( right * slope.x + up * slope.y ) * wall * mix( 0.35, 1.25, uMark.x );
       }
       /* Less light reaches the foot of the wall. */
       s.color *= 1.0 - 0.35 * wall * uMark.x;
@@ -623,6 +647,7 @@ DieLook dieShade() {
   #endif
   s.glow *= 1.0 - mark;
   s.clear *= 1.0 - mark;
+  dieBend = dieBend * ( 1.0 - max( max( mark, trim ), line_ ) * 0.9 ) + carved;
   #if DIE_INK == 2
     s.glow += markColor * ( mark * ( 2.4 + 3.0 * state ) + halo * ( 1.0 - ink ) * ( 0.22 + 0.5 * state ) );
   #else
