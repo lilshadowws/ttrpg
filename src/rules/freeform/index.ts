@@ -1,3 +1,4 @@
+import { REFERENCES } from '../books';
 import type { Choices, Condition, ContentPack, CreationStep, DamageHit, DamageResult, DamageTarget, DerivedSheet, Entity, Field, Guide, PlayRules, RolledDie, RollOutcome, RollSpec, RollType, RuleOption, Ruleset, RulesetData, Vital } from '../types';
 import { adventuresFor } from '../adventures';
 import { GAMES } from '../games';
@@ -336,6 +337,7 @@ const GUIDE: Guide = {
 
 const DATA: RulesetData = {
   meta,
+  references: REFERENCES.freeform,
   sources: { app: { label: 'This app', licence: OWN } },
   collectionDefs: [{ id: 'core-dice', label: 'Main dice', singular: 'Dice', help: 'The roll for everything that could go wrong.', facets: [] }],
   collections: { 'core-dice': CORE },

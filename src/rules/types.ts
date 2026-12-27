@@ -30,6 +30,54 @@ export interface Licence {
   notices?: string[];
 }
 
+/** A rulebook that people can have on the shelf. */
+export interface Book {
+  title: string;
+  publisher: string;
+  year: number;
+  edition?: string;
+}
+
+/**
+ * Where something comes from. `book`: the text of the rulebook, `retold`: a rule of the book in our own words,
+ * `web`: free on a website but in no printed book, `original`: we made it up, `pack`: from somebody's own content.
+ */
+export interface Place {
+  kind: 'book' | 'retold' | 'web' | 'original';
+  book?: string; // key into References.books
+  title?: string; // when there is no book
+  where?: string; // "Chapter 7: Spells"
+  page?: number;
+  /** What we read it in, when that is not the printed book itself. */
+  from?: string;
+  note?: string;
+}
+
+export interface References {
+  books: Record<string, Book>;
+  /** "source/collection", or only "source". */
+  places: Record<string, Place>;
+  /** "collection/id", for single entries that are somewhere else. */
+  items?: Record<string, Place>;
+  /** "collection/topic", "collection/kind" or "entities/category". */
+  topics?: Record<string, Place>;
+}
+
+/** A source note, ready to show. Get one with `referenceOf(ruleset, collection, entry)`. */
+export interface Reference {
+  kind: Place['kind'] | 'pack';
+  title: string; // "Player’s Handbook (2024)"
+  publisher?: string;
+  year?: number;
+  where?: string;
+  page?: number;
+  from?: string;
+  /** Everything in one line: "Player’s Handbook (2024), Chapter 7: Spells". */
+  line: string;
+  /** What to know about it: "Explained in our own words. The page is not confirmed." */
+  note?: string;
+}
+
 /** Small and synchronous: `GAMES` is in the main bundle and drives the game picker. */
 export interface GameMeta {
   id: GameId;
@@ -136,6 +184,8 @@ export interface RuleOption {
   /** Full rules text in Markdown, where the licence allows it. */
   text?: string;
   source: string; // key into Ruleset.sources
+  /** The place in a printed book, when it is known better than for the whole collection. `book` is a key of References.books. */
+  printed?: { book: string; where?: string; page?: number };
   tags: string[];
   /** Values the filter UI uses: { level: 3, school: "Evocation", domain: "Arcana" }. */
   facets: Record<string, string | number | boolean | string[]>;
@@ -157,6 +207,8 @@ export interface Feature {
   text: string;
   level?: number;
   source?: string; // "Wizard", "Elf"
+  /** The rulebook it stands in. Every feature on a sheet has it. */
+  reference?: Reference;
   /**
    * Limited uses, shown as pips on the sheet. `per` is what gives all of them back, `partly` gives back only so many:
    * two rages a day, and one of them again after a short rest.
@@ -380,6 +432,8 @@ export interface Entity {
   challenge: { label: string; value: number; text: string };
   tags: string[];
   source: string;
+  /** The place in a printed book, when it is known better than for the whole collection. `book` is a key of References.books. */
+  printed?: { book: string; where?: string; page?: number };
   model: ModelHint;
   description?: string;
   vitals: Vital[];
@@ -409,6 +463,8 @@ export interface Environment {
   /** Words for matching a preset board: "tavern", "river", "graveyard". */
   boardTags: string[];
   source: string;
+  /** The place in a printed book, when it is known better than for the whole collection. `book` is a key of References.books. */
+  printed?: { book: string; where?: string; page?: number };
 }
 
 export interface EntityAction {
@@ -498,6 +554,8 @@ export interface Guide {
 export interface RulesetData {
   meta: GameMeta;
   sources: Record<string, { label: string; licence: Licence }>;
+  /** Which printed books the sources stand in. Read it with `referenceOf`. */
+  references?: References;
   collectionDefs: CollectionDef[];
   collections: Record<string, RuleOption[]>;
   entities: Entity[];

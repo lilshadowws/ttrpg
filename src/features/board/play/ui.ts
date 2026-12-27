@@ -59,6 +59,8 @@ export interface Resolve {
   critical: boolean;
   /** Goes through armour. */
   direct: boolean;
+  /** Spell slot that was used for it, so that a higher one can take its place. */
+  slot?: { vital: string; level: number };
   /** Dice are on the table for it at this moment. */
   rolling?: boolean;
 }
@@ -77,7 +79,7 @@ export interface AreaDraft {
   /** Starts at the figure and turns towards the pointer. */
   anchored: boolean;
   /** Where it was laid down. Follows the pointer until then. */
-  at?: Point & { facing: number };
+  at?: Point & { facing: number; origin?: Point };
   /** What happens to those inside. */
   deedId?: string;
   /** Difficult ground, as a rule of the effect. */

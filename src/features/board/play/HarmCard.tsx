@@ -1,5 +1,5 @@
-import { Dices, HeartPlus, Minus, Plus, Shield, Skull, Swords, X } from 'lucide-react';
-import { useMemo } from 'react';
+import { Dices, Drama, HeartPlus, Minus, Plus, Shield, Skull, Swords, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import type { Ruleset } from '@/rules/types';
 import { Button, Checkbox, cx, IconButton, Notice, NumberStepper, Segmented, Select } from '@/ui';
 import { armorLeft, healthVital } from '../encounter/health';
@@ -7,6 +7,7 @@ import { valuesOf } from '../encounter/people';
 import { allowed } from '@/core/session';
 import { boardProfile } from '../model/games';
 import { amountOf, applyHarm, previewOf, rollHarm, rollSaves, setShare, toggleRow } from './combat';
+import { ConditionDialog } from './Conditions';
 import { director } from './director';
 import { useBoard, type Now } from './now';
 import { Sheet } from './parts';
@@ -22,8 +23,7 @@ const SHARES: { value: Share; label: string }[] = [
 /** Every kind of harm the creatures and gear of a game know, for the picker. */
 function kindsOf(ruleset: Ruleset): string[] {
   const kinds = new Set<string>();
-  for (const entity of ruleset.entities)
-    for (const action of entity.actions) for (const spec of action.damage ?? []) if (spec.damageType) kinds.add(spec.damageType.replace(/^direct /, ''));
+  for (const entity of ruleset.entities) for (const action of entity.actions) for (const spec of action.damage ?? []) if (spec.damageType) kinds.add(spec.damageType.replace(/^direct /, ''));
   return [...kinds].filter((kind) => !kind.includes(' or ')).sort();
 }
 
@@ -40,16 +40,22 @@ function Card({ at, resolve, ruleset }: { at: Now; resolve: Resolve; ruleset: Ru
   const kinds = useMemo(() => kindsOf(ruleset), [ruleset]);
   const heals = resolve.kind === 'heal';
   const amount = amountOf(resolve);
+  const rows = resolve.rows.filter((row) => at.scene.tokens[row.id]);
+  // Only a save, no harm: who fails gets a condition, or whatever the spell says.
+  const harmless = resolve.parts.length === 0;
+  const failed = rows.filter((row) => row.saved === false).map((row) => row.id);
+  const [conditions, setConditions] = useState(false);
   const waiting = resolve.parts.some((part) => part.on && part.spec && part.amount === null);
   const change = (patch: Partial<Resolve>) => changeResolve(resolve.id, () => patch);
-  const rows = resolve.rows.filter((row) => at.scene.tokens[row.id]);
   const open = rows.filter((row) => row.saved === undefined && !row.missed);
   const takers = rows.filter((row) => row.share !== 'none').length;
   const from = resolve.from ? at.scene.tokens[resolve.from] : undefined;
-  const may = heals ? allowed({ type: 'encounter/heal', payload: { ids: rows.map((row) => row.id), amount: 1 } }) : allowed({ type: 'encounter/damage', payload: { hits: rows.map((row) => ({ id: row.id, amount: 1 })), ...(resolve.from ? { from: resolve.from } : {}) } });
+  const may = heals
+    ? allowed({ type: 'encounter/heal', payload: { ids: rows.map((row) => row.id), amount: 1 } })
+    : allowed({ type: 'encounter/damage', payload: { hits: rows.map((row) => ({ id: row.id, amount: 1 })), ...(resolve.from ? { from: resolve.from } : {}) } });
 
   return (
-    <Sheet aria-label={resolve.title} className="absolute top-24 right-16 bottom-4 z-20 h-fit max-h-[calc(100%-7rem)] w-[26rem] max-md:inset-x-2 max-md:w-auto">
+    <Sheet aria-label={resolve.title} className="absolute top-32 right-24 bottom-4 z-20 h-fit max-h-[calc(100%-9rem)] w-[26rem] max-md:inset-x-2 max-md:w-auto">
       <header className="flex items-start gap-3 px-5 pt-4 pb-3">
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-2xl leading-tight">{resolve.title}</h2>
@@ -59,58 +65,63 @@ function Card({ at, resolve, ruleset }: { at: Now; resolve: Resolve; ruleset: Ru
       </header>
 
       <div className="grid gap-4 overflow-y-auto px-5 pb-4">
-        <div className="grid gap-2">
-          {resolve.parts.map((part) => (
-            <div key={part.id} className={cx('flex flex-wrap items-center gap-2 rounded-control bg-raised px-3 py-2', !part.on && 'opacity-55')}>
-              {resolve.parts.length > 1 && (
-                <Checkbox checked={part.on} onChange={(on) => change({ parts: resolve.parts.map((one) => (one.id === part.id ? { ...one, on } : one)) })}>
-                  <span className="sr-only">Counts</span>
-                </Checkbox>
-              )}
-              <NumberStepper
-                compact
-                label="How much"
-                value={part.amount ?? 0}
-                min={0}
-                max={999}
-                onChange={(value) => change({ parts: resolve.parts.map((one) => (one.id === part.id ? { ...one, amount: value, breakdown: undefined } : one)) })}
-              />
-              {part.amount === null && part.spec ? (
-                <span className="nums text-sm text-soft">{part.spec.notation}</span>
-              ) : (
-                part.breakdown && <span className="nums min-w-0 flex-1 truncate text-sm text-soft">{part.breakdown}</span>
-              )}
-              {!heals && (part.spec ? part.type && <span className="ml-auto text-sm font-medium">{part.type}</span> : kinds.length > 0 && (
-                <Select
-                  aria-label="Kind of damage"
-                  className="ml-auto !h-9 w-32 text-sm"
-                  value={part.type ?? ''}
-                  onChange={(type) => change({ parts: resolve.parts.map((one) => (one.id === part.id ? { ...one, type: type || undefined } : one)) })}
-                  options={[{ value: '', label: 'Any kind' }, ...kinds.map((kind) => ({ value: kind, label: kind }))]}
+        {!harmless && (
+          <div className="grid gap-2">
+            {resolve.parts.map((part) => (
+              <div key={part.id} className={cx('flex flex-wrap items-center gap-2 rounded-control bg-raised px-3 py-2', !part.on && 'opacity-55')}>
+                {resolve.parts.length > 1 && (
+                  <Checkbox checked={part.on} onChange={(on) => change({ parts: resolve.parts.map((one) => (one.id === part.id ? { ...one, on } : one)) })}>
+                    <span className="sr-only">Counts</span>
+                  </Checkbox>
+                )}
+                <NumberStepper
+                  compact
+                  label="How much"
+                  value={part.amount ?? 0}
+                  min={0}
+                  max={999}
+                  onChange={(value) => change({ parts: resolve.parts.map((one) => (one.id === part.id ? { ...one, amount: value, breakdown: undefined } : one)) })}
                 />
-              ))}
-            </div>
-          ))}
-          {waiting && (
-            <Button variant="primary" icon={Dices} disabled={resolve.rolling} onClick={() => void rollHarm(ruleset, resolve.id)}>
-              {resolve.rolling ? 'Rolling' : heals ? 'Roll healing' : 'Roll damage'}
-            </Button>
-          )}
-          {!heals && (
-            <div className="flex flex-wrap gap-x-5">
-              {waiting && at.session.gameId !== 'twilight-sword' && (
-                <Checkbox checked={resolve.critical} onChange={(critical) => change({ critical })} className="text-sm">
-                  Critical hit
-                </Checkbox>
-              )}
-              {(rows.some((row) => at.scene.tokens[row.id].stats.soak) || profile.oneHit) && (
-                <Checkbox checked={resolve.direct} onChange={(direct) => change({ direct })} className="text-sm">
-                  Goes through armour
-                </Checkbox>
-              )}
-            </div>
-          )}
-        </div>
+                {part.amount === null && part.spec ? (
+                  <span className="nums text-sm text-soft">{part.spec.notation}</span>
+                ) : (
+                  part.breakdown && <span className="nums min-w-0 flex-1 truncate text-sm text-soft">{part.breakdown}</span>
+                )}
+                {!heals &&
+                  (part.spec
+                    ? part.type && <span className="ml-auto text-sm font-medium">{part.type}</span>
+                    : kinds.length > 0 && (
+                        <Select
+                          aria-label="Kind of damage"
+                          className="ml-auto !h-9 w-32 text-sm"
+                          value={part.type ?? ''}
+                          onChange={(type) => change({ parts: resolve.parts.map((one) => (one.id === part.id ? { ...one, type: type || undefined } : one)) })}
+                          options={[{ value: '', label: 'Any kind' }, ...kinds.map((kind) => ({ value: kind, label: kind }))]}
+                        />
+                      ))}
+              </div>
+            ))}
+            {waiting && (
+              <Button variant="primary" icon={Dices} disabled={resolve.rolling} onClick={() => void rollHarm(ruleset, resolve.id)}>
+                {resolve.rolling ? 'Rolling' : heals ? 'Roll healing' : 'Roll damage'}
+              </Button>
+            )}
+            {!heals && (
+              <div className="flex flex-wrap gap-x-5">
+                {waiting && at.session.gameId !== 'twilight-sword' && (
+                  <Checkbox checked={resolve.critical} onChange={(critical) => change({ critical })} className="text-sm">
+                    Critical hit
+                  </Checkbox>
+                )}
+                {(rows.some((row) => at.scene.tokens[row.id].stats.soak) || profile.oneHit) && (
+                  <Checkbox checked={resolve.direct} onChange={(direct) => change({ direct })} className="text-sm">
+                    Goes through armour
+                  </Checkbox>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {resolve.saves.length > 0 && open.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
@@ -120,7 +131,7 @@ function Card({ at, resolve, ruleset }: { at: Now; resolve: Resolve; ruleset: Ru
                 {open.length > 1 && ` for all ${open.length}`}
               </Button>
             ))}
-            <span className="text-sm text-soft">{resolve.saves[0].good === 'half' ? 'Half on a success' : 'Nothing on a success'}</span>
+            {!harmless && <span className="text-sm text-soft">{resolve.saves[0].good === 'half' ? 'Half on a success' : 'Nothing on a success'}</span>}
           </div>
         )}
 
@@ -129,11 +140,11 @@ function Card({ at, resolve, ruleset }: { at: Now; resolve: Resolve; ruleset: Ru
         ) : (
           <ul className="grid gap-2">
             {rows.map((row) => (
-              <Row key={row.id} at={at} resolve={resolve} row={row} ruleset={ruleset} saves={resolve.saves} />
+              <Row key={row.id} at={at} resolve={resolve} row={row} ruleset={ruleset} saves={resolve.saves} harmless={harmless} />
             ))}
           </ul>
         )}
-        {rows.length > 2 && (
+        {rows.length > 2 && !harmless && (
           <div className="flex items-center gap-2 text-sm">
             <span className="text-soft">Everyone</span>
             {SHARES.slice(0, 3).map((share) => (
@@ -147,15 +158,27 @@ function Card({ at, resolve, ruleset }: { at: Now; resolve: Resolve; ruleset: Ru
 
       <footer className="flex items-center gap-3 border-t border-line px-5 py-3">
         <p className="min-w-0 flex-1 text-sm text-soft">{!may.ok ? may.reason : rows.length ? 'Click a figure to add it or take it off.' : ''}</p>
-        <Button variant={waiting ? 'secondary' : 'primary'} icon={heals ? HeartPlus : Swords} disabled={!may.ok || amount === null || takers === 0} onClick={() => void applyHarm(resolve)}>
-          {heals ? 'Heal' : 'Apply'}
-        </Button>
+        {harmless ? (
+          <>
+            <Button icon={Drama} disabled={!rows.length} onClick={() => setConditions(true)}>
+              Condition
+            </Button>
+            <Button variant="primary" onClick={() => setBoardUi({ resolve: null, targets: [], tool: 'move' })}>
+              Done
+            </Button>
+          </>
+        ) : (
+          <Button variant={waiting ? 'secondary' : 'primary'} icon={heals ? HeartPlus : Swords} disabled={!may.ok || amount === null || takers === 0} onClick={() => void applyHarm(resolve)}>
+            {heals ? 'Heal' : 'Apply'}
+          </Button>
+        )}
       </footer>
+      {conditions && <ConditionDialog ids={failed.length ? failed : rows.map((row) => row.id)} ruleset={ruleset} onClose={() => setConditions(false)} />}
     </Sheet>
   );
 }
 
-function Row({ at, resolve, row, ruleset, saves }: { at: Now; resolve: Resolve; row: HitRow; ruleset: Ruleset; saves: readonly Save[] }) {
+function Row({ at, resolve, row, ruleset, saves, harmless }: { at: Now; resolve: Resolve; row: HitRow; ruleset: Ruleset; saves: readonly Save[]; harmless: boolean }) {
   const token = at.scene.tokens[row.id];
   const preview = previewOf(at.session, token, resolve, row);
   const vital = healthVital(token.stats);
@@ -171,7 +194,8 @@ function Row({ at, resolve, row, ruleset, saves }: { at: Now; resolve: Resolve; 
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Segmented size="sm" label={`Share of ${token.name}`} value={row.share} onChange={(share) => setShare(resolve.id, row.id, share)} options={SHARES} />
+        {harmless && row.saved !== undefined && <span className="text-sm">{row.saved ? 'Gets away' : 'Is caught by it'}</span>}
+        {!harmless && <Segmented size="sm" label={`Share of ${token.name}`} value={row.share} onChange={(share) => setShare(resolve.id, row.id, share)} options={SHARES} />}
         {saves.length > 0 && row.saved === undefined && !row.missed && resolve.rows.length > 1 && (
           <IconButton size="sm" icon={Dices} label={`Roll for ${token.name}`} onClick={() => void rollSaves(ruleset, resolve.id, saves[0], row.id)} />
         )}

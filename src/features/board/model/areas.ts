@@ -14,6 +14,8 @@ export interface Area {
   size: number;
   /** Width of a line, in cells. */
   width?: number;
+  /** Where the effect comes from, when that is not where the shape lies: a wave in front of its caster. */
+  origin?: Point;
 }
 
 /** A cone is as wide at any point as it is long up to there. */
@@ -41,9 +43,10 @@ export function areaContains(area: Area, p: Point, margin = 0): boolean {
 /** Whether the effect can get from its origin to a point without going through a wall. */
 function reaches(board: Board, area: Area, p: Point): boolean {
   const grid = sightGridOf(board);
-  const ay = surfaceY(board, area) + 0.6;
+  const from = area.origin ?? area;
+  const ay = surfaceY(board, from) + 0.6;
   const by = surfaceY(board, p) + 0.6;
-  return clearLine(grid, area.x, ay, area.z, p.x, by, p.z);
+  return clearLine(grid, from.x, ay, from.z, p.x, by, p.z);
 }
 
 /** Cells whose middle lies in the area. */
@@ -76,6 +79,22 @@ export function tokensIn(scene: Scene, area: Area, options: { throughWalls?: boo
     if (spots.some((p) => areaContains(area, p, margin) && (options.throughWalls || reaches(board, area, p)))) out.push(token);
   }
   return out;
+}
+
+/**
+ * A square that starts at a figure and goes the way of the pointer, in one of eight directions, always on whole cells.
+ */
+export function squareFrom(from: Point & { size: number }, size: number, to: Point): Point {
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  const far = Math.max(Math.abs(dx), Math.abs(dz)) || 1;
+  const out = (from.size + size) / 2;
+  const place = (delta: number) => {
+    if (Math.abs(delta) / far > 0.5 && Math.abs(delta) > 0.01) return Math.sign(delta) * out;
+    // Beside the figure: an even square can't be centred on one cell, so it leans towards the pointer.
+    return (size + from.size) % 2 ? (delta < 0 ? -0.5 : 0.5) : 0;
+  };
+  return { x: from.x + place(dx), z: from.z + place(dz) };
 }
 
 /** Whether a figure's eyes can reach the middle of an area. */

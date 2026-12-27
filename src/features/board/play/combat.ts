@@ -17,7 +17,7 @@ import { activeEntry, characterOf, controls, sceneWith, turnsOf, valuesOf } from
 import { tokensIn } from '../model/areas';
 import { boardProfile } from '../model/games';
 import type { AreaLook, Beat, Id, Scene, Token } from '../model/types';
-import { against, critical, deedOfRoll, deedsOf, rollTypeOf, saveSpec, type Deed } from './deeds';
+import { against, critical, deedOfRoll, deedsOf, rollTypeOf, saveSpec, sheetOf, type Deed } from './deeds';
 import { now } from './now';
 import { boardUi, changeResolve, select, setBoardUi, type HarmPart, type HitRow, type Resolve, type Save, type Share } from './ui';
 
@@ -85,6 +85,7 @@ export async function strike(ruleset: Ruleset, tokenId: Id, deed: Deed) {
   const wantsTarget = Boolean(deed.attack) || deed.damage.length > 0 || Boolean(deed.save);
   if (!wantsTarget) {
     if (!(await pay(ruleset, token, deed))) return;
+    await spendSlot(ruleset, token, deed);
     say(token, `uses ${deed.name}.`);
     return;
   }
@@ -112,8 +113,9 @@ async function perform(ruleset: Ruleset, token: Token, deed: Deed, targets: read
   const at = now();
   if (!at || !(await pay(ruleset, token, deed))) return;
   spendAction(token, deed);
+  const slot = await spendSlot(ruleset, token, deed);
   if (!deed.attack) {
-    openHarm(ruleset, { from: token, deed, targets });
+    openHarm(ruleset, { from: token, deed, targets, slot });
     return;
   }
   const { edge } = boardUi();
@@ -122,7 +124,7 @@ async function perform(ruleset: Ruleset, token: Token, deed: Deed, targets: read
   const spec = against(deed.attack, only?.stats.defence, ruleset);
   setBoardUi({ edge: 0 });
   const result = await roll(at.session, token, spec, edge ? { advantage: edge } : {});
-  await judge(ruleset, token, deed, targets, result.total, verdictOf(ruleset, result));
+  await judge(ruleset, token, deed, targets, result.total, verdictOf(ruleset, result), slot);
 }
 
 /** What the dice alone say: critical, fumble, or a roll against the attacker's own number. */
@@ -135,7 +137,7 @@ export function verdictOf(ruleset: Ruleset, result: RollResult): 'hit' | 'miss' 
   return undefined;
 }
 
-async function judge(ruleset: Ruleset, token: Token, deed: Deed, targets: readonly Id[], total: number, verdict?: 'hit' | 'miss' | 'crit') {
+async function judge(ruleset: Ruleset, token: Token, deed: Deed, targets: readonly Id[], total: number, verdict?: 'hit' | 'miss' | 'crit', slot?: Resolve['slot']) {
   const at = now();
   if (!at) return;
   const known = new Set(at.scene.beats.map((beat) => beat.id));
@@ -156,6 +158,7 @@ async function judge(ruleset: Ruleset, token: Token, deed: Deed, targets: readon
     critical: hits.some((beat) => beat.result === 'crit'),
     missed: beats.flatMap((beat) => (beat.result === 'miss' && beat.to ? [beat.to] : [])),
     note: String(total),
+    slot,
   });
 }
 
@@ -186,6 +189,7 @@ function answers(known: ReadonlySet<Id>, from: Id, to: readonly Id[]): Promise<B
 async function pay(ruleset: Ruleset, token: Token, deed: Deed): Promise<boolean> {
   const { cost } = deed;
   const at = now();
+  if (at && deed.concentration && boardProfile(at.session.gameId).concentration) void dispatch({ type: 'encounter/patchToken', payload: { id: token.id, patch: { concentration: deed.name } } });
   if (!cost || !at || !at.isGm || token.characterId) return true;
   const vital = token.stats.vitals.find((one) => one.id === cost.resource);
   if (vital) {
@@ -208,6 +212,56 @@ async function pay(ruleset: Ruleset, token: Token, deed: Deed): Promise<boolean>
     await dispatch({ type: 'counters/add', payload: { key: shared.id, delta: -cost.amount, max: shared.max } });
   }
   return true;
+}
+
+/** Slots a character can cast this with, the smallest first. */
+function slotsFor(session: SessionState, token: Token, level: number, ruleset: Ruleset) {
+  const entry = characterOf(session, token);
+  if (!entry || !level) return [];
+  const values = entry.character.sheet.vitals;
+  return sheetOf(entry.character.choices, ruleset)
+    .vitals.flatMap((vital) => {
+      const slot = /^slots-(\d)$/.exec(vital.id) ?? (vital.id === 'pact' ? /level (\d)/.exec(vital.label) : null);
+      return slot && vital.max > 0 ? [{ vital: vital.id, level: Number(slot[1]), left: values[vital.id] ?? vital.start }] : [];
+    })
+    .filter((slot) => slot.level >= level)
+    .sort((a, b) => a.level - b.level);
+}
+
+/** Uses up a spell slot. Never stops anybody: some spells are cast without one. */
+async function spendSlot(ruleset: Ruleset, token: Token, deed: Deed, level = deed.level ?? 0): Promise<Resolve['slot']> {
+  const at = now();
+  if (!at || !level) return undefined;
+  const slots = slotsFor(at.session, token, level, ruleset);
+  if (!slots.length) return undefined;
+  const slot = slots.find((one) => one.left > 0);
+  if (!slot) {
+    toast({ text: `${token.name} has no spell slot left for ${deed.name}.`, tone: 'bad' });
+    return undefined;
+  }
+  await setSlot(token, slot.vital, slot.left - 1);
+  toast(`Level ${slot.level} slot used, ${slot.left - 1 || 'none'} left`);
+  return { vital: slot.vital, level: slot.level };
+}
+
+async function setSlot(token: Token, vital: string, left: number) {
+  if (token.characterId) await dispatch({ type: 'characters/sheet', payload: { id: token.characterId, patch: { vitals: { [vital]: left } } } });
+}
+
+/** The dice of a higher slot were chosen after the spell was cast: the bigger slot goes, the smaller one comes back. */
+async function changeSlot(ruleset: Ruleset, resolve: Resolve, token: Token) {
+  const at = now();
+  const level = Math.max(0, ...resolve.parts.filter((part) => part.on).map((part) => Number(/level (\d) slot/i.exec(part.spec?.label ?? '')?.[1] ?? 0)));
+  if (!at || !resolve.slot || level <= resolve.slot.level) return;
+  const all = slotsFor(at.session, token, 1, ruleset);
+  const next = all.find((one) => one.level >= level && one.left > 0);
+  const old = all.find((one) => one.vital === resolve.slot?.vital);
+  if (!next || !old) return void toast({ text: `${token.name} has no level ${level} slot left.`, tone: 'bad' });
+  await together(async () => {
+    await setSlot(token, old.vital, old.left + 1);
+    await setSlot(token, next.vital, next.left - 1);
+  });
+  changeResolve(resolve.id, () => ({ slot: { vital: next.vital, level: next.level } }));
 }
 
 /** Ticks off the action of whoever is on. It is a reminder and never stops anybody. */
@@ -263,18 +317,26 @@ export async function strikeArea(ruleset: Ruleset) {
   const deed = deedsOf(at.session, token, ruleset).find((one) => one.id === area.deedId);
   if (!deed || !(await pay(ruleset, token, deed))) return;
   spendAction(token, deed);
+  const slot = await spendSlot(ruleset, token, deed);
   const targets = insideOf(at.scene).filter((id) => id !== token.id || !area.anchored);
   if (!deed.damage.length && !deed.save) {
     say(token, `uses ${deed.name}.`);
     return;
   }
-  openHarm(ruleset, { from: token, deed, targets });
+  openHarm(ruleset, { from: token, deed, targets, slot });
 }
 
 /** Everybody inside the shape that lies on the board now. */
-export function insideOf(scene: Scene): Id[] {
+export function insideOf(scene: Scene, spot = boardUi().area.at): Id[] {
+  const { shape, width } = boardUi().area;
+  return spot ? tokensIn(scene, { shape, width, size: draftSize(scene), ...spot }).map((token) => token.id) : [];
+}
+
+/** Size of the shape in cells. A burst around somebody is measured from the edge of their space. */
+export function draftSize(scene: Scene): number {
   const { area } = boardUi();
-  return area.at ? tokensIn(scene, { ...area, ...area.at }).map((token) => token.id) : [];
+  const from = area.from ? scene.tokens[area.from] : undefined;
+  return area.anchored && area.shape === 'circle' && from ? area.size + from.size / 2 : area.size;
 }
 
 /* --------------------------------------------------------------------- card */
@@ -288,12 +350,13 @@ interface Harm {
   critical?: boolean;
   missed?: readonly Id[];
   note?: string;
+  slot?: Resolve['slot'];
 }
 
 const partOf = (spec: RollSpec, on: boolean): HarmPart => ({ id: newId(6), spec, amount: null, on, ...(spec.damageType ? { type: spec.damageType.replace(/^direct /, '') } : {}) });
 
 /** Opens the card on which harm is rolled, shared out and applied. */
-export function openHarm(ruleset: Ruleset, { from, deed, title, kind, targets, critical: crit = false, missed = [], note }: Harm): Resolve {
+export function openHarm(ruleset: Ruleset, { from, deed, title, kind, targets, critical: crit = false, missed = [], note, slot }: Harm): Resolve {
   const profile = boardProfile(ruleset.meta.id);
   const specs = deed?.damage ?? [];
   // Several rolls of one kind of harm are alternatives, such as a sword in one hand or in two.
@@ -314,10 +377,11 @@ export function openHarm(ruleset: Ruleset, { from, deed, title, kind, targets, c
     title: title ?? deed?.name ?? (kind === 'heal' ? 'Healing' : 'Damage'),
     kind: kind ?? (deed?.heals ? 'heal' : 'damage'),
     ...(from ? { from: from.id } : {}),
-    parts: parts.length ? parts : [{ id: newId(6), amount: null, on: true }],
+    parts: parts.length || (deed?.save && !title) ? parts : [{ id: newId(6), amount: null, on: true }],
     saves,
     rows: targets.map((id): HitRow => (missed.includes(id) ? { id, share: 'none', armor: 0, missed: true, ...(note ? { note } : {}) } : { id, share: 'full', armor: 0 })),
     critical: crit,
+    ...(slot ? { slot } : {}),
     direct: specs.some((spec) => /direct/i.test(spec.damageType ?? '')),
   };
   setBoardUi({ resolve, menu: null, aim: null });
@@ -326,7 +390,9 @@ export function openHarm(ruleset: Ruleset, { from, deed, title, kind, targets, c
 
 export function saveName(ruleset: Ruleset, trait: string): string {
   const type = ruleset.rollTypes.find((one) => one.id === 'save') ?? ruleset.rollTypes.find((one) => one.id === 'reaction');
-  const name = trait.charAt(0).toUpperCase() + trait.slice(1);
+  // "dex" is written out: "Dexterity".
+  const known = ruleset.entities.find((entity) => entity.traits.some((one) => one.id === trait))?.traits.find((one) => one.id === trait)?.label ?? trait;
+  const name = known.charAt(0).toUpperCase() + known.slice(1);
   return type ? `${name} ${type.label.toLowerCase()}` : `${name} roll`;
 }
 
@@ -337,6 +403,7 @@ export async function rollHarm(ruleset: Ruleset, id: string) {
   if (!at || resolve?.id !== id || resolve.rolling) return;
   const token = resolve.from ? at.scene.tokens[resolve.from] : undefined;
   changeResolve(id, () => ({ rolling: true }));
+  if (token) await changeSlot(ruleset, resolve, token);
   try {
     for (const part of resolve.parts) {
       if (!part.on || !part.spec || part.amount !== null) continue;

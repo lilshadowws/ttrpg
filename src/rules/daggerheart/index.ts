@@ -1,3 +1,4 @@
+import { REFERENCES } from '../books';
 import type { ContentPack, RulesetData } from '../types';
 import { OWN } from '../licences';
 import { adventuresFor } from '../adventures';
@@ -19,6 +20,7 @@ const number = (key: string, label: string) => ({ key, label, type: 'number' as 
 /** The public part of the game: our own words, names, and no numbers from the book. */
 export const DAGGERHEART_DATA: RulesetData = {
   meta,
+  references: REFERENCES.daggerheart,
   sources: { app: { label: 'This app', licence: OWN } },
   collectionDefs: [
     { id: 'classes', label: 'Classes', singular: 'Class', help: 'What a hero does best.', facets: [choice('domains', 'Domain')] },

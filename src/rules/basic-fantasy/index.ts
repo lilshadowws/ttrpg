@@ -1,3 +1,4 @@
+import { REFERENCES } from '../books';
 import type { ContentPack, DamageHit, DamageResult, DamageTarget, Entity, Ruleset, RulesetData } from '../types';
 import { adventuresFor } from '../adventures';
 import { GAMES } from '../games';
@@ -17,6 +18,7 @@ import { TABLES } from './tables';
 
 const DATA: RulesetData = {
   meta: GAMES.find((game) => game.id === GAME)!,
+  references: REFERENCES['basic-fantasy'],
   sources: { 'basic-fantasy': { label: 'Basic Fantasy', licence: BASIC_FANTASY }, app: { label: 'This app', licence: OWN } },
   collectionDefs: [
     { id: 'races', label: 'Peoples', singular: 'People', help: 'Four of them, each with something they do better.', facets: [] },

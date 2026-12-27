@@ -250,10 +250,10 @@ export class BoardView {
     this.floorMirror.strength = 0.8;
   }
 
-  /** Cells the players don't know are drawn as level ground under the mist. */
+  /** Cells the players don't know are drawn as level ground under the mist, of a kind on which nothing grows or lies. */
   private fill(board: Board, seen: string): Board {
     if (this.filled && this.filled.board === board && this.filled.seen === seen) return this.filled.copy;
-    const plain = terrainCode('rock');
+    const plain = terrainCode('dark-planks');
     const ground = board.ground.map((code, i) => (seen[i] === '1' ? code : plain));
     const height = board.height.map((level, i) => (seen[i] === '1' ? level : 0));
     // Unknown ground lies as high as what is known around it.

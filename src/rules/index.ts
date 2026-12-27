@@ -56,4 +56,5 @@ export function loadRuleset(gameId: GameId): Promise<Ruleset> {
 
 export { GAMES };
 export { validatePack, withPacks } from './shared/packs';
+export { referenceOf } from './shared/references';
 export type * from './types';
