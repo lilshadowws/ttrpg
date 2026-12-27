@@ -251,6 +251,8 @@ export interface TrayDesign {
   /** 0.3 to 1. */
   emblemSize: number;
   emblemStyle: 'print' | 'gold' | 'glow' | 'stitch';
+  /** What runs around the emblem. */
+  emblemRing: 'none' | 'line' | 'runes' | 'rays';
   rim: RimId;
   rimColor: string;
   /** 0 low to 1 high. */
