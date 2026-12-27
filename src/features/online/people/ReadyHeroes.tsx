@@ -8,7 +8,7 @@ import { heroTools, readyCharacter, readyFor, type Ready } from '@/features/play
 import { cx } from '@/ui';
 
 /** Portraits that were painted ahead of time, when the characters bring some. */
-type Pictures = { heroPicture?: (id: string) => string | undefined };
+type Pictures = { heroPicture?: (id: string, gameId?: string) => string | undefined };
 
 /** Finished heroes of the table's game, for people who want to play right away. */
 export default function ReadyHeroes({
@@ -32,9 +32,9 @@ export default function ReadyHeroes({
     () =>
       readyFor(tools, ruleset, adventureOf(ruleset, running)).map((hero) => ({
         ...hero,
-        picture: (tools as Pictures).heroPicture?.(hero.id),
+        picture: (tools as Pictures).heroPicture?.(hero.id, gameId),
       })),
-    [tools, ruleset, running],
+    [tools, ruleset, running, gameId],
   );
   const taken = new Set(Object.values(atTable ?? {}).map(({ character }) => character.name));
   const make = (hero: Ready) => async () => {
