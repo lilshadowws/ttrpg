@@ -61,10 +61,19 @@ function checkSheet(rules: Ruleset, choices: Choices, where: string) {
   return sheet;
 }
 
-describe.each(GAMES.map((game) => [game.id, game] as const))('%s', (id, meta) => {
+/** Every game, and Daggerheart as the public website has it: without the pack that a private computer may hold. */
+const SETS: { name: string; id: string; load: () => Promise<Ruleset> }[] = [
+  ...GAMES.map((game) => ({ name: game.id, id: game.id, load: () => loadRuleset(game.id) })),
+  { name: 'daggerheart without its pack', id: 'daggerheart', load: () => (publicDaggerheart ??= import('./daggerheart').then((module) => module.default([]))) },
+];
+let publicDaggerheart: Promise<Ruleset> | undefined;
+
+describe.each(SETS)('$name', ({ id, load }) => {
+  const meta = GAMES.find((game) => game.id === id)!;
+
   it('loads once and describes itself', async () => {
-    expect(loadRuleset(id)).toBe(loadRuleset(id));
-    const rules = await loadRuleset(id);
+    expect(load()).toBe(load());
+    const rules = await load();
     expect(rules.meta.id).toBe(id);
     expect(rules.meta.name).toBe(meta.name);
     expect(rules.guide.sections.length).toBeGreaterThan(2);
@@ -74,7 +83,7 @@ describe.each(GAMES.map((game) => [game.id, game] as const))('%s', (id, meta) =>
   });
 
   it('has clean options', async () => {
-    const rules = await loadRuleset(id);
+    const rules = await load();
     for (const [collection, options] of Object.entries(rules.collections)) {
       expect(new Set(options.map((option) => option.id)).size, `${collection}: ids`).toBe(options.length);
       for (const option of options) {
@@ -87,7 +96,7 @@ describe.each(GAMES.map((game) => [game.id, game] as const))('%s', (id, meta) =>
   });
 
   it('has creatures that can stand on a board and fight', async () => {
-    const rules = await loadRuleset(id);
+    const rules = await load();
     expect(new Set(rules.entities.map((entity) => entity.id)).size).toBe(rules.entities.length);
     for (const entity of rules.entities) {
       const where = entity.id;
@@ -109,7 +118,7 @@ describe.each(GAMES.map((game) => [game.id, game] as const))('%s', (id, meta) =>
   });
 
   it('builds a complete, legal character at every level', async () => {
-    const rules = await loadRuleset(id);
+    const rules = await load();
     const { min, max } = rules.meta.levels;
     for (let level = min; level <= max; level++) {
       for (let seed = 1; seed <= 12; seed++) {
@@ -123,7 +132,7 @@ describe.each(GAMES.map((game) => [game.id, game] as const))('%s', (id, meta) =>
   });
 
   it('copes with nothing and with nonsense', async () => {
-    const rules = await loadRuleset(id);
+    const rules = await load();
     checkSheet(rules, {}, 'empty');
     expect(rules.check({}).length).toBeGreaterThan(0);
     const nonsense: Choices = Object.fromEntries(rules.steps({}).flatMap((step) => step.fields).map((field) => [field.id, ['no-such-thing']]));
@@ -132,7 +141,7 @@ describe.each(GAMES.map((game) => [game.id, game] as const))('%s', (id, meta) =>
   });
 
   it('reads every roll it offers', async () => {
-    const rules = await loadRuleset(id);
+    const rules = await load();
     expect(new Set(rules.rollTypes.map((type) => type.id)).size).toBe(rules.rollTypes.length);
     const pick = picker(7);
     for (const type of rules.rollTypes) {
@@ -151,7 +160,7 @@ describe.each(GAMES.map((game) => [game.id, game] as const))('%s', (id, meta) =>
   });
 
   it('knows what a hit does', async () => {
-    const rules = await loadRuleset(id);
+    const rules = await load();
     for (const entity of rules.entities.slice(0, 40)) {
       const vitals = Object.fromEntries(entity.vitals.map((vital) => [vital.id, vital.start]));
       const max = Object.fromEntries(entity.vitals.map((vital) => [vital.id, vital.max]));

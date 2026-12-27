@@ -25,6 +25,13 @@ function capitalise(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** The first sentence or so, without Markdown signs, for lists. */
+function firstLine(text: string | undefined): string {
+  const line = (text ?? '').split('\n').find((entry) => entry.trim()) ?? '';
+  const words = line.replace(/[*_#`>|]/g, '').trim();
+  return words.length <= 160 ? words : `${words.slice(0, 157).replace(/\s+\S*$/, '')}…`;
+}
+
 /** Turns "magic-items" into a heading for a collection that only a pack knows. */
 function defFor(id: string): RulesetData['collectionDefs'][number] {
   const label = capitalise(id.replace(/[-_]+/g, ' '));
@@ -61,6 +68,8 @@ export function mergePacks(data: RulesetData, packs: readonly ContentPack[]): Ru
           return {
             ...old,
             ...option,
+            // A pack may leave the summary out. The one in the app stays, or the text has to do.
+            summary: option.summary || old?.summary || firstLine(option.text) || option.name,
             source: from(option.source),
             data: { ...old?.data, ...option.data },
             ...(old?.look && !option.look ? { look: old.look } : {}),
@@ -149,7 +158,7 @@ function readOption(raw: unknown, packId: string): RuleOption | null {
     ...(raw as Partial<RuleOption>),
     id,
     name,
-    summary: str(raw.summary) || text.split('\n')[0].slice(0, 160),
+    summary: str(raw.summary),
     ...(text ? { text } : {}),
     source: str(raw.source, packId),
     tags: strings(raw.tags),
