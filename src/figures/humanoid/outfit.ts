@@ -106,7 +106,7 @@ function legWeights(position: ArrayLike<number>, f: Frame) {
     const x = position[i]!;
     const y = position[i + 1]!;
     const left = smooth(-0.07 * f.T, 0.07 * f.T, x);
-    const top = smooth(f.hip[1] - 0.16 * f.B, f.hip[1] + 0.05 * f.B, y);
+    const top = smooth(f.hip[1] - 0.1 * f.B, f.hip[1] + 0.045 * f.B, y);
     const low = smooth(f.knee[1] + 0.03 * f.B, f.knee[1] - 0.12 * f.B, y) * 0.72;
     const pairs: [string, number][] = [
       ['hips', top],
@@ -351,27 +351,43 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
       shapes.filter((s) => s.layer === layer && s.op !== 'cut' && !arm.test(s.bone)),
     );
     const R = f.rNeck * 1.08 + r * 0.72 * T;
-    const n = fine ? 22 : 12;
-    const pts = Array.from({ length: n }, (_, i): V3 => {
-      const a = (i / n) * Math.PI * 2;
-      const at: V3 = [Math.sin(a) * R, f.neckY + 0.12 * T, Math.cos(a) * R - 0.006 * T];
-      const q = hit(at, [0, -1, 0], 0.3 * T);
-      return [at[0], q ? q[1] + r * 0.8 * T : f.neckY + 0.01 * T, at[2]];
+    // The garment ends under the outer half of the hem, which hides its raw edge.
+    const end = R + r * 0.3 * T;
+    const n = fine ? 28 : 14;
+    // The seam is at the back.
+    const turn = (i: number) => (i / n) * Math.PI * 2 + Math.PI;
+    let height = Array.from({ length: n }, (_, i) => {
+      const a = turn(i);
+      const from: V3 = [Math.sin(a) * end, f.neckY + 0.12 * T, Math.cos(a) * end - 0.006 * T];
+      return hit(from, [0, -1, 0], 0.3 * T)?.[1] ?? f.neckY;
     });
-    solids.push({ ...l, bone: 'chest', geo: closed(pts, r * T) });
+    for (let k = 0; k < 2; k++)
+      height = height.map(
+        (y, i) => y * 0.6 + height[(i + 1) % n]! * 0.2 + height[(i + n - 1) % n]! * 0.2,
+      );
+    const pts = height.map((y, i): V3 => {
+      const a = turn(i);
+      return [Math.sin(a) * R, y + r * 0.3 * T, Math.cos(a) * R - 0.006 * T];
+    });
+    solids.push({ ...l, bone: 'chest', geo: closed(pts, r * T, fine ? 8 : 5) });
     // Nothing of the garment climbs the neck inside the hem.
-    add({
-      ...l,
-      layer,
-      op: 'cut',
-      kind: 'cone',
-      a: [0, f.neckY - 0.05 * T, -0.006 * T],
-      b: [0, f.neckY + 0.3 * T, -0.006 * T],
-      ra: R,
-      rb: R,
-      bone: 'chest',
-      blend: 0,
-    });
+    const cloths = shapes.find((s) => s.layer === layer);
+    if (cloths)
+      add({
+        color: cloths.color,
+        ...(cloths.rough !== undefined ? { rough: cloths.rough } : {}),
+        ...(cloths.metal !== undefined ? { metal: cloths.metal } : {}),
+        ...(cloths.tex ? { tex: cloths.tex } : {}),
+        layer,
+        op: 'cut',
+        kind: 'cone',
+        a: [0, f.neckY - 0.05 * T, -0.006 * T],
+        b: [0, f.neckY + 0.3 * T, -0.006 * T],
+        ra: end,
+        rb: end,
+        bone: 'chest',
+        blend: 0.004 * T,
+      });
   };
   /** Sleeves with a cuff. */
   const sleeves = (l: Look, puff: number, layer: string, cuff?: Look, kind = o.sleeves) => {
@@ -1550,10 +1566,10 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
     if (o.boots !== 'sandals') {
       const top0 = o.boots === 'shoes' ? 0.95 : o.boots === 'boots' ? 0.74 : 0.6;
       add(
-        ...legs(f, l, { puff: 0.013 * T, layer: 'boots', from: top0, to: 1 }),
+        ...legs(f, l, { puff: 0.013 * T, layer: 'boots.L', from: top0, to: 1 }),
         {
           ...l,
-          layer: 'boots',
+          layer: 'boots.L',
           kind: 'limb',
           a: [f.ankle[0], 0.036 * T, f.ankle[2] - 0.006 * T],
           b: [f.toe[0], 0.03 * T, f.toe[2] - s * 0.3],
@@ -1567,7 +1583,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
         // The sole.
         {
           ...hide('#2c211a'),
-          layer: 'boots',
+          layer: 'boots.L',
           op: 'paint',
           kind: 'box',
           at: [0, 0, 0],
@@ -1581,7 +1597,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
         const c = mix3(f.knee, f.ankle, (top0 - 0.5) * 2);
         add({
           ...hide(shade(o.leather, 1.3)),
-          layer: 'cuffs',
+          layer: 'cuffs.L',
           kind: 'cone',
           a: add3(c, [0, 0.012 * T, -0.006 * T]),
           b: add3(c, [0, -0.03 * T, -0.006 * T]),
@@ -1597,7 +1613,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
         const c = mix3(f.knee, f.ankle, 0.2);
         add({
           ...metal,
-          layer: 'boots',
+          layer: 'boots.L',
           kind: 'limb',
           a: add3(c, [0, 0, f.rCalf * 0.8]),
           b: add3(f.ankle, [0, 0.02 * T, f.rAnkle * 1.1]),
@@ -1655,7 +1671,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
     add(
       ...legs(f, metal, {
         puff: 0.014 * T,
-        layer: 'boots',
+        layer: 'boots.L',
         from: 0.58,
         to: 0.92,
         shape: look.extras.legs,
@@ -1722,9 +1738,9 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
   return { bones, shapes, solids, cover };
 }
 
-function closed(points: readonly V3[], r: number): RawGeometry {
+function closed(points: readonly V3[], r: number, sides = 5): RawGeometry {
   return sweep([...points, points[0]!, points[1]!], new Array<number>(points.length + 2).fill(r), {
-    sides: 5,
+    sides,
     steps: 2,
     cap: false,
   });
