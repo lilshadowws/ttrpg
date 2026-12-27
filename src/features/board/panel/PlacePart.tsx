@@ -7,7 +7,7 @@ import { bringEveryone } from '../library/table';
 import { boardProfile } from '../model/games';
 import type { Ambience, EncounterState, FogState, GridSettings, HealthView, Scene, TableRules, TimeOfDay, Weather } from '../model/types';
 
-const TIMES: { value: TimeOfDay; label: string }[] = [
+export const TIMES: { value: TimeOfDay; label: string }[] = [
   { value: 'dawn', label: 'Dawn' },
   { value: 'day', label: 'Day' },
   { value: 'dusk', label: 'Dusk' },
