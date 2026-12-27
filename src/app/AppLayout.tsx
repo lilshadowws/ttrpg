@@ -1,48 +1,54 @@
 import { Suspense } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { Outlet, useLocation } from 'react-router';
 import { useShellSlot } from '@/core/shell';
-
-const LINKS = [
-  ['/', 'Home'],
-  ['/characters', 'Characters'],
-  ['/dice', 'Dice'],
-  ['/boards', 'Boards'],
-  ['/play', 'Play'],
-  ['/compendium', 'Compendium'],
-  ['/learn', 'Learn'],
-  ['/settings', 'Settings'],
-] as const;
+import { ErrorBoundary, Spinner } from '@/ui';
+import { Rail } from './Rail';
 
 /** The frame around every screen. `bare` leaves out the navigation, for boards and running sessions. */
 export function AppLayout({ bare = false }: { bare?: boolean }) {
   const root = useShellSlot('root');
-  const status = useShellSlot('status');
+  const { pathname } = useLocation();
   return (
-    <div className="flex h-full flex-col">
-      {!bare && (
-        <header className="flex items-center gap-4 border-b border-line bg-panel px-6 py-3">
-          {LINKS.map(([to, label]) => (
-            <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'text-accent-text' : 'text-soft')}>
-              {label}
-            </NavLink>
-          ))}
-          <span className="ml-auto flex items-center gap-2">
-            {status.map(({ id, component: Part }) => (
-              <Part key={id} />
-            ))}
-          </span>
-        </header>
-      )}
-      <main className="weave min-h-0 flex-1 overflow-auto">
-        <Suspense fallback={<p className="p-8 text-soft">Loading…</p>}>
-          <Outlet />
-        </Suspense>
+    <div className="flex h-full max-md:flex-col">
+      {!bare && <Rail />}
+      <main key={bare ? 'bare' : 'page'} className="weave relative min-h-0 min-w-0 flex-1 overflow-auto">
+        <ErrorBoundary resetOn={[pathname]} fallback={(error, retry) => <PageError error={error} retry={retry} />}>
+          <Suspense fallback={<Waiting />}>
+            <Outlet />
+          </Suspense>
+        </ErrorBoundary>
       </main>
       {root.map(({ id, component: Part }) => (
-        <Suspense key={id} fallback={null}>
-          <Part />
-        </Suspense>
+        <ErrorBoundary key={id} fallback={null}>
+          <Suspense fallback={null}>
+            <Part />
+          </Suspense>
+        </ErrorBoundary>
       ))}
+    </div>
+  );
+}
+
+function Waiting() {
+  return (
+    <div className="grid h-full place-items-center p-8">
+      {/* Fades in late, so that quick screens do not flash. */}
+      <Spinner className="animate-[fade_0.3s_0.35s_both]" />
+    </div>
+  );
+}
+
+function PageError({ error, retry }: { error: Error; retry: () => void }) {
+  return (
+    <div className="grid h-full place-items-center p-8 text-center">
+      <div className="max-w-md">
+        <h1 className="font-display text-5xl">This screen did not open</h1>
+        <p className="mt-3 text-soft">Your saved characters and boards are safe.</p>
+        <p className="mt-3 rounded-control bg-sunken p-3 text-sm text-soft">{error.message}</p>
+        <button type="button" onClick={retry} className="mt-6 rounded-control bg-accent px-5 py-2.5 font-semibold text-accent-ink">
+          Try again
+        </button>
+      </div>
     </div>
   );
 }
