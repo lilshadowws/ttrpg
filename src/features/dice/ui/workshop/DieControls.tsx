@@ -9,7 +9,7 @@ import { facePrint } from '../../render/labels';
 import { glyphColors } from '../controls';
 import { DieGlyph } from '../DieGlyph';
 import { MarkPicker } from './MarkPicker';
-import { ColorWell, FontSample, MarkGlyph, Range, Section, Swatches, Tile } from './parts';
+import { ColorWell, FontSample, MarkGlyph, Range, Section, Sheet, Swatches, Tile } from './parts';
 import { designOf, type Scope } from './scopes';
 import type { Bench } from './useBench';
 
@@ -64,9 +64,10 @@ export function DieControls({ bench, scope, tab, onTab, face, onFace }: { bench:
   const color = (i: 0 | 1 | 2) => (hex: string) => set({ colors: design.colors.map((c, k) => (k === i ? hex : c)) as DieDesign['colors'] }, `color${i}`);
 
   return (
-    <div className="grid gap-5">
+    <>
       <Tabs<DieTab>
         compact
+        className="shrink-0 !gap-0 px-2 pt-2.5"
         label="What to change"
         value={tab}
         onChange={onTab}
@@ -78,6 +79,7 @@ export function DieControls({ bench, scope, tab, onTab, face, onFace }: { bench:
           { value: 'effects', label: 'Effects' },
         ]}
       />
+      <Sheet key={`${tab}${scope?.id ?? ''}`}>
 
       {tab === 'body' && (
         <>
@@ -192,9 +194,7 @@ export function DieControls({ bench, scope, tab, onTab, face, onFace }: { bench:
             <Range label="Edges" low="Sharp" high="Round" value={design.edge} onChange={(edge) => set({ edge })} />
             <Range label="Size" low="Small" high="Large" min={0.8} max={1.25} value={design.size} onChange={(size) => set({ size })} />
           </Section>
-          <Section title="Cut">
-            <Cuts bench={bench} scope={scope} />
-          </Section>
+          <Cuts bench={bench} scope={scope} />
           <Section title="Metal edges">
             <Switch label="Metal along the edges" checked={design.trim !== null} onChange={(on) => set({ trim: on ? '#d8b25a' : null })} />
             {design.trim && (
@@ -246,7 +246,8 @@ export function DieControls({ bench, scope, tab, onTab, face, onFace }: { bench:
           Make it like the others again
         </Button>
       )}
-    </div>
+      </Sheet>
+    </>
   );
 }
 
@@ -271,8 +272,9 @@ function Cuts({ bench, scope }: { bench: Bench<DiceCollection>; scope: Scope | n
       const { [String(sides)]: _, ...rest } = old.cuts;
       return { ...old, cuts: value === 'classic' ? rest : { ...rest, [String(sides)]: value } };
     });
+  if (scope && !sizes.length) return null;
   return (
-    <div className="grid gap-2">
+    <Section title="Cut">
       {sizes.map((sides) => (
         <div key={sides} className="grid grid-cols-[2.5rem_1fr] items-center gap-2">
           <span className="nums font-semibold">d{sides}</span>
@@ -295,8 +297,7 @@ function Cuts({ bench, scope }: { bench: Bench<DiceCollection>; scope: Scope | n
           />
         </div>
       )}
-      {!sizes.length && scope && <p className="text-sm text-soft">The {scope.label} has only one cut.</p>}
-    </div>
+    </Section>
   );
 }
 
@@ -325,8 +326,8 @@ function Faces({ design, scope, face, onFace, onChange }: { design: DieDesign; s
             return (
               <div key={name} className="flex items-center justify-between gap-3">
                 <span>{label}</span>
-                <MarkPicker value={mark} none="Back to the number" label={label} onChange={(next) => write('any', name, next)}>
-                  <span className="grid h-11 min-w-20 place-items-center rounded-control bg-raised px-3 hover:bg-line">{mark ? <MarkGlyph mark={mark} /> : <span className="text-soft">Number</span>}</span>
+                <MarkPicker value={mark} none="Back to the number" label={label} onTouch={() => onFace({ die: face.die, value: 0 })} onChange={(next) => write('any', name, next)} className="grid h-11 min-w-20 place-items-center rounded-control bg-raised px-3 hover:bg-line">
+                  {mark ? <MarkGlyph mark={mark} /> : <span className="text-soft">Number</span>}
                 </MarkPicker>
               </div>
             );
@@ -348,14 +349,16 @@ function Faces({ design, scope, face, onFace, onChange }: { design: DieDesign; s
               const general = value === die ? design.faces.any?.max : value === 1 ? design.faces.any?.min : undefined;
               const print = facePrint(value, { sides: die, kind: 'number', design: { ...design, faces: {} } });
               return (
-                <MarkPicker key={value} value={mark} none="Back to the number" label={`Face ${value}`} onChange={(next) => write(String(die), String(value), next)}>
-                  <span
-                    onPointerDown={() => onFace({ die, value })}
-                    onFocus={() => onFace({ die, value })}
-                    className={cx('grid aspect-square place-items-center overflow-hidden rounded-control transition-colors', face.value === value && face.die === die ? 'bg-accent text-accent-ink' : 'bg-raised hover:bg-line', !mark && !general && 'text-soft')}
-                  >
-                    {mark ?? general ? <MarkGlyph mark={(mark ?? general)!} /> : <span className={cx('nums font-semibold', print.kind === 'text' && print.text.length > 4 ? 'text-sm' : 'text-lg')}>{print.kind === 'text' || print.kind === 'runes' ? print.text : value}</span>}
-                  </span>
+                <MarkPicker
+                  key={value}
+                  value={mark}
+                  none="Back to the number"
+                  label={`Face ${value}`}
+                  onTouch={() => onFace({ die, value })}
+                  onChange={(next) => write(String(die), String(value), next)}
+                  className={cx('grid aspect-square place-items-center overflow-hidden rounded-control transition-colors', face.value === value && face.die === die ? 'bg-accent text-accent-ink' : 'bg-raised hover:bg-line', !mark && !general && 'text-soft')}
+                >
+                  {(mark ?? general) ? <MarkGlyph mark={(mark ?? general)!} /> : <span className={cx('nums font-semibold', print.kind === 'text' && print.text.length > 4 ? 'text-sm' : 'text-lg')}>{print.kind === 'text' || print.kind === 'runes' ? print.text : value}</span>}
                 </MarkPicker>
               );
             })}
