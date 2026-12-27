@@ -1,8 +1,8 @@
 /** How the creatures look. "=wolf" borrows the look of a known one, "=wolf*1.4" with another size. The rest are hints of their own. */
 const LINES = `
-giant-ant insect|4|#5a2318,#2f120d,#e2703c|insect:beetle,pincers,long-legs,plates
-huge-ant insect|2.5|#4a2a18,#2f1a0d,#e2903c|insect:beetle,pincers,long-legs,plates
-large-ant insect|1.2|#2a2320,#1a1412,#c25a3c|insect:beetle,pincers,long-legs,plates
+giant-ant insect|4|#5a2318,#2f120d,#e2703c|insect:ant,pincers,long-legs,plates
+huge-ant insect|2.5|#4a2a18,#2f1a0d,#e2903c|insect:ant,pincers,long-legs,plates
+large-ant insect|1.2|#2a2320,#1a1412,#c25a3c|insect:ant,pincers,long-legs,plates
 antelope =elk
 carnivorous-ape =ape
 barkling humanoid|3|#8a6a45,#c9b08a,#e2c04a|head:wolf,fur,chainmail,tail:bushy|spear
@@ -27,7 +27,7 @@ normal-crocodile =crocodile
 large-crocodile =giant-crocodile*0.7
 common-deceiver quadruped|4|#3a2f4a,#6b5a7a,#c9f06a|heads:3,head:snake,fur,claws,tail:none,fangs
 greater-deceiver quadruped|5|#2a1f3a,#5a3f6a,#ff7a3c|heads:3,head:snake,fur,claws,tail:none,fangs
-deinonychus dinosaur|4.5|#7a6a3a,#3a4a2a,#e23c2a|dino:rex,feathers,claws,fangs,tail
+deinonychus dinosaur|4.5|#7a6a3a,#3a4a2a,#e23c2a|dino:raptor,feathers,claws,fangs,tail
 pterodactyl =pteranodon*0.5
 stegosaurus dinosaur|12|#5a7a45,#c9803a,#e2c04a|dino:ankylosaurus,spikes,plates,tail:spiked,heavy
 normal-dog =mastiff
@@ -53,14 +53,14 @@ giant-barracuda aquatic|5|#5a7a8a,#dfe6e6,#1c2226|fish:piranha,long,fangs
 giant-bass aquatic|4|#5a7a3f,#e2e2c0,#1c2226|fish:piranha
 giant-catfish aquatic|7|#5a4f3f,#c9b89a,#1c2226|fish:orca,big-mouth,slime
 giant-piranha aquatic|3|#8a3a2a,#c9ced6,#f0e23c|fish:piranha,fangs
-giant-fly insect|3|#2a3a2f,#5a7a5f,#c23b2e|insect:mosquito,wings:insect,flying,eyes:many
+giant-fly insect|3|#2a3a2f,#5a7a5f,#c23b2e|insect:fly,wings:insect,flying
 cyclops-giant giant|20|#c09a78,#6b4a2f,#e2c04a|eyes:one,loincloth,bare-chest,stocky|greatclub
 mountain-giant giant|24|#8a7a6a,#5a5048,#c9a04a|hair,beard,rags,stocky,long-arms|greatclub
 gnome humanoid|3.2|#d6a47a,#8a5a2f,#c23b2e|gnome,beard,hat:tall,leather|crossbow
 amber-golem construct|7|#e2902a,#b5641a,#ffe08a|golem:clay,translucent,glow,claws
 bone-golem construct|8|#e2d9c0,#9a8f74,#7ad0e8|bone,arms:4,spikes,glow|sword,sword
 bronze-golem construct|14|#a8743a,#6b4622,#ff7a2a|golem:iron,metal,eyes:glow,big-fists,magma
-wood-golem construct|4|#8a6238,#5a3f22,#c9e26a|golem:clay,bark,cracks
+wood-golem construct|4|#8a6238,#5a3f22,#c9e26a|golem:wood,cracks
 hangman-tree tree|22|#3f3528,#5a4a35,#c23b2e|bark,plant:vines,big-mouth,moss
 normal-hawk =hawk
 giant-hawk =hawk*3
@@ -140,7 +140,7 @@ vampire =vampire-vampire
 giant-water-termite insect|2.5|#b59a6a,#6b5a3a,#8ad6c9|insect:beetle,pincers,flippers
 weasel =giant-weasel*1.6
 narwhal-whale aquatic|9|#8a9aa8,#dfe6e6,#f2ead6|fish:orca,unicorn-horn,flippers
-sperm-whale aquatic|24|#4a5058,#7a828a,#1c2226|fish:orca,heavy,flippers
+sperm-whale aquatic|24|#4a5058,#7a828a,#1c2226|fish:whale,heavy,flippers
 normal-wolf =wolf
 yellow-mold plant|1|#e2c92a,#a88f1a,#fff08a|plant:mushroom,glow
 zombraire =zombie|staff
