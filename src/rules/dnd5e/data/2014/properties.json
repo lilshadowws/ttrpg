@@ -8,6 +8,5 @@
 {"id":"special","n":"Special","k":"property","t":"A weapon with the special property has unusual rules governing its use, explained in the weapon’s description (see \"Special Weapons\" later in this section)."},
 {"id":"thrown","n":"Thrown","k":"property","t":"If a weapon has the thrown property, you can throw the weapon to make a ranged attack. If the weapon is a melee weapon, you use the same ability modifier for that attack roll and damage roll that you would use for a melee attack with the weapon. For example, if you throw a handaxe, you use your Strength, but if you throw a dagger, you can use either your Strength or your Dexterity, since the dagger has the finesse property."},
 {"id":"two-handed","n":"Two-Handed","k":"property","t":"This weapon requires two hands when you attack with it."},
-{"id":"versatile","n":"Versatile","k":"property","t":"This weapon can be used with one or two hands. A damage value in parentheses appears with the property--the damage when the weapon is used with two hands to make a melee attack."},
-{"id":"monk","n":"Monk","k":"property","t":"Monks gain several benefits while unarmed or wielding only monk weapons while they aren’t wearing armor or wielding shields."}
+{"id":"versatile","n":"Versatile","k":"property","t":"This weapon can be used with one or two hands. A damage value in parentheses appears with the property--the damage when the weapon is used with two hands to make a melee attack."}
 ]

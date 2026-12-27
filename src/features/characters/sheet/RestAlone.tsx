@@ -3,11 +3,13 @@ import { requestSpec } from '@/core/dice';
 import type { SessionState } from '@/core/session';
 import { affordable, planRest, playMoves, type Rest, type RestPick } from '@/features/play/rest';
 import { Button, cx, Dialog, NumberStepper, toast } from '@/ui';
+import { AgainDialog, againFields } from './Again';
 import { useSheet } from './state';
 
 /** A rest for one hero away from the table: what comes back, and the moves of the game to choose from. */
 export function RestAlone({ rest, onClose }: { rest: Rest; onClose: () => void }) {
-  const { character, ruleset, patch } = useSheet();
+  const { character, ruleset, patch, rechoose } = useSheet();
+  const [done, setDone] = useState(false);
   const [picks, setPicks] = useState<RestPick[]>([]);
   const [busy, setBusy] = useState(false);
   const plan = () => planRest({ slices: { characters: { [character.id]: { ownerId: null, character } } } } as unknown as SessionState, ruleset, rest);
@@ -26,8 +28,10 @@ export function RestAlone({ rest, onClose }: { rest: Rest; onClose: () => void }
     patch(now[0]!.patch);
     const all = [...now[0]!.back, ...(told[character.id] ?? [])];
     toast({ text: all.length ? `${rest.label}: ${all.join(', ')}` : `${rest.label} done. Nothing was missing.`, tone: 'good', action: { label: 'Undo', run: () => patch(before) }, ms: 9000 });
-    onClose();
+    if (againFields(ruleset, character.choices, rest.restores).length) setDone(true);
+    else onClose();
   };
+  if (done) return <AgainDialog character={character} restores={rest.restores} onSave={rechoose} onClose={onClose} />;
 
   return (
     <Dialog

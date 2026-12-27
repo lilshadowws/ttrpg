@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState } fro
 import { requestSpec, type RollResult } from '@/core/dice';
 import { collection } from '@/core/storage';
 import type { Character, CharacterSheetState } from '@/core/types/character';
-import type { DerivedSheet, RollSpec, Ruleset, Vital } from '@/rules/types';
+import type { Choices, DerivedSheet, RollSpec, Ruleset, Vital } from '@/rules/types';
 import { toast } from '@/ui';
 
 export type Edge = '-1' | '0' | '1';
@@ -19,6 +19,8 @@ export interface SheetTools {
   roll(spec: RollSpec): Promise<RollResult>;
   edge: Edge;
   setEdge(edge: Edge): void;
+  /** Saves new answers, for example other spells after a rest. */
+  rechoose(choices: Choices): void;
 }
 
 export const SheetContext = createContext<SheetTools | null>(null);
@@ -63,13 +65,14 @@ export function useSoloSheet(character: Character, ruleset: Ruleset): SheetTools
   const latest = useRef(character);
   if (latest.current.id !== character.id || character.updatedAt >= latest.current.updatedAt) latest.current = character;
 
-  const patch = useCallback((change: Partial<CharacterSheetState>) => {
-    const next = { ...latest.current, sheet: mergeSheet(latest.current.sheet, change), updatedAt: Date.now() };
+  const save = useCallback((next: Character) => {
     latest.current = next;
     collection<Character>('characters')
       .put(next)
       .catch(() => toast({ text: 'This change could not be saved on this device.', tone: 'bad' }));
   }, []);
+  const patch = useCallback((change: Partial<CharacterSheetState>) => save({ ...latest.current, sheet: mergeSheet(latest.current.sheet, change), updatedAt: Date.now() }), [save]);
+  const rechoose = useCallback((choices: Choices) => save({ ...latest.current, choices, updatedAt: Date.now() }), [save]);
 
   const roll = useCallback(
     async (spec: RollSpec) => {
@@ -85,10 +88,16 @@ export function useSoloSheet(character: Character, ruleset: Ruleset): SheetTools
     },
     [character.id, character.name, edge, patch, sheet],
   );
-  return useMemo(() => ({ character, ruleset, sheet, editable: true, patch, roll, edge, setEdge }), [character, ruleset, sheet, patch, roll, edge]);
+  return useMemo(() => ({ character, ruleset, sheet, editable: true, patch, rechoose, roll, edge, setEdge }), [character, ruleset, sheet, patch, rechoose, roll, edge]);
 }
 
 /** Vitals that are spell slots stand beside the spells, not beside the wounds. */
 export const isSlot = (vital: Vital) => /^(spell-)?slots?-/.test(vital.id) || /slots?$/i.test(vital.id.replace(/^armou?r.*/, ''));
 
 export const statsOf = (sheet: DerivedSheet): Record<string, string> => Object.fromEntries(sheet.stats.map((stat) => [stat.id, stat.value]));
+
+/** The one that counts for staying on your feet. */
+export const mainVital = (sheet: DerivedSheet): Vital | undefined => sheet.vitals.find((vital) => /^(hp|hit-?points|hearts|health)$/.test(vital.id)) ?? sheet.vitals[0];
+
+/** Starts at nothing and has no real limit, such as temporary Hit Points. */
+export const isOpen = (vital: Vital) => vital.style === 'pool' && vital.start === 0 && vital.max >= 50;

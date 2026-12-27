@@ -80,7 +80,7 @@ export function DiceLine({ result, look, size = 40, most = 16, center }: { resul
 /** What was rolled and what it means, on a card of paper. */
 export function ResultCard({ result, look, who, color, onClose, children, className }: { result: RollResult; look?: CollectionLook | null; who?: string; color?: string; onClose?: () => void; children?: ReactNode; className?: string }) {
   const { outcome, request } = result;
-  const name = who ?? request.actorName;
+  const name = request.actorName ?? who;
   const label = request.label ?? (request.kind === 'formula' ? result.formula : capital(request.kind));
   if (result.hidden) {
     return (

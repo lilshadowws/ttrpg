@@ -282,6 +282,7 @@
   font-weight: 600;
   line-height: 0.98;
   letter-spacing: 0.002em;
+  font-variant-numeric: lining-nums;
 }
 /* Numbers that line up and do not jump when they change. */
 @utility nums {

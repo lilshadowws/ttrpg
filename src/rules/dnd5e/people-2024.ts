@@ -110,7 +110,7 @@ interface Past {
   source: 'srd' | 'app';
 }
 
-const PASTS: Past[] = [
+export const PASTS: Past[] = [
   { id: 'acolyte', name: 'Acolyte', summary: 'You grew up in a temple, between candles and prayers.', abilities: 'int wis cha', feat: 'magic-initiate', list: 'cleric', skills: 'insight religion', tool: 'calligraphers-supplies', items: 'calligraphers-supplies, book, amulet, parchment*10, robe', gold: 8, source: 'srd' },
   { id: 'criminal', name: 'Criminal', summary: 'You learned to be quick, quiet and gone.', abilities: 'dex con int', feat: 'alert', skills: 'sleight-of-hand stealth', tool: 'thieves-tools', items: 'dagger*2, thieves-tools, crowbar, pouch*2, clothes-travelers', gold: 16, source: 'srd' },
   { id: 'sage', name: 'Sage', summary: 'You spent years among books, scrolls and odd questions.', abilities: 'con int wis', feat: 'magic-initiate', list: 'wizard', skills: 'arcana history', tool: 'calligraphers-supplies', items: 'quarterstaff, calligraphers-supplies, book, parchment*8, robe', gold: 8, source: 'srd' },

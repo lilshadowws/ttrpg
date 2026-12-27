@@ -29,7 +29,7 @@ export const armorWords = (ids: Iterable<string>) => [...ids].map((id) => ARMOR[
 export const weaponWords = (ids: readonly string[], nameOf: (id: string) => string) => ids.map((id) => WEAPONS[id] ?? nameOf(id));
 
 /** Headings in the rules that only say "you choose something here". The app asks the question itself. */
-const EMPTY = /^(Ability Score Improvement|Epic Boon|.* Subclass|Subclass Feature)$/;
+const EMPTY = /^(Ability Score Improvement|Epic Boon|.* Subclass|Subclass Feature|Primal Path|Bard College|Divine Domain|Druid Circle|Martial Archetype|Monastic Tradition|Sacred Oath|Ranger Archetype|Roguish Archetype|Sorcerous Origin|Otherworldly Patron|Arcane Tradition)$/;
 
 function featuresOf(row: PlainClass | undefined): Feature[] {
   return (row?.f ?? []).filter((entry) => !EMPTY.test(entry.n)).map((entry) => ({ id: entry.id, name: entry.n, text: entry.t, level: entry.l[0] ?? 1, source: row?.n }));

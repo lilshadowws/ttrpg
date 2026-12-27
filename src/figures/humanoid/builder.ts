@@ -214,6 +214,11 @@ export interface HumanoidFigure extends Figure {
   face?: Mesh;
   /** Writes the middle of the head in world space and returns how high the head is, for close-ups. */
   headPoint(target: Vector3): number;
+  /**
+   * How far the figure reaches as it stands now, with everything it holds: up from the ground and out from the middle,
+   * before the scale of its group. `height` is only the body. For cameras.
+   */
+  reach(): { top: number; radius: number };
 }
 
 export function isHumanoid(figure: Figure): figure is HumanoidFigure {
@@ -365,6 +370,21 @@ export async function buildHumanoid(
         .set(skull[0] - headAt[0], skull[1] - headAt[1], skull[2] - headAt[2])
         .applyMatrix4(bone.matrixWorld);
       return headH * bone.getWorldScale(new Vector3()).y;
+    },
+    reach() {
+      const { mesh } = sculpture;
+      const points = mesh.geometry.getAttribute('position');
+      const at = new Vector3();
+      let top = 0;
+      let radius = 0;
+      mesh.updateWorldMatrix(true, true);
+      // Every seventh point is close enough, and quick.
+      for (let i = 0; i < points.count; i += 7) {
+        mesh.applyBoneTransform(i, at.fromBufferAttribute(points, i));
+        top = Math.max(top, at.y);
+        radius = Math.max(radius, Math.hypot(at.x, at.z));
+      }
+      return { top, radius };
     },
     update(delta, time) {
       if (disposed) return;
