@@ -184,6 +184,7 @@ function OrderDialog({ onClose }: { onClose: () => void }) {
   const [out, setOut] = useState<string[]>([]);
   const inPlay = entries.filter((entry) => !out.includes(entry.id));
   const base = ruleset.play.initiative;
+  const lowFirst = ruleset.play.initiativeOrder === 'low';
 
   const specFor = (entry: TurnEntry): RollSpec | undefined => {
     if (!base) return undefined;
@@ -211,7 +212,7 @@ function OrderDialog({ onClose }: { onClose: () => void }) {
   const missing = inPlay.filter((entry) => numbers[entry.id] === undefined).length;
   const start = () => {
     const order = inPlay.map((entry) => ({ ...entry, initiative: numbers[entry.id] ?? 0 }));
-    void dispatch({ type: 'turns/setOrder', payload: turns.running ? { order, mode: turns.mode } : { order, mode: 'initiative', activeId: null, round: 1 } });
+    void dispatch({ type: 'turns/setOrder', payload: turns.running ? { order, mode: turns.mode, lowFirst } : { order, mode: 'initiative', activeId: null, round: 1, lowFirst } });
     onClose();
   };
 
@@ -220,7 +221,7 @@ function OrderDialog({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title="Who goes first?"
-      description="Roll for everyone at once, let each player roll, or type in what real dice show. High numbers go first."
+      description={`Roll for everyone at once, let each player roll, or type in what real dice show. ${lowFirst ? 'Low' : 'High'} numbers go first.`}
       actions={
         <>
           <Button icon={Shuffle} onClick={() => void rollRest()} disabled={!missing || !base}>

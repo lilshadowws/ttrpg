@@ -335,6 +335,8 @@ export interface RestMove {
   gives: { vital: string; amount: 'all' | 'same' | number | RollSpec }[];
   /** What it uses up: a Hit Die, one of the vitals of the sheet. */
   cost?: { vital: string; amount: number };
+  /** May be done for somebody else in the party instead. */
+  friend?: true;
 }
 
 export interface Vital {
@@ -454,7 +456,14 @@ export interface PlayRules {
   /** Table-wide counters, such as the GM's Fear or a doom clock. */
   tableResources: { id: string; label: string; owner: 'game-master' | 'party'; start: number; max: number; help: string }[];
   /** `restores` names everything that comes back by itself, in the words of `Refresh`. */
-  rests: { id: string; label: string; help: string; restores: Refresh[] }[];
+  rests: {
+    id: string;
+    label: string;
+    help: string;
+    restores: Refresh[];
+    /** What the table itself gets when the whole party rests: Fear for the game master. */
+    gains?: { resource: string; amount: number | RollSpec; perHero?: number }[];
+  }[];
   difficulties: { label: string; value: number }[];
   /** What a player can do on a turn, as short cards. */
   actions: { id: string; name: string; summary: string; text: string }[];
@@ -543,7 +552,16 @@ export interface Scene {
   /** For the game master only. Markdown. */
   notes: string;
   /** Rolls that are likely to come up. */
-  checks: { label: string; when: string; roll: RollSpec; success: string; failure: string }[];
+  checks: {
+    label: string;
+    when: string;
+    /** The id of a trait or skill of the sheet. The hero who tries rolls it with their own numbers. */
+    trait?: string;
+    /** Used as it is without a `trait`. With one, only its target or its modifier counts. */
+    roll: RollSpec;
+    success: string;
+    failure: string;
+  }[];
   /** Who stands on the board. `perHero` adds one for that many heroes: 1 = one each, 2 = one for every two. */
   foes: { entity: string; count: number; perHero?: number; note?: string }[];
   /** Words for finding a preset board: "tavern", "river", "graveyard". */

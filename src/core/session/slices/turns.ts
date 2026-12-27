@@ -30,11 +30,13 @@ export interface TurnsState {
   round: number;
   order: TurnEntry[];
   activeId: Id | null;
+  /** In some games the lowest initiative goes first. */
+  lowFirst?: boolean;
 }
 
 export interface TurnsActions {
   /** Starts or replaces the order. Keeps the active entry when it is still there. */
-  'turns/setOrder': { order: TurnEntry[]; mode?: TurnMode; activeId?: Id | null; round?: number };
+  'turns/setOrder': { order: TurnEntry[]; mode?: TurnMode; activeId?: Id | null; round?: number; lowFirst?: boolean };
   'turns/setMode': { mode: TurnMode };
   /** Adds an entry or changes one with the same id. */
   'turns/put': { entry: TurnEntry };
@@ -54,11 +56,14 @@ declare module '@/core/session/types' {
   }
 }
 
-const sorted = (order: TurnEntry[]) =>
-  order
+/** By initiative. Whoever has no number yet comes last, and on a tie the old order stays. */
+function sorted(order: TurnEntry[], lowFirst = false): TurnEntry[] {
+  const place = ({ initiative }: TurnEntry) => (initiative === undefined ? Infinity : lowFirst ? initiative : -initiative);
+  return order
     .map((entry, index) => ({ entry, index }))
-    .sort((a, b) => (b.entry.initiative ?? -Infinity) - (a.entry.initiative ?? -Infinity) || a.index - b.index)
+    .sort((a, b) => (place(a.entry) === place(b.entry) ? a.index - b.index : place(a.entry) - place(b.entry)))
     .map(({ entry }) => entry);
+}
 
 function step(slice: TurnsState, direction: 1 | -1): TurnsState {
   const { order, activeId } = slice;
@@ -92,14 +97,15 @@ export const turnsSlice: Slice<TurnsState> = {
     switch (known.type) {
       case 'turns/setOrder': {
         const mode = known.payload.mode ?? slice.mode;
-        const order = mode === 'initiative' ? sorted(known.payload.order) : known.payload.order;
+        const lowFirst = known.payload.lowFirst ?? slice.lowFirst;
+        const order = mode === 'initiative' ? sorted(known.payload.order, lowFirst) : known.payload.order;
         const wanted = known.payload.activeId === undefined ? slice.activeId : known.payload.activeId;
         const activeId = order.some((entry) => entry.id === wanted)
           ? wanted
           : mode === 'initiative' && order.length
             ? order[0].id
             : null;
-        return { mode, order, activeId, running: true, round: known.payload.round ?? Math.max(1, slice.round) };
+        return { mode, order, activeId, running: true, round: known.payload.round ?? Math.max(1, slice.round), ...(lowFirst ? { lowFirst } : {}) };
       }
       case 'turns/setMode':
         return slice.mode === known.payload.mode ? slice : { ...slice, mode: known.payload.mode };
@@ -107,7 +113,7 @@ export const turnsSlice: Slice<TurnsState> = {
         const { entry } = known.payload;
         const exists = slice.order.some((old) => old.id === entry.id);
         const order = exists ? slice.order.map((old) => (old.id === entry.id ? entry : old)) : [...slice.order, entry];
-        return { ...slice, order: slice.mode === 'initiative' ? sorted(order) : order };
+        return { ...slice, order: slice.mode === 'initiative' ? sorted(order, slice.lowFirst) : order };
       }
       case 'turns/remove': {
         const index = slice.order.findIndex((entry) => entry.id === known.payload.id);

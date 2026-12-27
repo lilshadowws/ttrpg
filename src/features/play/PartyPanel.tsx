@@ -1,23 +1,22 @@
 import { BedDouble, MoreHorizontal, Plus, UserPlus, Wifi, WifiOff } from 'lucide-react';
 import { useState } from 'react';
-import { newId } from '@/core/ids';
 import { dispatch, useSession, type Participant } from '@/core/session';
 import { sliceOf } from '@/core/session/engine';
 import { collection, useCollection } from '@/core/storage';
 import type { Character } from '@/core/types/character';
-import type { PlayRules } from '@/rules/types';
 import { Button, Card, confirm, cx, Dialog, EmptyState, LinkButton, Menu, toast, type MenuItem } from '@/ui';
 import { useTable } from './context';
 import { charactersOf, mayEdit, peopleOf } from './lib';
 import { ConditionTags, PanelTitle, Portrait, VitalMeter } from './parts';
-import { planRest, takeRest } from './rest';
+import type { Rest } from './rest';
+import { RestDialog } from './RestDialog';
 
 /** The heroes at the table with what everyone needs to see: how they are doing. */
 export function PartyPanel() {
   const { isGm, ruleset } = useTable();
   const session = useSession()!;
   const [adding, setAdding] = useState<{ ownerId: string | null } | null>(null);
-  const [resting, setResting] = useState<PlayRules['rests'][number] | null>(null);
+  const [resting, setResting] = useState<Rest | null>(null);
   const people = peopleOf(session);
   const free = charactersOf(session, null);
   const anyone = Object.keys(sliceOf(session, 'characters')).length > 0;
@@ -146,51 +145,6 @@ function HeroCard({ character }: { character: Character }) {
         </div>
       )}
     </Card>
-  );
-}
-
-/** Shows what a rest gives back before anything changes. */
-function RestDialog({ rest, onClose }: { rest: PlayRules['rests'][number]; onClose: () => void }) {
-  const { ruleset, viewer } = useTable();
-  const session = useSession()!;
-  const plan = planRest(session, ruleset, rest);
-  const go = async () => {
-    onClose();
-    const undo = await takeRest(plan, rest, viewer.id, newId());
-    toast({
-      text: `${rest.label} done`,
-      tone: 'good',
-      ...(undo && { action: { label: 'Undo', run: () => void (undo() || toast('Other things have happened since. Use Undo at the top.')) } }),
-    });
-  };
-  return (
-    <Dialog
-      open
-      size="sm"
-      onClose={onClose}
-      title={rest.label}
-      description={rest.help}
-      actions={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="primary" onClick={() => void go()}>
-            Rest now
-          </Button>
-        </>
-      }
-    >
-      <h3 className="font-semibold">What comes back by itself</h3>
-      <dl className="mt-2 grid gap-2">
-        {plan.lines.map((line) => (
-          <div key={line.characterId} className="flex gap-4">
-            <dt className="w-36 shrink-0 truncate text-soft">{line.name}</dt>
-            <dd>{line.back.join(', ') || 'Nothing is missing'}</dd>
-          </div>
-        ))}
-      </dl>
-    </Dialog>
   );
 }
 
