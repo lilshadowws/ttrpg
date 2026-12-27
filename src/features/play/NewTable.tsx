@@ -1,16 +1,18 @@
-import { Plus, Shuffle, Trash2, UserRound } from 'lucide-react';
-import { useState } from 'react';
+import { Plus, Shuffle, Trash2, UserRound, WandSparkles } from 'lucide-react';
+import { Suspense, useState, type ReactNode } from 'react';
 import { GiCrown } from 'react-icons/gi';
 import { useNavigate } from 'react-router';
 import { randomInt } from '@/core/random';
 import { createSessionState, startLocalSession, type SessionState } from '@/core/session';
 import type { CharactersState } from '@/core/session';
 import { newId } from '@/core/ids';
-import { useCollection, usePref } from '@/core/storage';
+import { useRuleset } from '@/core/game';
+import { collection, useCollection, usePref } from '@/core/storage';
 import type { Character } from '@/core/types/character';
-import { loadRuleset } from '@/rules';
-import type { GameMeta } from '@/rules/types';
+import type { Adventure, GameMeta } from '@/rules/types';
 import { Button, ColorField, cx, Dialog, Field, IconButton, Popover, Select, TextInput, toast } from '@/ui';
+import { firstStep } from './adventure';
+import { readyCharacter } from './heroes';
 import { freeColor, SEAT_COLORS, tableName } from './lib';
 import { Portrait } from './parts';
 
@@ -22,33 +24,59 @@ interface Seat {
 }
 
 const pick = randomInt;
+/** Marks a hero from the adventure in the list of characters, where the others are ids from the library. */
+const READY = 'ready:';
 
-/** Everything needed to start: a name, who runs the game, and who plays whom. */
-export function NewTable({ game, open, onClose }: { game: GameMeta; open: boolean; onClose: () => void }) {
-  return open ? <Form game={game} onClose={onClose} /> : null;
+/** Everything needed to start: what to play, who runs the game, and who plays whom. */
+export function NewTable({ game, open, adventure, onClose }: { game: GameMeta; open: boolean; adventure?: string; onClose: () => void }) {
+  return open ? (
+    <Suspense fallback={null}>
+      <Form game={game} first={adventure} onClose={onClose} />
+    </Suspense>
+  ) : null;
 }
 
-function Form({ game, onClose }: { game: GameMeta; onClose: () => void }) {
+function Form({ game, first, onClose }: { game: GameMeta; first?: string; onClose: () => void }) {
   const navigate = useNavigate();
+  const ruleset = useRuleset(game.id);
+  const adventures = ruleset.adventures ?? [];
+  const [adventureId, setAdventureId] = useState(first ?? '');
+  const adventure = adventures.find((one) => one.id === adventureId);
+  const heroes = adventure?.heroes ?? [];
   const library = (useCollection<Character>('characters') ?? []).filter((character) => character.gameId === game.id);
   const [myName, setMyName] = usePref('player.name', '');
-  const [name, setName] = useState(() => tableName(pick));
+  const [name, setName] = useState(() => adventure?.name ?? tableName(pick));
+  // A name that came by itself changes along with the adventure, a name somebody typed stays.
+  const [named, setNamed] = useState(false);
   const [gmColor, setGmColor] = useState(SEAT_COLORS[7]!);
   const [busy, setBusy] = useState(false);
   const [seats, setSeats] = useState<Seat[]>(() => [
     { id: newId(8), name: '', color: SEAT_COLORS[0]!, characterId: '' },
     { id: newId(8), name: '', color: SEAT_COLORS[1]!, characterId: '' },
   ]);
+  const choose = (next: Adventure | undefined) => {
+    setAdventureId(next?.id ?? '');
+    if (!named) setName(next?.name ?? tableName(pick));
+    setSeats((all) => all.map((seat) => (seat.characterId.startsWith(READY) ? { ...seat, characterId: '' } : seat)));
+  };
+  const fill = () => {
+    const taken = new Set(seats.map((seat) => seat.characterId));
+    const free = heroes.map((hero) => READY + hero.id).filter((id) => !taken.has(id));
+    setSeats((all) => all.map((seat) => (seat.characterId ? seat : { ...seat, characterId: free.shift() ?? '' })));
+  };
   const change = (id: string, patch: Partial<Seat>) => setSeats((all) => all.map((seat) => (seat.id === id ? { ...seat, ...patch } : seat)));
 
   const start = async () => {
     setBusy(true);
     try {
-      const ruleset = await loadRuleset(game.id);
-      const people = seats.map((seat, index) => {
-        const character = library.find((one) => one.id === seat.characterId);
-        return { seat, character, name: seat.name.trim() || character?.playerName || character?.name || `Player ${index + 1}` };
-      });
+      const people = await Promise.all(
+        seats.map(async (seat, index) => {
+          const ready = heroes.find((one) => READY + one.id === seat.characterId);
+          const character = ready ? await readyCharacter(ruleset, ready, seat.color) : library.find((one) => one.id === seat.characterId);
+          if (ready && character) await collection<Character>('characters').put(character);
+          return { seat, character, name: seat.name.trim() || character?.playerName || `Player ${index + 1}` };
+        }),
+      );
       const state = createSessionState({
         gameId: game.id,
         name: name.trim() || tableName(pick),
@@ -65,6 +93,7 @@ function Form({ game, onClose }: { game: GameMeta; onClose: () => void }) {
           characters,
           turns: { mode: ruleset.play.turns, running: false, round: 0, order: [], activeId: null },
           counters: { values: Object.fromEntries(ruleset.play.tableResources.map((one) => [one.id, one.start])), clocks: {} },
+          ...(adventure ? { gm: { notes: '', extra: { adventure: firstStep(adventure) } } } : {}),
         },
       };
       await startLocalSession(ready);
@@ -94,9 +123,32 @@ function Form({ game, onClose }: { game: GameMeta; onClose: () => void }) {
       }
     >
       <div className="grid gap-7">
+        {adventures.length > 0 && (
+          <div role="radiogroup" aria-label="What do you play?">
+            <h3 className="font-semibold">What do you play?</h3>
+            <div className="mt-2 grid gap-2 md:grid-cols-2">
+              <Story chosen={!adventure} title="Your own story" onChoose={() => choose(undefined)}>
+                You think of a place, people and trouble. The app helps with boards, foes and ideas.
+              </Story>
+              {adventures.map((one) => (
+                <Story key={one.id} chosen={one.id === adventure?.id} title={one.name} note={`${one.players} players, about ${hours(one.minutes)}`} onChoose={() => choose(one)}>
+                  {one.summary}
+                </Story>
+              ))}
+            </div>
+          </div>
+        )}
+
         <Field label="Name of the table" hint="So you find it again next week.">
           <div className="flex gap-2">
-            <TextInput value={name} onChange={(event) => setName(event.target.value)} maxLength={60} />
+            <TextInput
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value);
+                setNamed(true);
+              }}
+              maxLength={60}
+            />
             <IconButton icon={Shuffle} label="Another name" variant="secondary" onClick={() => setName(tableName(pick))} />
           </div>
         </Field>
@@ -135,7 +187,13 @@ function Form({ game, onClose }: { game: GameMeta; onClose: () => void }) {
                     onChange={(characterId) => change(seat.id, { characterId })}
                     options={[
                       { value: '', label: 'Choose a character later' },
-                      ...library.map((one) => ({ value: one.id, label: one.headline ? `${one.name}, ${one.headline}` : one.name, disabled: taken.includes(one.id) })),
+                      ...heroes.map((one) => ({ value: READY + one.id, label: `${one.name}. ${one.pitch}`, disabled: taken.includes(READY + one.id), group: 'Ready heroes' })),
+                      ...library.map((one) => ({
+                        value: one.id,
+                        label: one.headline ? `${one.name}, ${one.headline}` : one.name,
+                        disabled: taken.includes(one.id),
+                        ...(heroes.length ? { group: 'Your characters' } : {}),
+                      })),
                     ]}
                   />
                   <IconButton icon={Trash2} label="Remove this player" onClick={() => setSeats((all) => all.filter((other) => other.id !== seat.id))} disabled={seats.length < 2} />
@@ -152,7 +210,12 @@ function Form({ game, onClose }: { game: GameMeta; onClose: () => void }) {
             >
               Add a player
             </Button>
-            {!library.length && <p className="text-sm text-faint">You have no {game.name} characters yet. You can make them later and bring them to the table.</p>}
+            {heroes.length > 0 && seats.some((seat) => !seat.characterId) && (
+              <Button size="sm" icon={WandSparkles} onClick={fill}>
+                Give everyone a ready hero
+              </Button>
+            )}
+            {!library.length && !heroes.length && <p className="text-sm text-faint">You have no {game.name} characters yet. You can make them later and bring them to the table.</p>}
           </div>
         </div>
       </div>
@@ -160,7 +223,25 @@ function Form({ game, onClose }: { game: GameMeta; onClose: () => void }) {
   );
 }
 
-function SeatColor({ color, onChange, icon }: { color: string; onChange: (color: string) => void; icon: React.ReactNode }) {
+const hours = (minutes: number) => (minutes < 60 ? `${minutes} minutes` : `${Math.round(minutes / 30) / 2} hours`.replace('.5', '½'));
+
+function Story({ chosen, title, note, onChoose, children }: { chosen: boolean; title: string; note?: string; onChoose: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={chosen}
+      onClick={onChoose}
+      className={cx('rounded-card p-4 text-left transition-colors', chosen ? 'bg-accent text-accent-ink' : 'bg-raised hover:bg-line')}
+    >
+      <span className="block font-display text-2xl">{title}</span>
+      <span className={cx('mt-1 block text-sm', chosen ? 'opacity-90' : 'text-soft')}>{children}</span>
+      {note && <span className={cx('mt-1 block text-sm', chosen ? 'opacity-90' : 'text-faint')}>{note}</span>}
+    </button>
+  );
+}
+
+function SeatColor({ color, onChange, icon }: { color: string; onChange: (color: string) => void; icon: ReactNode }) {
   return (
     <Popover
       label="Colour"
