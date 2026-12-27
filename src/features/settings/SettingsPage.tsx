@@ -8,9 +8,11 @@ import { packContents, packs } from '@/core/packs';
 import { setBackend } from '@/core/session';
 import { useCollection, usePref } from '@/core/storage';
 import { BACKUP_EXTENSION, eraseEverything, removeUnusedPictures, writeBackup } from '@/core/storage/backup';
+import { useVolume } from '@/features/dice/prefs';
 import { ConnectionSettings } from '@/features/online/ConnectionSettings';
+import { useAmbienceVolume } from '@/features/play/volume';
 import { getQualityChoice, QUALITY_PREF, type QualityChoice } from '@/three/quality';
-import { Button, confirm, Field, GameTag, IconButton, LinkButton, Menu, Page, PageHeader, ProgressBar, Segmented, Select, Switch, toast } from '@/ui';
+import { Button, confirm, Field, GameTag, IconButton, LinkButton, Menu, Page, PageHeader, ProgressBar, Segmented, Select, Slider, Switch, toast } from '@/ui';
 import { choosePack } from './PackNotice';
 
 /** Everything that is about this device and not about a game. */
@@ -20,6 +22,7 @@ export default function SettingsPage() {
       <PageHeader title="Settings">These count for this device only. There is no account, and your things stay in this browser.</PageHeader>
       <div className="mt-8 grid gap-6">
         <Look />
+        <Sounds />
         <Things />
         <Packs />
         <ConnectionSettings />
@@ -98,6 +101,23 @@ function Look() {
         </Field>
       </div>
       <Switch checked={comfort.contrast} onChange={(contrast) => setComfort({ contrast })} label="Stronger contrast" hint="No pale text, and clear lines around everything" />
+    </Section>
+  );
+}
+
+function Sounds() {
+  const [dice, setDice] = useVolume();
+  const [scene, setScene] = useAmbienceVolume();
+  return (
+    <Section title="Sound" hint="Each person at an online table sets their own volume.">
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Field label="Dice">
+          <Slider value={dice} onChange={setDice} step={0.05} />
+        </Field>
+        <Field label="Sound of the scene" hint="Rain, a tavern, a forest: whatever the game master chooses.">
+          <Slider value={scene} onChange={setScene} step={0.05} />
+        </Field>
+      </div>
     </Section>
   );
 }

@@ -47,7 +47,20 @@ function pagesOf(ruleset: Ruleset, choices: Choices): Page[] {
 }
 
 /** Makes a new hero or changes a saved one: questions on the left, the hero on the table, explanations on the right. */
-export function HeroMaker({ game, ruleset, old, firstPage }: { game: GameMeta; ruleset: Ruleset; old?: { character: Character; draft: Draft }; firstPage?: string }) {
+export function HeroMaker({
+  game,
+  ruleset,
+  old,
+  firstPage,
+  then,
+}: {
+  game: GameMeta;
+  ruleset: Ruleset;
+  old?: { character: Character; draft: Draft };
+  firstPage?: string;
+  /** Where to go with the finished hero, such as back to a table. `:id` stands for the hero. */
+  then?: string;
+}) {
   const navigate = useNavigate();
   const root = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -167,7 +180,7 @@ export function HeroMaker({ game, ruleset, old, firstPage }: { game: GameMeta; r
       const saved = await collection<Character>('characters').put(toCharacter(ready, ruleset, old?.character));
       if (!old) setPref(waitingKey(game.id), null);
       toast({ text: old ? `${saved.name} is saved.` : `${saved.name} is ready to play.`, tone: 'good' });
-      void navigate(`/characters/${saved.id}`);
+      void navigate(then ? then.replaceAll(':id', saved.id) : `/characters/${saved.id}`);
     } catch (error) {
       console.error(error);
       toast({ text: 'The hero could not be saved. Is this device out of space?', tone: 'bad' });
@@ -176,8 +189,8 @@ export function HeroMaker({ game, ruleset, old, firstPage }: { game: GameMeta; r
   };
 
   const wide = box.width >= 1000;
-  const leftWidth = !draft || !wide ? 0 : Math.round(Math.min(760, Math.max(520, box.width * 0.47)));
-  const rightWidth = !draft || box.width < 1240 ? 0 : 340;
+  const leftWidth = !draft || !wide ? 0 : Math.round(Math.min(780, Math.max(500, box.width * 0.44)));
+  const rightWidth = !draft || box.width < 1180 ? 0 : Math.round(Math.min(380, Math.max(300, box.width * 0.24)));
   const spec = useMemo(() => (draft ? figureSpec(draft.look) : null), [draft]);
   const shown: StageHero[] = draft && spec ? [{ id: stageId, spec, color: draft.color }] : heroes.map((hero) => ({ id: hero.id, spec: hero.spec, color: hero.draft.color }));
   const look = draft?.look;
@@ -328,7 +341,7 @@ export function HeroMaker({ game, ruleset, old, firstPage }: { game: GameMeta; r
           </Button>
         ) : (
           <Button variant="primary" icon={Check} disabled={saving} onClick={() => void save()}>
-            {saving ? 'Saving' : 'Save hero'}
+            {saving ? 'Saving' : then ? 'Save and go to the table' : 'Save hero'}
           </Button>
         )}
       </footer>

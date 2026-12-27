@@ -16,6 +16,8 @@ export interface ReadyHero {
   easy: boolean;
   draft: Draft;
   spec: FigureSpec;
+  /** With this seed `characterFrom` makes the very same hero. */
+  seed: number;
 }
 
 const RING = ['#e0574f', '#3f8fd6', '#46a36b', '#e09f2d'];
@@ -48,6 +50,7 @@ function finish(ruleset: Ruleset, choices: Choices, seed: number, index: number,
     easy: role?.beginner?.difficulty === 1,
     draft: { ...draft, name },
     spec: figureSpec(draft.look),
+    seed,
   };
 }
 
