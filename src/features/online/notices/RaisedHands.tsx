@@ -72,8 +72,11 @@ export function RaisedHands() {
             <Hand size={13} />
           </span>
         </span>
-        <p className="min-w-0 flex-1 truncate font-semibold">
-          {person.name} <span className="font-normal text-soft">{entry ? 'asks for the spotlight' : 'raises a hand'}</span>
+        <p className="min-w-0 flex-1 leading-tight">
+          <span className="block truncate font-semibold">{person.name}</span>{' '}
+          <span className="block text-sm text-soft">
+            {entry ? 'asks for the spotlight' : 'raises a hand'}
+          </span>
         </p>
         {entry && (
           <Button

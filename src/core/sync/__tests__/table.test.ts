@@ -425,6 +425,29 @@ describe('an online table', () => {
     await arrive('Mia', { key: mia.key });
   });
 
+  it('also sends somebody home who is taken off the list, but lets them join again', async () => {
+    const { clock, host, arrive } = setUp();
+    const mia = await arrive('Mia');
+    const tom = await arrive('Tom');
+    const me = mia.backend.getViewer().id;
+    const remove = { type: 'session/removeParticipant', payload: { id: me } } as const;
+    void host.dispatch(remove);
+    await clock.run(500);
+    expect(mia.connection.phase).toEqual({ at: 'ended', why: 'removed' });
+    expect(host.getGuests().map((guest) => guest.name)).toEqual(['Tom']);
+    expect(tom.connection.phase.at).toBe('in');
+    expect(host.removedCount).toBe(0);
+    // Taken back, the seat is theirs again.
+    host.undo();
+    const again = await arrive('Mia', { key: mia.key });
+    expect(again.backend.getViewer().id).toBe(me);
+    void host.dispatch(remove);
+    await clock.run(500);
+    const later = await arrive('Mia', { key: mia.key });
+    expect(later.backend.getViewer().id).not.toBe(me);
+    expect(people(host.getState()).map((one) => one.name)).toEqual(['Greta', 'Tom', 'Mia']);
+  });
+
   it('gives a player the seat that was prepared for them', async () => {
     const { host, arrive } = setUp();
     void host.dispatch({

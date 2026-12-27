@@ -72,15 +72,13 @@ function ChangedAtHome() {
   ));
 }
 
-/** Somebody left the table to make a character, and now it is done. */
+/** Somebody made a character while they are at the table, and did not start from there. */
 function JustMade() {
   const { pathname } = useLocation();
   const session = useSession();
   const atTable = useSlice('characters');
   const library = useCollection<Character>('characters');
-  const navigate = useNavigate();
   const [known, setKnown] = useState<ReadonlySet<string> | null>(null);
-  const [busy, setBusy] = useState(false);
   const ids = useMemo(() => library?.map((character) => character.id), [library]);
   useEffect(() => {
     if (ids && !known) setKnown(new Set(ids));
@@ -92,33 +90,62 @@ function JustMade() {
       character.gameId === session.gameId && !known.has(character.id) && !atTable[character.id],
   );
   if (!fresh) return null;
-  const settled = () => setKnown(new Set(known).add(fresh.id));
+  return (
+    <BringIt
+      key={fresh.id}
+      character={fresh}
+      table={session}
+      onSettled={() => setKnown(new Set(known).add(fresh.id))}
+    />
+  );
+}
+
+/** Most characters that are made for this table come to it by themselves, a moment after they are saved. */
+const ON_ITS_WAY = 2_500;
+
+function BringIt({
+  character,
+  table,
+  onSettled,
+}: {
+  character: Character;
+  table: { id: string; name: string };
+  onSettled: () => void;
+}) {
+  const navigate = useNavigate();
+  const [waited, setWaited] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(true), ON_ITS_WAY);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!waited) return null;
   const bring = async () => {
     setBusy(true);
-    const verdict = await bringCharacter(fresh);
+    const verdict = await bringCharacter(character);
     setBusy(false);
     if (!verdict.ok) {
       toast({ text: verdict.reason, tone: 'bad' });
       return;
     }
-    settled();
-    void navigate(`/play/${session.id}`);
+    onSettled();
+    void navigate(`/play/${table.id}`);
   };
   return (
     <CharacterNote
-      character={fresh}
+      character={character}
       actions={
         <>
           <Button size="sm" variant="primary" disabled={busy} onClick={() => void bring()}>
             Bring to the table
           </Button>
-          <Button size="sm" variant="ghost" onClick={settled}>
+          <Button size="sm" variant="ghost" onClick={onSettled}>
             Not now
           </Button>
         </>
       }
     >
-      {`${fresh.name} is ready. Do you want to play them at ${session.name}?`}
+      {`${character.name} is ready. Do you want to play them at ${table.name}?`}
     </CharacterNote>
   );
 }
