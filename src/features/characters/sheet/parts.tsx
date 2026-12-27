@@ -7,6 +7,7 @@ import type { DerivedSheet, Feature, RollSpec, RuleOption, Vital } from '@/rules
 import { Button, cx, Disclosure, Explain, IconButton, Markdown, NumberStepper, Pips, Popover, Segmented, TextArea, TextInput } from '@/ui';
 import { keyFacts } from '../creator/facets';
 import { isName, shownValue } from '../model';
+import { SourceNote, sourceOf } from '../Source';
 import { AgainButton } from './Again';
 import { isOpen, isSlot, mainVital, useSheet, vitalNow } from './state';
 
@@ -277,6 +278,7 @@ export function Features({ open }: { open?: boolean }) {
         return (
           <Disclosure key={feature.id} open={open} title={feature.name} aside={left !== undefined ? `${left} left` : feature.source} className="py-0.5">
             <Markdown small>{feature.text}</Markdown>
+            <SourceNote reference={feature.reference} className="mt-1.5" />
             {(feature.uses || feature.roll) && (
               <div className="mt-2.5 flex flex-wrap items-center gap-3">
                 {feature.roll && <RollButton spec={feature.roll}>Roll {feature.roll.notation}</RollButton>}
@@ -346,6 +348,7 @@ function Group({ group }: { group: PowerGroup }) {
           <Markdown small>{feature.text}</Markdown>
         </div>
       ))}
+      <SourceNote reference={sourceOf(ruleset, group.collection, option)} className="mt-1.5" />
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
         {group.rolls?.[option.id]?.map((spec, i) => (
           <RollButton key={i} spec={spec} main={i === 0}>
@@ -440,7 +443,7 @@ export function Things() {
       <ul>
         {sheet.inventory.map((item, i) => {
           const key = item.id ?? `${item.name}-${i}`;
-          return line(key, item.name, counts[key] ?? item.quantity, item.note, find(item.id, item.name), (value) => patch({ extra: { counts: { ...counts, [key]: Math.max(0, value) } } }), false);
+          return line(`${key}-${i}`, item.name, counts[key] ?? item.quantity, item.note, find(item.id, item.name), (value) => patch({ extra: { counts: { ...counts, [key]: Math.max(0, value) } } }), false);
         })}
         {own.map((item) => line(item.id, item.name, item.quantity, item.note, find(item.optionId, item.name), (value) => change(item, value), true))}
       </ul>

@@ -1,0 +1,165 @@
+/* Sheets that follow the official ones. In millimetres and points, like the pages for paper. */
+.o-sheet {
+  padding-top: 8mm;
+}
+.o-box {
+  min-width: 0;
+  padding: 1.2mm 1.7mm;
+  border: 0.35mm solid var(--ui-line-strong);
+  border-radius: 1.8mm;
+}
+.o-strong {
+  border-color: var(--ui-accent);
+  border-width: 0.55mm;
+}
+.o-label {
+  overflow: hidden;
+  font-size: 6.9pt;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ui-accent-text);
+}
+.o-box > .o-label:not(.o-foot) {
+  margin-bottom: 0.9mm;
+  padding-bottom: 0.5mm;
+  border-bottom: 0.2mm solid var(--ui-line);
+}
+.o-foot {
+  font-size: 6.3pt;
+  font-weight: 600;
+  text-align: center;
+  color: var(--ui-soft);
+}
+.o-footed {
+  display: flex;
+  flex-direction: column;
+}
+.o-footed > .o-foot {
+  margin-top: auto;
+}
+.o-wide > .o-label:not(.o-foot) {
+  grid-column: 1 / -1;
+}
+.o-num {
+  display: block;
+  width: 100%;
+  font-weight: 700;
+  line-height: 1.12;
+}
+.o-round {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 11mm;
+  height: 11mm;
+  border: 0.5mm solid var(--ui-accent);
+  border-radius: 50%;
+  background: #fff;
+  font-weight: 700;
+  line-height: 1;
+}
+.o-shield {
+  border-color: var(--ui-accent);
+  border-width: 0.55mm;
+  border-radius: 1.8mm 1.8mm 50% 50% / 1.8mm 1.8mm 34% 34%;
+  padding-bottom: 3mm;
+}
+.o-point {
+  border-radius: 1.8mm 1.8mm 5mm 5mm;
+}
+.o-banner {
+  display: grid;
+  align-content: center;
+  padding: 2mm 5mm 2mm 3mm;
+  background: var(--ui-accent);
+  color: var(--ui-accent-ink);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 4mm) 50%, 100% 100%, 0 100%);
+}
+.o-flag {
+  padding: 0.8mm 0;
+  background: var(--ui-raised);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.sheet-page .o-square {
+  border-radius: 0.7mm;
+}
+.sheet-page .o-diamond {
+  border-radius: 0.5mm;
+  transform: rotate(45deg) scale(0.76);
+}
+.sheet-page .o-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 7.7pt;
+}
+.o-table th {
+  padding: 0 1mm 0.4mm 0;
+  font-size: 6.3pt;
+  font-weight: 600;
+  text-align: left;
+  color: var(--ui-soft);
+}
+.o-table td {
+  height: 4.6mm;
+  padding: 0.3mm 1mm 0.3mm 0;
+  border-bottom: 0.2mm solid var(--ui-line);
+  line-height: 1.15;
+}
+.o-lines {
+  flex: 1;
+  min-height: 5mm;
+  background-image: repeating-linear-gradient(to bottom, transparent 0 5.2mm, var(--ui-line) 5.2mm 5.4mm);
+}
+.o-input {
+  width: 100%;
+  border: 0;
+  border-radius: 1mm;
+  background: transparent;
+  font-weight: 700;
+  line-height: 1.12;
+  text-align: center;
+  appearance: textfield;
+}
+.o-input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.o-input:hover {
+  background: var(--ui-raised);
+}
+.o-throw {
+  border-radius: 1mm;
+  cursor: pointer;
+}
+.o-throw.o-round {
+  border-radius: 50%;
+}
+.o-throw:hover {
+  background: var(--ui-accent);
+  color: var(--ui-accent-ink);
+}
+.o-word {
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline dotted 0.2mm;
+  text-underline-offset: 0.5mm;
+  cursor: pointer;
+}
+.o-word:hover {
+  color: var(--ui-accent-text);
+}
+button.chip {
+  cursor: pointer;
+}
+.o-side {
+  font-size: 7.4pt;
+  font-weight: 600;
+}
+.o-one {
+  display: block;
+  overflow: hidden;
+  font-size: 6.4pt;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

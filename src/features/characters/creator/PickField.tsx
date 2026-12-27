@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import type { PickField as Pick, RuleOption, Ruleset } from '@/rules/types';
 import { Button, Chip, cx, IconButton, NumberStepper, Pips, SearchInput } from '@/ui';
 import { optionOf } from '../model';
+import { SourceNote, sourceOf } from '../Source';
 import { facetChoices, hasFacet, keyFacts } from './facets';
 import { pictureOf } from './pictures';
 
@@ -200,6 +201,7 @@ function OptionCard({ ruleset, collection, option, good, selected, looking, disa
         {option.beginner && <Pips value={option.beginner.difficulty} max={3} size={9} label="How hard it is to play" className="mb-0.5" />}
         {facts.length > 0 && !picture && <span className="text-sm font-semibold text-accent-text">{facts.join(' · ')}</span>}
         <span className={cx('text-sm leading-snug text-soft', !reason && 'line-clamp-3')}>{text}</span>
+        <SourceNote reference={sourceOf(ruleset, collection, option)} />
         {good && (
           <span className="mt-0.5 inline-flex items-center gap-1 text-sm font-semibold text-accent-text">
             <Star size={13} className="fill-current" /> Good first choice
@@ -243,6 +245,7 @@ function Row({
       </span>
       {facts.length > 0 && <span className="block text-sm font-medium text-accent-text">{facts.join(' · ')}</span>}
       <span className="block text-sm leading-snug text-soft">{option.summary}</span>
+      <SourceNote reference={sourceOf(ruleset, collection, option)} className="mt-0.5" />
     </>
   );
   return (
