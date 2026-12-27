@@ -184,13 +184,13 @@ function derive(data: RulesetData, choices: Choices): DerivedSheet {
   const under = dataOf(core, 'under', false);
   const level = clamp(Math.round(numberOf(choices, 'level', 1)), 1, 20);
   const vitals: Vital[] = [
-    { id: 'hp', label: 'Hit Points', max: numberOf(choices, 'hp', 12), start: numberOf(choices, 'hp', 12), style: 'pool', display: 'bar', color: '#d64545', help: 'How much you can take before you are out.' },
+    { id: 'hp', label: 'Hit Points', max: numberOf(choices, 'hp', 12), start: numberOf(choices, 'hp', 12), style: 'pool', display: 'bar', color: '#d64545', help: 'How much you can take before you are out.', recovers: 'long rest' },
   ];
   for (const track of words(textOf(choices, 'tracks'))) {
     const match = /^(.*?)\s*:?\s*(\d+)$/.exec(track);
     const label = match?.[1] || track;
     const max = clamp(Number(match?.[2] ?? 5), 1, 100);
-    vitals.push({ id: slug(label) || 'track', label, max, start: max, style: 'pool', display: max > 12 ? 'bar' : 'pips', color: '#4f8fe0', help: 'You made this one up, so you know best.' });
+    vitals.push({ id: slug(label) || 'track', label, max, start: max, style: 'pool', display: max > 12 ? 'bar' : 'pips', color: '#4f8fe0', help: 'You made this one up, so you know best.', recovers: 'long rest' });
   }
   const number = (text: string) => Number(/[+\-−]?\s*\d+/.exec(text)?.[0].replace('−', '-').replace(/\s/g, '') ?? 0);
   const people = textOf(choices, 'people');
@@ -291,8 +291,8 @@ const PLAY: PlayRules = {
     { id: 'luck', label: 'Luck', owner: 'party', start: 3, max: 12, help: 'Anyone may spend one to roll again.' },
   ],
   rests: [
-    { id: 'breather', label: 'Catch your breath', help: 'Ten quiet minutes.', restores: [] },
-    { id: 'night', label: 'Sleep', help: 'A whole night in a safe place. Everything is full again.', restores: ['hp'] },
+    { id: 'breather', label: 'Catch your breath', help: 'Ten quiet minutes.', restores: ['rest', 'short rest'] },
+    { id: 'night', label: 'Sleep', help: 'A whole night in a safe place. Everything is full again.', restores: ['rest', 'short rest', 'long rest'] },
   ],
   difficulties: [
     { label: 'Easy', value: 8 },

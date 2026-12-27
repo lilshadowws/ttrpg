@@ -12,6 +12,7 @@ import type {
   Field,
   PickField,
   Problem,
+  RestChoice,
   RollSpec,
   RuleOption,
   Ruleset,
@@ -516,22 +517,52 @@ function vitalsOf(look: Lookup, build: Build, numbers: Numbers, choices: Choices
   const trained = (id: string) => training.filter((entry) => entry === id).length;
   const hope = Math.min(12, numbers.hope + trained('light-in-the-dark'));
   const vitals: Vital[] = [
-    { id: 'hp', label: 'Hit Points', max: numbers.hp, start: 0, style: 'damage', display: 'pips', color: COLORS.hp, help: 'Mark them when you are hurt. When the last one is marked, you make a death move.', recovers: 'Rest' },
-    { id: 'stress', label: 'Stress', max: numbers.stress, start: 0, style: 'damage', display: 'pips', color: COLORS.stress, help: 'Mark it to use powers or when something shakes you. When all are marked, you are Vulnerable.', recovers: 'Rest' },
+    { id: 'hp', label: 'Hit Points', max: numbers.hp, start: 0, style: 'damage', display: 'pips', color: COLORS.hp, help: 'Mark them when you are hurt. When the last one is marked, you make a death move.' },
+    { id: 'stress', label: 'Stress', max: numbers.stress, start: 0, style: 'damage', display: 'pips', color: COLORS.stress, help: 'Mark it to use powers or when something shakes you. When all are marked, you are Vulnerable.' },
     { id: 'hope', label: 'Hope', max: hope, start: Math.min(2, hope), style: 'pool', display: 'pips', color: COLORS.hope, help: 'Spend it to help friends, use Experiences and power your best moves.' },
-    { id: 'armor', label: 'Armor Slots', max: numbers.armor, start: 0, style: 'damage', display: 'pips', color: COLORS.armor, help: 'Mark one when you are hit to make the damage one step lighter.', recovers: 'Rest' },
+    { id: 'armor', label: 'Armor Slots', max: numbers.armor, start: 0, style: 'damage', display: 'pips', color: COLORS.armor, help: 'Mark one when you are hit to make the damage one step lighter.' },
   ];
   for (const option of [build.cls, build.sub, build.multi?.cls, build.transformation]) {
     for (const extra of dataOf<{ id: string; label: string; max: number | string; start: number; help: string; recovers?: string }[]>(option, 'vitals', [])) {
       const max = Math.max(0, times(extra.max, build, numbers));
-      if (max > 0) vitals.push({ id: extra.id, label: extra.label, max, start: Math.min(extra.start, max), style: 'pool', display: 'pips', color: COLORS.other, help: extra.help, ...(extra.recovers ? { recovers: extra.recovers } : {}) });
+      if (max > 0) vitals.push({ id: extra.id, label: extra.label, max, start: Math.min(extra.start, max), style: 'pool', display: 'pips', color: COLORS.other, help: extra.help, ...(extra.recovers ? { recovers: extra.recovers.toLowerCase() } : {}) });
     }
   }
   if (dataOf(build.sub, 'companion', false)) {
-    vitals.push({ id: 'companion-stress', label: 'Companion Stress', max: 3 + trained('resilient'), start: 0, style: 'damage', display: 'pips', color: COLORS.stress, help: 'Your companion marks one whenever it would take damage. At the last one it leaves the scene until your next long rest.', recovers: 'Rest' });
+    vitals.push({ id: 'companion-stress', label: 'Companion Stress', max: 3 + trained('resilient'), start: 0, style: 'damage', display: 'pips', color: COLORS.stress, help: 'Your companion marks one whenever it would take damage. At the last one it leaves the scene until your next long rest.' });
   }
   void look;
   return vitals;
+}
+
+/** Everyone picks two moves in a rest. After a short one they give back a few points, after a long one all of them. */
+function restMovesOf(tier: number, companion: boolean): Record<string, RestChoice> {
+  const some = (label: string) => spec({ label, gameId: GAME, rollType: 'rest', dice: [group(1, 4)], parts: [{ label: 'Tier', value: tier }] });
+  const calm = (amount: 'all' | RollSpec) => [{ vital: 'stress', amount }, ...(companion ? [{ vital: 'companion-stress', amount: amount === 'all' ? ('all' as const) : ('same' as const) }] : [])];
+  const prepare = { id: 'prepare', label: 'Get ready for what comes', help: 'Say how you prepare and gain a Hope. If friends do it together with you, everyone gains two.', gives: [{ vital: 'hope', amount: 1 }] };
+  return {
+    short: {
+      pick: 2,
+      repeat: true,
+      moves: [
+        { id: 'wounds', label: 'Patch up wounds', help: `Clear 1d4 + ${tier} Hit Points, yours or a friend’s.`, gives: [{ vital: 'hp', amount: some('Patch up wounds') }] },
+        { id: 'stress', label: 'Calm down', help: `Clear 1d4 + ${tier} Stress.${companion ? ' Your companion clears as many.' : ''}`, gives: calm(some('Calm down')) },
+        { id: 'armor', label: 'Mend your armor', help: `Clear 1d4 + ${tier} Armor Slots, yours or a friend’s.`, gives: [{ vital: 'armor', amount: some('Mend your armor') }] },
+        prepare,
+      ],
+    },
+    long: {
+      pick: 2,
+      repeat: true,
+      moves: [
+        { id: 'wounds', label: 'Treat every wound', help: 'Clear all Hit Points, yours or a friend’s.', gives: [{ vital: 'hp', amount: 'all' }] },
+        { id: 'stress', label: 'Find some peace', help: `Clear all Stress.${companion ? ' Your companion clears all of its own.' : ''}`, gives: calm('all') },
+        { id: 'armor', label: 'Repair your armor', help: 'Clear all Armor Slots, yours or a friend’s.', gives: [{ vital: 'armor', amount: 'all' }] },
+        prepare,
+        { id: 'project', label: 'Work on something big', help: 'Agree on a goal with your Game Master and count down towards it, a step each time you work on it.', gives: [] },
+      ],
+    },
+  };
 }
 
 function featuresOf(build: Build, numbers: Numbers): Feature[] {
@@ -874,6 +905,7 @@ function derive(look: Lookup, choices: Choices): DerivedSheet {
     speedFeet: 30,
     size: build.first && ['halfling', 'goblin', 'gnome', 'faerie'].includes(build.first.id) ? 'small' : 'medium',
     ...(companion ? { companions: [companion] } : {}),
+    restMoves: restMovesOf(tier, Boolean(companion)),
   };
 }
 
