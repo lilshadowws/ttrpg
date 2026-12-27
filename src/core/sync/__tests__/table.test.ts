@@ -12,6 +12,7 @@ import {
 } from '../../session';
 import { emptySheet, type Character } from '../../types/character';
 import { GuestConnection, type ClientBackend, type GuestOptions } from '../client';
+import { tooClose } from '../colors';
 import { HostBackend } from '../host';
 import { randomBytes } from '../net/bytes';
 import { createKeyPair, fingerprint, type KeyPair } from '../net/crypto';
@@ -452,6 +453,54 @@ describe('an online table', () => {
     expect(other.backend.getViewer().id).not.toBe('seat-mia');
   });
 
+  it('fills the seats that nobody was named for, in their order, and leaves the others alone', async () => {
+    const { host, arrive } = setUp();
+    const seat = (id: string, name: string, joinedAt: number) => ({
+      type: 'session/addParticipant',
+      payload: {
+        participant: {
+          id,
+          name,
+          role: 'player' as const,
+          color: '#e0574f',
+          characterIds: [],
+          via: 'seat' as const,
+          online: true,
+          ready: false,
+          joinedAt,
+        },
+      },
+    });
+    const hero = character('Brakka');
+    void host.dispatch(seat('one', 'Player 1', 1));
+    void host.dispatch(seat('two', 'Player 2', 2));
+    void host.dispatch(seat('three', 'Player 3', 3));
+    void host.dispatch(seat('dora', 'Dora', 4));
+    void host.dispatch({ type: 'characters/add', payload: { character: hero, ownerId: 'one' } });
+    // The device was handed to whoever sits in the second seat.
+    host.setViewer('two');
+    const mia = await arrive('Mia');
+    expect(mia.backend.getViewer().id).toBe('three');
+    const tom = await arrive('Tom');
+    expect(['one', 'two', 'three', 'dora']).not.toContain(tom.backend.getViewer().id);
+    expect(people(host.getState()).map((one) => one.name)).toEqual([
+      'Greta',
+      'Player 1',
+      'Player 2',
+      'Mia',
+      'Dora',
+      'Tom',
+    ]);
+  });
+
+  it('gives everyone a colour of their own', async () => {
+    const { host, arrive } = setUp();
+    await arrive('Mia', { profile: { name: 'Mia', color: '#3f8fd6', as: 'player' } });
+    await arrive('Tom', { profile: { name: 'Tom', color: '#4090d0', as: 'player' } });
+    expect(person(host.getState(), 'Mia').color).toBe('#3f8fd6');
+    expect(tooClose(person(host.getState(), 'Tom').color, '#3f8fd6')).toBe(false);
+  });
+
   it('refuses a host that is not the one from the invite', async () => {
     const { clock, join } = setUp();
     const mia = join('Mia', { expectHost: fingerprint(createKeyPair().public) });
@@ -533,6 +582,30 @@ describe('an online table', () => {
     expect(person(host.getState(), 'Mia').online).toBe(true);
     const back = await arrive('Mia', { key: mia.key });
     expect(back.backend.getViewer().id).toBe(mia.backend.getViewer().id);
+  });
+
+  it('lets a removed player back in when the removal is taken back', async () => {
+    const { clock, host, arrive } = setUp();
+    const mia = await arrive('Mia');
+    const me = mia.backend.getViewer().id;
+    const hero = character('Brakka');
+    void mia.backend.dispatch({
+      type: 'characters/add',
+      payload: { character: hero, ownerId: me },
+    });
+    await clock.run(300);
+    host.removePlayer(me);
+    await clock.run(300);
+    expect(host.removedCount).toBe(1);
+    const tom = await arrive('Tom');
+    host.undo();
+    expect(host.removedCount).toBe(0);
+    expect(person(host.getState(), 'Mia').online).toBe(false);
+    expect(host.getState().slices.characters).toMatchObject({ [hero.id]: { ownerId: me } });
+    expect(person(host.getState(), 'Tom').online).toBe(true);
+    const again = await arrive('Mia', { key: mia.key });
+    expect(again.backend.getViewer().id).toBe(me);
+    expect(tom.connection.phase.at).toBe('in');
   });
 
   it('hands pictures on, also from one player to another', async () => {

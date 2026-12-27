@@ -18,6 +18,9 @@ export default function OnlineBadge() {
   return null;
 }
 
+/** In the bar on top of an open table there is only room below. Everywhere else the badge is at the left edge. */
+const useSide = () => (useLocation().pathname.startsWith('/play/') ? 'bottom' : 'right');
+
 function BadgeButton({
   tone,
   label,
@@ -53,6 +56,7 @@ function BadgeButton({
 function HostBadge({ host }: { host: NonNullable<OnlineState['host']> }) {
   const relays = useRelayCount() ?? 0;
   const guests = useGuests();
+  const side = useSide();
   const waiting = guests.filter((guest) => guest.stage === 'waiting').length;
   const inside = guests.filter((guest) => guest.stage === 'in');
   const tone = relays === 0 ? 'bad' : waiting > 0 ? 'warn' : 'good';
@@ -61,7 +65,7 @@ function HostBadge({ host }: { host: NonNullable<OnlineState['host']> }) {
   return (
     <Popover
       label="Online table"
-      place="right"
+      place={side}
       align="end"
       className="w-88"
       trigger={(props) => (
@@ -139,14 +143,16 @@ function GuestBadge({ guest }: { guest: NonNullable<OnlineState['guest']> }) {
   const { visit, phase, status } = guest;
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const side = useSide();
   const inside = phase.at === 'in';
   const atTable = visit.sessionId !== undefined && pathname === `/play/${visit.sessionId}`;
   const tone = inside ? (status?.quiet ? 'bad' : 'good') : phase.at === 'lost' ? 'bad' : 'warn';
-  const words = inside ? visit.name : (PHASE[phase.at] ?? 'Online');
+  // On the table screen its name is right beside this button.
+  const words = inside ? (atTable ? 'Connected' : visit.name) : (PHASE[phase.at] ?? 'Online');
   return (
     <Popover
       label="Your seat at the online table"
-      place="right"
+      place={side}
       align="end"
       className="w-80"
       trigger={(props) => (

@@ -46,17 +46,6 @@ export const visits = collection<Visit>('online.visits');
 
 /* -------------------------------------------------- who this person is */
 
-export const PERSON_COLORS = [
-  '#e06c5a',
-  '#e0a23c',
-  '#8fbf5a',
-  '#4fb3a5',
-  '#5a9be0',
-  '#9a7be0',
-  '#d672b4',
-  '#c8b48a',
-] as const;
-
 const ME = 'online.me';
 
 /** The name and colour this person used last. */

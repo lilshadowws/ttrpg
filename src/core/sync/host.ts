@@ -18,8 +18,9 @@ import type {
   Verdict,
   Viewer,
 } from '../session/types';
-import { canSee, gmOf, SPECTATOR } from '../session/visibility';
+import { canSee, gmOf, playersOf, SPECTATOR } from '../session/visibility';
 import type { AssetId } from '../storage/assets';
+import { freeColor, PERSON_COLORS } from './colors';
 import { diff } from './delta';
 import { inspect, tidy } from './guard';
 import type { Bus } from './net/bus';
@@ -101,16 +102,8 @@ const FLUSH_DELAY = 5;
 /** Above this, a slow connection gets no more updates until it has caught up. Then it gets them all in one. */
 const BACKLOG = 160 * 1024;
 const REMEMBERED = 200;
-const COLORS = [
-  '#e06c5a',
-  '#e0a23c',
-  '#8fbf5a',
-  '#4fb3a5',
-  '#5a9be0',
-  '#9a7be0',
-  '#d672b4',
-  '#c8b48a',
-];
+/** What a seat is called that the game master set up without saying who sits there. */
+const NOBODY_YET = /^Player \d+$/;
 
 class Budget {
   private tokens: number;
@@ -213,19 +206,20 @@ export class HostBackend extends LocalBackend {
 
   /** Sends a player away for good. Their character stays at the table without an owner. */
   removePlayer(participantId: Id): void {
-    const people = this.people;
-    const keys = Object.keys(people.seats).filter((key) => people.seats[key] === participantId);
-    const seats = Object.fromEntries(
-      Object.entries(people.seats).filter(([key]) => !keys.includes(key)),
-    );
-    this.savePeople({ seats, removed: [...new Set([...people.removed, ...keys])] });
+    const { seats, removed } = this.people;
+    const keys = Object.keys(seats).filter((key) => seats[key] === participantId);
+    // This comes first, so that taking it back also gives them their seat back.
+    void super.dispatch({ type: 'session/removeParticipant', payload: { id: participantId } });
+    this.savePeople({
+      seats: Object.fromEntries(Object.entries(seats).filter(([key]) => !keys.includes(key))),
+      removed: [...new Set([...removed, ...keys])],
+    });
     for (const key of keys) {
       const guest = this.guests.get(key);
       if (!guest) continue;
       guest.link.close('removed' satisfies Goodbye);
       this.guests.delete(key);
     }
-    void super.dispatch({ type: 'session/removeParticipant', payload: { id: participantId } });
     this.guestsChanged();
   }
 
@@ -290,7 +284,7 @@ export class HostBackend extends LocalBackend {
       link,
       viewer: null,
       name: 'Player',
-      color: COLORS[0],
+      color: PERSON_COLORS[0],
       as: 'player',
       stage: 'new',
       sent: null,
@@ -378,7 +372,7 @@ export class HostBackend extends LocalBackend {
   private knock(guest: Guest, value: Record<string, unknown>): void {
     guest.as = value.as === 'spectator' ? 'spectator' : 'player';
     guest.name = cleanName(value.name, guest.as === 'spectator' ? 'Shared screen' : 'Player');
-    guest.color = cleanColor(value.color, COLORS[this.guests.size % COLORS.length]);
+    guest.color = cleanColor(value.color, PERSON_COLORS[this.guests.size % PERSON_COLORS.length]);
     const { seats, removed } = this.people;
     if (removed.includes(guest.key)) {
       this.refuseEntry(guest, 'removed');
@@ -426,31 +420,42 @@ export class HostBackend extends LocalBackend {
   private seat(guest: Guest): Id {
     const state = this.getState();
     const { seats, removed } = this.people;
-    const people = Object.values(state.participants);
-    let person = state.participants[seats[guest.key]];
-    if (person?.role !== 'player') {
-      // Someone the game master already set up on this device, and who now plays on their own.
-      const taken = new Set(Object.values(seats));
-      person = people.find(
-        (other) =>
-          other.role === 'player' &&
-          !taken.has(other.id) &&
-          other.name.trim().toLowerCase() === guest.name.toLowerCase(),
-      ) as Participant;
-    }
-    const used = new Set(
-      people.filter((other) => other.id !== person?.id).map((other) => other.color),
-    );
-    const color = used.has(guest.color)
-      ? (COLORS.find((candidate) => !used.has(candidate)) ?? guest.color)
-      : guest.color;
+    const person = this.seatOf(guest) ?? this.preparedSeat(guest);
+    const used = Object.values(state.participants)
+      .filter((other) => other.id !== person?.id)
+      .map((other) => other.color);
+    const mine = {
+      name: guest.name,
+      color: freeColor(guest.color, used),
+      via: 'remote' as const,
+      online: true,
+    };
     const next: Participant = person
-      ? { ...person, name: guest.name, color, via: 'remote', online: true }
-      : createParticipant({ id: newId(), role: 'player', name: guest.name, color, via: 'remote' });
+      ? { ...person, ...mine }
+      : createParticipant({ id: newId(), role: 'player', ...mine });
     if (seats[guest.key] !== next.id)
       this.savePeople({ seats: { ...seats, [guest.key]: next.id }, removed });
     this.quietly({ type: 'session/addParticipant', payload: { participant: next } });
     return next.id;
+  }
+
+  private seatOf(guest: Guest): Participant | undefined {
+    const person = this.getState().participants[this.people.seats[guest.key]];
+    return person?.role === 'player' ? person : undefined;
+  }
+
+  /** A seat on this device that was meant for this person: it has their name, or nobody's and no character. */
+  private preparedSeat(guest: Guest): Participant | undefined {
+    const taken = new Set([...Object.values(this.people.seats), this.getViewer().id]);
+    const open = playersOf(this.getState()).filter((person) => !taken.has(person.id));
+    const played = new Set(
+      Object.values(sliceOf(this.getState(), 'characters')).map((entry) => entry.ownerId),
+    );
+    const name = guest.name.toLowerCase();
+    return (
+      open.find((person) => person.name.trim().toLowerCase() === name) ??
+      open.find((person) => NOBODY_YET.test(person.name) && !played.has(person.id))
+    );
   }
 
   /* --------------------------------------------------------------- actions */
@@ -514,23 +519,35 @@ export class HostBackend extends LocalBackend {
     this.scheduleFlush();
   }
 
-  /** Taking back a change must not send anyone away who joined since. */
+  /**
+   * Taking back a change must not send anyone away who joined since. Someone who comes back because their removal
+   * was taken back may join again.
+   */
   override undo(): boolean {
     const before = this.getState().participants;
-    const people = this.people;
+    const { seats, removed } = this.people;
     if (!super.undo()) return false;
     const state = this.getState();
-    const remote = Object.values(before).filter((person) => person.via === 'remote');
-    if (remote.length > 0) {
-      this.setState({
-        ...state,
-        participants: {
-          ...state.participants,
-          ...Object.fromEntries(remote.map((person) => [person.id, person])),
-        },
-      });
-    }
-    this.savePeople(people);
+    const seatsThen = this.people.seats;
+    const here = Object.fromEntries(
+      Object.entries(before).filter(([, person]) => person.via === 'remote'),
+    );
+    const participants = Object.fromEntries(
+      Object.entries({ ...state.participants, ...here }).map(([id, person]) => [
+        id,
+        person.via === 'remote' && person.online && !before[id] ? { ...person, online: false } : person,
+      ]),
+    );
+    const isBack = (key: string) =>
+      seats[key] === undefined && participants[seatsThen[key]] !== undefined;
+    this.setState({ ...state, participants });
+    this.savePeople({
+      seats: {
+        ...Object.fromEntries(Object.entries(seatsThen).filter(([key]) => isBack(key))),
+        ...seats,
+      },
+      removed: removed.filter((key) => !isBack(key)),
+    });
     return true;
   }
 

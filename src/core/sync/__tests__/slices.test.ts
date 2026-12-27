@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyAction, createSessionState, redactSession, sliceOf } from '../../session';
 import type { ActionInput, SessionState } from '../../session/types';
 import { completeAction } from '../../session/engine';
+import { emptySheet, type Character } from '../../types/character';
 import type { ChatMessage } from '../slices/chat';
 import type { Handout } from '../slices/room';
 
@@ -116,5 +117,82 @@ describe('handouts', () => {
     state = by('gm', state, { type: 'room/removeHandout', payload: { id: 'h1' } }).state;
     expect(sliceOf(state, 'room').showing).toBeNull();
     expect(by('mia', state, { type: 'room/putHandout', payload: { handout: letter } }).verdict.ok).toBe(false);
+  });
+});
+
+describe('characters that wait for a player', () => {
+  const character = (id: string): Character => ({
+    v: 1,
+    id,
+    name: id,
+    gameId: 'freeform',
+    level: 1,
+    choices: {} as Character['choices'],
+    sheet: emptySheet(),
+    appearance: {} as Character['appearance'],
+    color: '#ffffff',
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  /** Mia plays on her own device, Tom only has a seat on this one. */
+  const table = (owners: Record<string, string | null>) => {
+    let state = by('gm', start(), {
+      type: 'session/updateParticipant',
+      payload: { id: 'mia', patch: { via: 'remote' } },
+    }).state;
+    for (const [id, ownerId] of Object.entries(owners)) {
+      state = by('gm', state, {
+        type: 'characters/add',
+        payload: { character: character(id), ownerId },
+      }).state;
+    }
+    return state;
+  };
+  const take = (id: string): ActionInput => ({ type: 'room/takeCharacter', payload: { id } });
+  const ownerOf = (state: SessionState, id: string) => sliceOf(state, 'characters')[id]?.ownerId;
+
+  it('can be taken when nobody plays them', () => {
+    const { state, verdict } = by('mia', table({ brom: null }), take('brom'));
+    expect(verdict.ok).toBe(true);
+    expect(ownerOf(state, 'brom')).toBe('mia');
+    expect(state.participants.tom).toBeDefined();
+  });
+
+  it('can be taken from a seat on the game master’s device, which is gone when nothing is left there', () => {
+    let state = table({ brom: 'tom', pip: 'tom' });
+    state = by('gm', state, {
+      type: 'turns/setOrder',
+      payload: {
+        order: [
+          { id: 'a', name: 'Brom', playerId: 'tom', characterId: 'brom' },
+          { id: 'b', name: 'Pip', playerId: 'tom', characterId: 'pip' },
+        ],
+      },
+    }).state;
+    state = by('mia', state, take('brom')).state;
+    expect(ownerOf(state, 'brom')).toBe('mia');
+    expect(state.participants.tom).toBeDefined();
+    expect(sliceOf(state, 'turns').order.map((entry) => entry.playerId)).toEqual(['mia', 'tom']);
+    state = by('mia', state, take('pip')).state;
+    expect(state.participants.tom).toBeUndefined();
+    expect(sliceOf(state, 'turns').order.map((entry) => entry.playerId)).toEqual(['mia', 'mia']);
+  });
+
+  it('are never taken from someone who is connected, or from the game master', () => {
+    let state = table({ brom: 'mia', troll: 'gm' });
+    state = by('gm', state, {
+      type: 'session/updateParticipant',
+      payload: { id: 'tom', patch: { via: 'remote' } },
+    }).state;
+    expect(by('tom', state, take('brom')).verdict.ok).toBe(false);
+    expect(by('tom', state, take('troll')).verdict.ok).toBe(false);
+  });
+
+  it('are for the game master to give when the table is set that way', () => {
+    const state = by('gm', table({ brom: null }), {
+      type: 'room/settings',
+      payload: { freeCharacters: false },
+    }).state;
+    expect(by('mia', state, take('brom')).verdict.ok).toBe(false);
   });
 });

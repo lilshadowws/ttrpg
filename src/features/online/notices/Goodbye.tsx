@@ -63,6 +63,7 @@ type Ended = Exclude<Farewell, { why: 'moved' }>;
 function Over({ farewell }: { farewell: Ended }) {
   const navigate = useNavigate();
   const { title, body } = farewellWords(farewell);
+  const played = Object.keys(farewell.visit.synced ?? {}).length > 0;
   const close = () => {
     useOnline.setState({ farewell: null });
     setBackend(null);
@@ -81,7 +82,11 @@ function Over({ farewell }: { farewell: Ended }) {
       }
     >
       <p>{body}</p>
-      <p className="mt-3 text-soft">Your character is saved in your library, with everything that happened to them.</p>
+      {played && (
+        <p className="mt-3 text-soft">
+          Your character is saved in your library, with everything that happened to them.
+        </p>
+      )}
     </Dialog>
   );
 }

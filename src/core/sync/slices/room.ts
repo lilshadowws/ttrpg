@@ -1,5 +1,6 @@
 import { registerIntentResolver, sliceOf } from '../../session/engine';
 import type {
+  ActionInput,
   Id,
   SessionAction,
   SessionState,
@@ -39,7 +40,7 @@ export interface RoomState {
   locked: boolean;
   /** New people wait until the game master lets them in. */
   askFirst: boolean;
-  /** Players may take a character that nobody plays. */
+  /** Players may take a character that nobody plays, or that waits for them at a seat of this device. */
   freeCharacters: boolean;
   packs: Record<Id, SharedPack>;
   handouts: Record<Id, Handout>;
@@ -51,7 +52,7 @@ export interface RoomState {
 
 export interface RoomActions {
   'room/settings': Partial<Pick<RoomState, 'locked' | 'askFirst' | 'freeCharacters'>>;
-  /** Takes a character that nobody plays. The game master's device turns it into 'characters/assign'. */
+  /** Takes a character that nobody plays from their own device. Becomes 'characters/assign' on the host. */
   'room/takeCharacter': { id: Id };
   'room/sharePack': { pack: SharedPack };
   'room/dropPack': { id: Id };
@@ -161,7 +162,7 @@ export const roomSlice: Slice<RoomState> = {
   canPerform(slice, actor, action, state) {
     if (action.type === 'room/takeCharacter') {
       const { id } = action.payload as RoomActions['room/takeCharacter'];
-      return mayTake(id, actor, slice, sliceOf(state, 'characters')[id]?.ownerId);
+      return mayTake(id, actor, slice, state);
     }
     if (actor.role === 'gm') return ALLOWED;
     if (action.type === 'room/hand') {
@@ -196,21 +197,44 @@ function whoHadTheirWish(action: SessionAction, state: SessionState): Id | null 
   return sliceOf(state, 'turns').order.find((entry) => entry.id === id)?.playerId;
 }
 
-function mayTake(
-  id: Id,
-  actor: Viewer,
-  room: RoomState,
-  ownerId: Id | null | undefined,
-): Verdict {
+/** Characters that wait for a player: nobody has them, or only a seat on the game master's device. */
+export function isWaiting(state: SessionState, characterId: Id): boolean {
+  const entry = sliceOf(state, 'characters')[characterId];
+  if (!entry) return false;
+  const owner = entry.ownerId === null ? null : state.participants[entry.ownerId];
+  return !owner || (owner.role === 'player' && owner.via === 'seat');
+}
+
+function mayTake(id: Id, actor: Viewer, room: RoomState, state: SessionState): Verdict {
   if (actor.role === 'spectator') return refuse('A shared screen can only watch.');
-  if (ownerId === undefined) return refuse('This character is not at the table.');
-  if (ownerId === actor.id) return refuse('You already play this character.');
-  if (ownerId !== null) return refuse('Someone else plays this character.');
-  if (id && (room.freeCharacters || actor.role === 'gm')) return ALLOWED;
+  const entry = sliceOf(state, 'characters')[id];
+  if (!entry) return refuse('This character is not at the table.');
+  if (entry.ownerId === actor.id) return refuse('You already play this character.');
+  if (!isWaiting(state, id)) return refuse('Someone else plays this character.');
+  if (room.freeCharacters || actor.role === 'gm') return ALLOWED;
   return refuse('Ask the game master for this character.');
 }
 
-registerIntentResolver('room/takeCharacter', (action) => {
+registerIntentResolver('room/takeCharacter', (action, state) => {
   const { id } = action.payload as RoomActions['room/takeCharacter'];
-  return { type: 'characters/assign', payload: { id, ownerId: action.actorId } };
+  const characters = sliceOf(state, 'characters');
+  const before = characters[id]?.ownerId ?? null;
+  const steps: ActionInput[] = [
+    { type: 'characters/assign', payload: { id, ownerId: action.actorId } },
+    ...sliceOf(state, 'turns')
+      .order.filter((entry) => entry.characterId === id)
+      .map(
+        (entry): ActionInput => ({
+          type: 'turns/put',
+          payload: { entry: { ...entry, playerId: action.actorId } },
+        }),
+      ),
+  ];
+  // The seat on the game master's device was kept for this person. Now they sit on their own.
+  const others = Object.values(characters).filter(
+    (entry) => entry.ownerId === before && entry.character.id !== id,
+  );
+  if (before && others.length === 0)
+    steps.push({ type: 'session/removeParticipant', payload: { id: before } });
+  return steps;
 });

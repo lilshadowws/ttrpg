@@ -81,7 +81,12 @@ export default function PeoplePanel() {
               Second window
             </Button>
           </div>
-          {online && <DoorRules className="border-t border-line pt-4" />}
+          {online && (
+            <div className="border-t border-line pt-4">
+              <DoorRules />
+              <SentAway />
+            </div>
+          )}
         </>
       )}
       {session.phase === 'paused' && !isGm && (
@@ -113,6 +118,31 @@ function GoOnline() {
         }}
       >
         {busy ? 'Opening the table' : 'Open the table online'}
+      </Button>
+    </div>
+  );
+}
+
+/** The way back for people who were removed. */
+function SentAway() {
+  const host = useOnline((state) => state.host);
+  // The list is part of the session, so this shows again whenever it changes.
+  useSession();
+  const count = host?.backend.removedCount ?? 0;
+  if (!host || count === 0) return null;
+  return (
+    <div className="mt-4 flex items-center gap-3 text-sm">
+      <p className="min-w-0 flex-1 text-soft">
+        {count === 1 ? 'One person was removed' : `${count} people were removed`} and can’t come back in.
+      </p>
+      <Button
+        size="sm"
+        onClick={() => {
+          host.backend.forgiveAll();
+          toast(count === 1 ? 'They may join again' : 'All of them may join again');
+        }}
+      >
+        Allow it again
       </Button>
     </div>
   );
