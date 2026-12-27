@@ -66,8 +66,16 @@ export async function showRoll(result: RollResult): Promise<void> {
   await (await dice()).show(result);
 }
 
+/** Every kind of roll a game knows, for building buttons. */
 export async function rollKinds(gameId: string): Promise<RollKind[]> {
-  return (await dice()).kinds(gameId);
+  const engine = await dice();
+  await engine.prepare(gameId);
+  return engine.kinds(gameId);
+}
+
+/** Loads the dice and the rules of a game ahead of time, so that the first roll starts at once. */
+export async function prepareDice(gameId: string): Promise<void> {
+  await (await dice()).prepare(gameId);
 }
 
 /** Dice groups from the rules as a formula: 4d6kh3 + 1d4. */
@@ -75,7 +83,9 @@ export function formulaOf(groups: readonly DiceGroup[]): string {
   let formula = '';
   for (const group of groups) {
     const sign = group.sign === -1 ? '-' : formula ? '+' : '';
-    const keep = group.keep ? `k${group.keep.mode === 'lowest' ? 'l' : 'h'}${group.keep.count}` : '';
+    const keep = group.keep
+      ? `k${group.keep.mode === 'lowest' ? 'l' : 'h'}${group.keep.count}`
+      : '';
     formula += `${sign}${group.count}d${group.sides}${keep}`;
   }
   return formula || '0';
@@ -91,6 +101,7 @@ export function requestFromSpec(spec: RollSpec, extra: Partial<RollRequest> = {}
     gameId: spec.gameId,
     kind: spec.rollType === 'free' ? 'formula' : spec.rollType,
     label: spec.label,
+    spec,
     formula: formulaOf(spec.dice),
     ...(modifiers.length ? { modifiers } : {}),
     ...(spec.target ? { target: spec.target.value } : {}),
@@ -128,7 +139,9 @@ export function rollPlain(request: RollRequest): RollResult {
       }));
       if (match[4]) {
         const keep = Number(match[5]);
-        const order = [...group].sort((a, b) => (match[4].toLowerCase() === 'h' ? b.value - a.value : a.value - b.value));
+        const order = [...group].sort((a, b) =>
+          match[4].toLowerCase() === 'h' ? b.value - a.value : a.value - b.value,
+        );
         for (const die of order.slice(keep)) {
           die.kept = false;
           die.marks = ['dropped'];
@@ -170,10 +183,13 @@ export function rollPlain(request: RollRequest): RollResult {
 }
 
 const plainDice: DiceApi = {
+  prepare: async () => {},
   roll: async (request) => rollPlain(request),
   resolve: rollPlain,
   show: async () => {},
   onDecided: () => () => {},
   onSettled: () => () => {},
-  kinds: () => [{ kind: 'formula', label: 'Dice', hint: 'Any dice, such as 2d6+3', needsFormula: true }],
+  kinds: () => [
+    { kind: 'formula', label: 'Dice', hint: 'Any dice, such as 2d6+3', needsFormula: true },
+  ],
 };
