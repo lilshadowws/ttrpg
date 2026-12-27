@@ -12,6 +12,7 @@ import type {
   Field,
   PickField,
   Problem,
+  RollSpec,
   RuleOption,
   Ruleset,
   RulesetData,
@@ -21,7 +22,24 @@ import type {
 import { autoFill, checkSteps, dataOf, ids, lookup, numberOf, picked, picks, textOf, type Lookup } from '../shared/creation';
 import { group, respec, signed, spec } from '../shared/roll';
 import { built } from '../shared/ruleset';
-import { askId, asksOf, bonusTo, cardsFit, damageDice, LOADOUT, numbersOf, readBuild, tierOf, traitLabel, type Ask, type Build, type Numbers, type OwnAttack } from './build';
+import {
+  askId,
+  asksOf,
+  bonusTo,
+  cardsFit,
+  damageDice,
+  numbersOf,
+  RANGE_ORDER,
+  readBuild,
+  tierOf,
+  times,
+  traitLabel,
+  type Ask,
+  type Build,
+  type CardRoll,
+  type Numbers,
+  type OwnAttack,
+} from './build';
 import { EXPERIENCE_IDEAS, TRAIT_ORDER } from './names';
 import { GEAR_BASICS, TRAITS } from './play';
 import { GAME, interpret, traitRoll, withEdge } from './rolls';
@@ -44,9 +62,11 @@ const text = (id: string, label: string, rest: Partial<TextField> = {}): TextFie
 
 const WEAPON_COLLECTIONS = 'weapons';
 
-function askFields(option: RuleOption | undefined): Field[] {
+/** `without` leaves out the questions of one ancestry feature. */
+function askFields(option: RuleOption | undefined, without?: 0 | 1): Field[] {
   if (!option) return [];
-  return asksOf(option).map((ask: Ask): Field => {
+  const asks = asksOf(option).filter((ask) => without === undefined || ask.feature !== without);
+  return asks.map((ask: Ask): Field => {
     const base = { id: askId(option, ask), label: ask.label, ...(ask.help ? { help: ask.help } : {}), ...(ask.optional ? { optional: true } : {}) };
     if (ask.kind === 'text') return { ...base, kind: 'text', ...(ask.suggestions ? { suggestions: ask.suggestions } : {}) };
     if (ask.kind === 'number') return { ...base, kind: 'number', min: ask.min ?? 1, max: ask.max ?? 12, start: ask.start ?? ask.min ?? 1 };
@@ -152,8 +172,8 @@ function stepsFor(look: Lookup, choices: Choices): CreationStep[] {
       pick('ancestry-second', 'Second feature from', 'ancestries', ids(pure.filter((option) => option.id !== build.first?.id)), { layout: 'list' }),
     );
   }
-  heritage.push(...askFields(build.first));
-  if (build.second && build.second !== build.first) heritage.push(...askFields(build.second));
+  if (build.mixed) heritage.push(...askFields(build.first, 1), ...askFields(build.second, 0));
+  else heritage.push(...askFields(build.first));
   heritage.push(pick('community', 'Community', 'communities', ids(look.all('communities')), { help: 'Where you grew up. It gives you one feature.' }));
   heritage.push(...askFields(build.community));
   heritage.push(
@@ -293,6 +313,7 @@ function stepsFor(look: Lookup, choices: Choices): CreationStep[] {
         min: big ? 1 : 2,
         max: big ? 1 : 2,
         repeat: true,
+        limits: Object.fromEntries(up.open),
         layout: 'list',
         help: 'Choose two. Some may be taken twice. More Proficiency or a second class uses up both.',
         suggested: suggestAdvancements(up.open, at),
@@ -357,13 +378,14 @@ function stepsFor(look: Lookup, choices: Choices): CreationStep[] {
       }),
     );
     const ready = build.cards.filter((card) => !dataOf(card, 'vaulted', false));
-    if (ready.length > LOADOUT) {
+    const room = build.loadoutSize;
+    if (ready.length > room) {
       cardFields.push(
         pick('loadout', 'Your loadout', 'domain-cards', ids(ready), {
-          min: LOADOUT,
-          max: LOADOUT,
-          help: 'You can have five cards ready. The others wait in your vault, and you can swap them whenever you rest.',
-          suggested: ids([...ready].sort((a, b) => dataOf(b, 'level', 1) - dataOf(a, 'level', 1)).slice(0, LOADOUT)),
+          min: room,
+          max: room,
+          help: `You can have ${room === 5 ? 'five' : room} cards ready. The others wait in your vault, and you can swap them whenever you rest.`,
+          suggested: ids([...ready].sort((a, b) => dataOf(b, 'level', 1) - dataOf(a, 'level', 1)).slice(0, room)),
         }),
       );
     }
@@ -399,7 +421,16 @@ function stepsFor(look: Lookup, choices: Choices): CreationStep[] {
       text('companion-experience-2', 'Second thing it is good at', { suggestions: ['Never Leaves My Side', 'Sees in the Dark', 'Good with Children'] }),
     ];
     if (count && look.all('companion-upgrades').length) {
-      fields.push(pick('companion-upgrades', 'What it has learned', 'companion-upgrades', ids(look.all('companion-upgrades')), { min: count, max: count, repeat: true, layout: 'list' }));
+      const training = look.all('companion-upgrades');
+      fields.push(
+        pick('companion-upgrades', 'What it has learned', 'companion-upgrades', ids(training), {
+          min: count,
+          max: count,
+          repeat: true,
+          limits: Object.fromEntries(training.map((option) => [option.id, dataOf(option, 'times', 1)])),
+          layout: 'list',
+        }),
+      );
     }
     steps.push({ id: 'companion', title: 'Your companion', help: 'An animal friend that travels and fights with you. It grows whenever you gain a level.', fields });
   }
@@ -456,21 +487,8 @@ function suggestCards(allowed: RuleOption[], build: Build): string[] {
 
 function check(look: Lookup, choices: Choices): Problem[] {
   const steps = stepsFor(look, choices);
-  const problems = checkSteps(steps, choices);
+  const problems = checkSteps(steps, choices, look);
   const build = readBuild(look, choices);
-  for (const up of build.ups) {
-    const stepId = `level-${up.level}`;
-    const fieldId = `${stepId}-advancements`;
-    const seen = new Map<string, number>();
-    for (const id of picks(choices, fieldId)) seen.set(id, (seen.get(id) ?? 0) + 1);
-    for (const [id, count] of seen) {
-      const left = up.open.get(id) ?? 0;
-      if (left && count > left) {
-        const name = look.get('advancements', id)?.name ?? id;
-        problems.push({ stepId, fieldId, severity: 'error', message: `"${name}" can only be taken ${left === 1 ? 'once' : `${left} times`} here.` });
-      }
-    }
-  }
   if (build.cards.length && !cardsFit(build.cards, build)) {
     problems.push({
       stepId: 'cards',
@@ -493,30 +511,36 @@ function check(look: Lookup, choices: Choices): Problem[] {
 
 const COLORS = { hp: '#d64545', stress: '#8a6fd1', hope: '#f2b134', armor: '#6b8fb3', other: '#3fa66b' };
 
-function vitalsOf(look: Lookup, build: Build, numbers: Numbers): Vital[] {
+function vitalsOf(look: Lookup, build: Build, numbers: Numbers, choices: Choices): Vital[] {
+  const training = dataOf(build.sub, 'companion', false) ? picks(choices, 'companion-upgrades') : [];
+  const trained = (id: string) => training.filter((entry) => entry === id).length;
+  const hope = Math.min(12, numbers.hope + trained('light-in-the-dark'));
   const vitals: Vital[] = [
     { id: 'hp', label: 'Hit Points', max: numbers.hp, start: 0, style: 'damage', display: 'pips', color: COLORS.hp, help: 'Mark them when you are hurt. When the last one is marked, you make a death move.', recovers: 'Rest' },
     { id: 'stress', label: 'Stress', max: numbers.stress, start: 0, style: 'damage', display: 'pips', color: COLORS.stress, help: 'Mark it to use powers or when something shakes you. When all are marked, you are Vulnerable.', recovers: 'Rest' },
-    { id: 'hope', label: 'Hope', max: numbers.hope, start: Math.min(2, numbers.hope), style: 'pool', display: 'pips', color: COLORS.hope, help: 'Spend it to help friends, use Experiences and power your best moves.' },
+    { id: 'hope', label: 'Hope', max: hope, start: Math.min(2, hope), style: 'pool', display: 'pips', color: COLORS.hope, help: 'Spend it to help friends, use Experiences and power your best moves.' },
     { id: 'armor', label: 'Armor Slots', max: numbers.armor, start: 0, style: 'damage', display: 'pips', color: COLORS.armor, help: 'Mark one when you are hit to make the damage one step lighter.', recovers: 'Rest' },
   ];
   for (const option of [build.cls, build.sub, build.multi?.cls, build.transformation]) {
     for (const extra of dataOf<{ id: string; label: string; max: number | string; start: number; help: string; recovers?: string }[]>(option, 'vitals', [])) {
-      const max = typeof extra.max === 'number' ? extra.max : extra.max === 'proficiency' ? numbers.proficiency : numbers.spellcast ? Math.max(0, numbers.traits[numbers.spellcast]) : 0;
+      const max = Math.max(0, times(extra.max, build, numbers));
       if (max > 0) vitals.push({ id: extra.id, label: extra.label, max, start: Math.min(extra.start, max), style: 'pool', display: 'pips', color: COLORS.other, help: extra.help, ...(extra.recovers ? { recovers: extra.recovers } : {}) });
     }
   }
   if (dataOf(build.sub, 'companion', false)) {
-    vitals.push({ id: 'companion-stress', label: 'Companion Stress', max: 3, start: 0, style: 'damage', display: 'pips', color: COLORS.stress, help: 'Your companion marks one whenever it would take damage. At the last one it leaves the scene until your next long rest.', recovers: 'Rest' });
+    vitals.push({ id: 'companion-stress', label: 'Companion Stress', max: 3 + trained('resilient'), start: 0, style: 'damage', display: 'pips', color: COLORS.stress, help: 'Your companion marks one whenever it would take damage. At the last one it leaves the scene until your next long rest.', recovers: 'Rest' });
   }
   void look;
   return vitals;
 }
 
-function featuresOf(build: Build): Feature[] {
+function featuresOf(build: Build, numbers: Numbers): Feature[] {
   const list: Feature[] = [];
-  const add = (features: Feature[] | undefined, source: string) => {
-    for (const feature of features ?? []) list.push({ ...feature, source });
+  const add = (features: (Feature & { rolls?: CardRoll[] })[] | undefined, source: string) => {
+    for (const { rolls, ...feature } of features ?? []) {
+      const roll = rolls?.length ? cardRolls(build, numbers, rolls)[0] : undefined;
+      list.push({ ...feature, source, ...(roll ? { roll } : {}) });
+    }
   };
   add(build.cls?.features, build.cls?.name ?? '');
   if (build.sub) {
@@ -544,33 +568,49 @@ const RANGE_LABEL: Record<string, string> = { melee: 'Melee', 'very-close': 'Ver
 function attacksOf(look: Lookup, build: Build, numbers: Numbers, choices: Choices): DerivedSheet['attacks'] {
   const attacks: DerivedSheet['attacks'] = [];
   const resolve = (trait: string) => (trait === 'spellcast' ? (numbers.spellcast ?? '') : trait);
-  const target = { label: 'Difficulty', value: 11 };
-  void target;
-  const everywhere = bonusTo(build, numbers, 'attack');
-  const typed = (type: string) => [...bonusTo(build, numbers, 'damage'), ...(type === 'physical' ? bonusTo(build, numbers, 'physical-damage') : []), ...(type === 'magic' ? bonusTo(build, numbers, 'magic-damage') : [])];
+  const everywhere = [...bonusTo(build, numbers, 'attack'), ...bonusTo(build, numbers, 'action')];
+  // Giants reach farther with everything that only works next to them.
+  const longArms = dataOf(build.second, 'reach', false);
+  const reach = (range: string) => RANGE_LABEL[range === 'melee' && longArms ? 'very-close' : range] ?? range;
+  const typed = (type: string, range?: string) => [
+    ...bonusTo(build, numbers, 'damage', range),
+    ...(type === 'physical' ? bonusTo(build, numbers, 'physical-damage', range) : []),
+    ...(type === 'magic' ? bonusTo(build, numbers, 'magic-damage', range) : []),
+  ];
 
   const weapon = (option: RuleOption, slot: 'primary' | 'secondary') => {
     const trait = resolve(dataOf(option, 'trait', 'strength'));
     const type = dataOf(option, 'type', 'physical');
     const own = dataOf<{ to: string; value: number; per?: string }[]>(option, 'weaponBonuses', []);
-    const value = (bonus: { value: number; per?: string }) =>
-      bonus.value * (bonus.per === 'level' ? build.level : bonus.per ? (numbers.traits[bonus.per] ?? 1) : 1);
+    const value = (bonus: { value: number; per?: string }) => bonus.value * times(bonus.per, build, numbers);
     const toHit = own.filter((bonus) => bonus.to === 'attack').map((bonus) => ({ label: option.name, value: value(bonus) }));
     const toDamage = own.filter((bonus) => bonus.to === 'damage').map((bonus) => ({ label: option.name, value: value(bonus) }));
-    const trusty = slot === 'primary' ? dataOf<{ to: string; value: number }[]>(build.secondary, 'primaryBonuses', []).filter((bonus) => bonus.to === 'attack').map((bonus) => ({ label: build.secondary?.name ?? '', value: bonus.value })) : [];
+    // What you hold in the other hand can make the main weapon better, some of it only up close.
+    const offhand = (to: string, range: string) =>
+      slot === 'primary'
+        ? dataOf<{ to: string; value: number; within?: string }[]>(build.secondary, 'primaryBonuses', [])
+            .filter((bonus) => bonus.to === to && (!bonus.within || RANGE_ORDER.indexOf(range) <= RANGE_ORDER.indexOf(bonus.within)))
+            .map((bonus) => ({ label: build.secondary?.name ?? '', value: bonus.value }))
+        : [];
+    const extraDie = dataOf(option, 'extraDie', false);
+    const explode = dataOf(option, 'explode', false);
     const entry = (suffix: string, name: string, use: { trait: string; range: string; die: number; bonus: number }) => {
       const attackTrait = resolve(use.trait);
       attacks.push({
         id: `${option.id}${suffix}`,
         name,
-        range: RANGE_LABEL[use.range] ?? use.range,
-        attack: traitRoll(name, [{ label: traitLabel(attackTrait), value: numbers.traits[attackTrait] ?? 0 }, ...toHit, ...trusty, ...everywhere], { rollType: 'attack' }),
+        range: reach(use.range),
+        attack: traitRoll(name, [{ label: traitLabel(attackTrait), value: numbers.traits[attackTrait] ?? 0 }, ...toHit, ...offhand('attack', use.range), ...everywhere], { rollType: 'attack' }),
         damage: spec({
           label: `${name}, damage`,
           gameId: GAME,
           rollType: 'damage',
-          dice: damageDice([use.die], numbers.proficiency),
-          parts: [{ label: name, value: use.bonus }, ...toDamage, ...typed(type)],
+          dice: damageDice([use.die], numbers.proficiency).map((dice) => ({
+            ...dice,
+            ...(extraDie ? { count: dice.count + 1, keep: { mode: 'highest' as const, count: dice.count } } : {}),
+            ...(explode ? { explode: use.die } : {}),
+          })),
+          parts: [{ label: name, value: use.bonus }, ...toDamage, ...offhand('damage', use.range), ...typed(type, use.range)],
           damageType: type === 'either' ? 'physical or magic' : type,
         }),
         text: option.features?.map((feature) => `**${feature.name}:** ${feature.text}`).join('\n\n') ?? '',
@@ -586,13 +626,12 @@ function attacksOf(look: Lookup, build: Build, numbers: Numbers, choices: Choice
   const own = (option: RuleOption, attack: OwnAttack) => {
     if (attack.when === 'no-weapon' && (build.primary || build.secondary)) return;
     const trait = attack.trait.startsWith('ask:') ? (picks(choices, `${option.id}--${attack.trait.slice(4)}`)[0] ?? 'strength') : resolve(attack.trait);
-    const count =
-      attack.count === 'proficiency' ? numbers.proficiency : attack.count === 'tier' ? build.tier : attack.count === 'spellcast' ? Math.max(0, numbers.traits[numbers.spellcast ?? ''] ?? 0) : Number(attack.count);
+    const count = Math.max(0, times(attack.count, build, numbers));
     const spell = attack.trait === 'spellcast';
     attacks.push({
       id: attack.id,
       name: attack.name,
-      range: RANGE_LABEL[attack.range] ?? attack.range,
+      range: reach(attack.range),
       attack: traitRoll(attack.name, [{ label: traitLabel(trait), value: numbers.traits[trait] ?? 0 }, ...(spell ? bonusTo(build, numbers, 'spellcast') : []), ...everywhere], {
         rollType: 'attack',
         ...(attack.difficulty ? { target: { label: 'Difficulty', value: attack.difficulty } } : {}),
@@ -604,7 +643,7 @@ function attacksOf(look: Lookup, build: Build, numbers: Numbers, choices: Choice
               gameId: GAME,
               rollType: 'damage',
               dice: damageDice(attack.dice, count),
-              parts: [{ label: attack.name, value: attack.bonus ?? 0 }, ...typed(attack.type)],
+              parts: [{ label: attack.name, value: attack.bonus ?? 0 }, ...typed(attack.type, spell ? undefined : attack.range)],
               damageType: attack.type === 'either' ? 'physical or magic' : attack.type,
             }),
           }
@@ -615,7 +654,8 @@ function attacksOf(look: Lookup, build: Build, numbers: Numbers, choices: Choice
   const sources = [build.cls, build.sub, build.first, build.second !== build.first ? build.second : undefined, build.transformation, ...build.loadout];
   for (const option of sources) {
     if (!option) continue;
-    for (const attack of dataOf<(OwnAttack & { feature?: number })[]>(option, 'attacks', [])) {
+    for (const attack of dataOf<OwnAttack[]>(option, 'attacks', [])) {
+      if (attack.stage && attack.stage > build.stage) continue;
       // A mixed ancestry only has the first feature of one and the second of the other.
       if (option === build.first && build.second !== build.first && attack.feature === 1) continue;
       if (option === build.second && build.second !== build.first && attack.feature === 0) continue;
@@ -631,7 +671,7 @@ function attacksOf(look: Lookup, build: Build, numbers: Numbers, choices: Choice
     attacks.push({
       id: 'own-weapon',
       name,
-      range: RANGE_LABEL[picked(choices, 'own-weapon-range') ?? 'melee'],
+      range: reach(picked(choices, 'own-weapon-range') ?? 'melee'),
       attack: traitRoll(name, [{ label: traitLabel(trait), value: numbers.traits[trait] ?? 0 }], { rollType: 'attack' }),
       damage: spec({
         label: `${name}, damage`,
@@ -649,12 +689,66 @@ function attacksOf(look: Lookup, build: Build, numbers: Numbers, choices: Choice
   attacks.push({
     id: 'unarmed',
     name: 'Bare hands',
-    range: 'Melee',
+    range: reach('melee'),
     attack: traitRoll('Bare hands', [{ label: traitLabel(unarmed), value: numbers.traits[unarmed] }, ...everywhere], { rollType: 'attack' }),
-    damage: spec({ label: 'Bare hands, damage', gameId: GAME, rollType: 'damage', dice: damageDice([4], numbers.proficiency), parts: typed('physical'), damageType: 'physical' }),
+    damage: spec({ label: 'Bare hands, damage', gameId: GAME, rollType: 'damage', dice: damageDice([4], numbers.proficiency), parts: typed('physical', 'melee'), damageType: 'physical' }),
     text: 'A punch, a kick or a headbutt. Use Strength or Finesse.',
   });
   return attacks;
+}
+
+/** The rolls that a card or a feature asks for, with the numbers of this hero. */
+function cardRolls(build: Build, numbers: Numbers, asked: CardRoll[]): RollSpec[] {
+  const always = bonusTo(build, numbers, 'action');
+  return asked.flatMap((roll): RollSpec[] => {
+    if (roll.dice) {
+      const count = Math.max(0, times(roll.count, build, numbers));
+      if (!count) return [];
+      const damage = roll.type === 'physical' || roll.type === 'magic';
+      const extra = damage ? [...bonusTo(build, numbers, 'damage'), ...bonusTo(build, numbers, `${roll.type}-damage`)] : [];
+      return [
+        spec({
+          label: roll.name,
+          gameId: GAME,
+          rollType: 'damage',
+          dice: damageDice(roll.dice, count),
+          parts: [{ label: roll.name, value: roll.bonus ?? 0 }, ...extra],
+          ...(roll.type ? { damageType: roll.type } : {}),
+        }),
+      ];
+    }
+    const trait = roll.trait === 'spellcast' ? numbers.spellcast : roll.trait;
+    if (!trait) return [];
+    const parts = [
+      { label: traitLabel(trait), value: numbers.traits[trait] ?? 0 },
+      ...(roll.trait === 'spellcast' ? bonusTo(build, numbers, 'spellcast') : []),
+      ...(roll.attack ? bonusTo(build, numbers, 'attack') : []),
+      ...always,
+    ];
+    return [
+      traitRoll(roll.name, parts, {
+        ...(roll.reaction ? { rollType: 'reaction' } : roll.attack ? { rollType: 'attack' } : {}),
+        ...(roll.difficulty ? { target: { label: 'Difficulty', value: roll.difficulty } } : {}),
+      }),
+    ];
+  });
+}
+
+/** `rolls` for a list of options: only the ones that ask for any. */
+function rollsOf(build: Build, numbers: Numbers, options: RuleOption[], asked: (option: RuleOption) => CardRoll[]): Record<string, RollSpec[]> {
+  return Object.fromEntries(options.map((option) => [option.id, cardRolls(build, numbers, asked(option))] as const).filter(([, rolls]) => rolls.length));
+}
+
+const ownRolls = (option: RuleOption) => dataOf<CardRoll[]>(option, 'rolls', []);
+
+/** What a Druid rolls while in an animal form. */
+function formRolls(form: RuleOption): CardRoll[] {
+  const attack = dataOf<{ trait: string; die: number; bonus: number; type: string } | undefined>(form, 'attack', undefined);
+  if (!attack) return [];
+  return [
+    { name: `${form.name}, attack`, trait: attack.trait, attack: true },
+    { name: `${form.name}, damage`, dice: [attack.die], count: 'proficiency', bonus: attack.bonus, type: attack.type },
+  ];
 }
 
 function companionOf(look: Lookup, build: Build, numbers: Numbers, choices: Choices): Entity | null {
@@ -733,9 +827,9 @@ function derive(look: Lookup, choices: Choices): DerivedSheet {
       short: trait.short,
       modifier: numbers.traits[trait.id],
       help: trait.help,
-      roll: traitRoll(trait.label, [{ label: trait.label, value: numbers.traits[trait.id] }]),
+      roll: traitRoll(trait.label, [{ label: trait.label, value: numbers.traits[trait.id] }, ...bonusTo(build, numbers, 'action')]),
     })),
-    vitals: vitalsOf(look, build, numbers),
+    vitals: vitalsOf(look, build, numbers, choices),
     stats: [
       { id: 'evasion', label: 'Evasion', value: String(numbers.evasion), detail: why('evasion'), help: 'Enemies must roll this number or higher to hit you.' },
       { id: 'major', label: 'Major', value: String(numbers.major), detail: why('major'), help: 'Damage of this much or more costs 2 Hit Points. Below it, a hit costs 1.' },
@@ -757,12 +851,12 @@ function derive(look: Lookup, choices: Choices): DerivedSheet {
       roll: traitRoll(experience.name || `Experience ${index + 1}`, [{ label: 'Experience', value: experience.value }]),
     })),
     attacks: attacksOf(look, build, numbers, choices),
-    features: [...featuresOf(build), ...ownNotes],
+    features: [...featuresOf(build, numbers), ...ownNotes],
     powers: [
-      ...(build.loadout.length ? [{ label: 'Loadout', collection: 'domain-cards', ids: ids(build.loadout), limit: LOADOUT, note: 'Ready to use.' }] : []),
+      ...(build.loadout.length ? [{ label: 'Loadout', collection: 'domain-cards', ids: ids(build.loadout), limit: build.loadoutSize, rolls: rollsOf(build, numbers, build.loadout, ownRolls), note: 'Ready to use.' }] : []),
       ...(vault.length ? [{ label: 'Vault', collection: 'domain-cards', ids: ids(vault), note: 'Swap in when you rest, or pay the recall cost in Stress.' }] : []),
       ...(stances.length ? [{ label: 'Stances', collection: 'stances', ids: ids(stances), note: 'Spend a Focus to take one.' }] : []),
-      ...(forms.length ? [{ label: 'Animal forms', collection: 'beastforms', ids: ids(forms), note: 'Mark a Stress to change shape.' }] : []),
+      ...(forms.length ? [{ label: 'Animal forms', collection: 'beastforms', ids: ids(forms), rolls: rollsOf(build, numbers, forms, formRolls), note: 'Mark a Stress to change shape.' }] : []),
     ],
     proficiencies: [
       { label: 'Domains', values: [...build.domains, ...(build.multi?.domain ? [build.multi.domain] : [])].map((id) => look.get('domains', id)?.name ?? id) },

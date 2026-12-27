@@ -155,7 +155,10 @@ export interface Feature {
   text: string;
   level?: number;
   source?: string; // "Wizard", "Elf"
-  /** Limited uses, shown as pips on the sheet. */
+  /**
+   * Limited uses, shown as pips on the sheet. `per` is what gives them back: "rest", "short rest", "long rest",
+   * "session", "scene", "day", "dawn". A rest in `PlayRules.rests` names in `restores` what it brings back.
+   */
   uses?: { max: number; per: string };
   roll?: RollSpec;
 }
@@ -212,6 +215,8 @@ export interface PickField extends FieldBase {
   max: number;
   /** The same option may be taken more than once. */
   repeat?: boolean;
+  /** With `repeat`: how often each option may be taken. Options that are not listed have no limit. */
+  limits?: Record<string, number>;
   layout: 'cards' | 'list' | 'chips';
   suggested?: string[];
 }
@@ -282,6 +287,8 @@ export interface DerivedSheet {
     note?: string;
     /** How many of these can be ready at once: a Daggerheart loadout, prepared spells. */
     limit?: number;
+    /** Rolls that belong to an option, by its id: the roll to cast it, a healing die, a saving throw. */
+    rolls?: Record<string, RollSpec[]>;
   }[];
   proficiencies: { label: string; values: string[] }[];
   inventory: { id?: string; name: string; quantity: number; note?: string }[];

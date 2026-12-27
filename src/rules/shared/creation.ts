@@ -113,7 +113,8 @@ function assignIsLegal(field: AssignField, value: Record<string, number>): boole
 
 const plural = (count: number, word: string) => (count === 1 ? word : `${word}s`);
 
-export function checkField(step: CreationStep, field: Field, choices: Choices): Problem[] {
+/** `look` lets the message name the option. */
+export function checkField(step: CreationStep, field: Field, choices: Choices, look?: Lookup): Problem[] {
   const at = { stepId: step.id, fieldId: field.id };
   const name = field.label.toLowerCase();
   switch (field.kind) {
@@ -132,6 +133,12 @@ export function checkField(step: CreationStep, field: Field, choices: Choices): 
       const count = chosen.length - wrong.length;
       if (!field.repeat && new Set(chosen).size < chosen.length) {
         problems.push({ ...at, severity: 'error', message: `${field.label}: the same choice is in there twice.` });
+      }
+      for (const id of new Set(field.repeat && field.limits ? chosen : [])) {
+        const limit = field.limits?.[id];
+        if (limit === undefined || chosen.filter((entry) => entry === id).length <= limit) continue;
+        const option = look?.get(field.collection, id)?.name;
+        problems.push({ ...at, severity: 'error', message: `${option ? `"${option}"` : 'One choice'} can only be taken ${limit === 1 ? 'once' : `${limit} times`} here.` });
       }
       if (count > field.max) {
         problems.push({
@@ -198,8 +205,8 @@ export function checkField(step: CreationStep, field: Field, choices: Choices): 
   }
 }
 
-export function checkSteps(steps: readonly CreationStep[], choices: Choices): Problem[] {
-  return steps.flatMap((step) => step.fields.flatMap((field) => checkField(step, field, choices)));
+export function checkSteps(steps: readonly CreationStep[], choices: Choices, look?: Lookup): Problem[] {
+  return steps.flatMap((step) => step.fields.flatMap((field) => checkField(step, field, choices, look)));
 }
 
 /* ---------------------------------------------------------------- quick builds */
@@ -218,15 +225,17 @@ function fillPick(field: PickField, current: string[], pick: Pick): string[] {
   const kept = current.filter((id) => allowed.has(id)).slice(0, field.max);
   const wanted = Math.max(field.min, 0);
   if (kept.length >= wanted) return kept;
-  const free = (list: readonly string[]) =>
-    field.repeat ? list.filter((id) => allowed.has(id)) : list.filter((id) => allowed.has(id) && !kept.includes(id));
-  // Suggestions first, in their order when they fit exactly, otherwise a random draw from them.
-  const suggested = free(field.suggested ?? []);
   const missing = wanted - kept.length;
+  const count = (list: readonly string[], id: string) => list.filter((entry) => entry === id).length;
+  /** Each option as many times as it can still be taken. */
+  const free = (list: readonly string[], taken: readonly string[] = kept) =>
+    list
+      .filter((id) => allowed.has(id))
+      .flatMap((id) => Array<string>(Math.max(0, Math.min(missing, field.repeat ? (field.limits?.[id] ?? missing) : 1) - count(taken, id))).fill(id));
+  // Suggestions first, in their order when they fit exactly, otherwise a random draw from them.
+  const suggested = (field.suggested ?? []).filter((id) => free([id]).length);
   const chosen = suggested.length <= missing ? [...suggested] : sample(suggested, missing, pick);
-  if (chosen.length < missing) {
-    chosen.push(...sample(free(field.options).filter((id) => field.repeat || !chosen.includes(id)), missing - chosen.length, pick));
-  }
+  if (chosen.length < missing) chosen.push(...sample(free(field.options, [...kept, ...chosen]), missing - chosen.length, pick));
   return [...kept, ...chosen];
 }
 
