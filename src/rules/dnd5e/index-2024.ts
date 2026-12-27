@@ -1,3 +1,4 @@
+import { REFERENCES } from '../books';
 import { adventuresFor } from '../adventures';
 import { GAMES } from '../games';
 import { OWN, SRD_521 } from '../licences';
@@ -44,6 +45,7 @@ function build(): RulesetData {
   const inOrder = ['classes', 'subclasses', 'species', 'lineages', 'backgrounds', 'feats', 'spells', 'weapons', 'armor', 'gear', 'magic-items', 'magic-weapons', 'magic-armor', 'invocations', 'metamagic', 'styles', 'languages', 'properties', 'rules'];
   return {
     meta,
+    references: REFERENCES['dnd5e-2024'],
     sources: {
       srd: { label: 'System Reference Document 5.2.1', licence: SRD_521 },
       app: { label: 'Made for this app', licence: OWN },

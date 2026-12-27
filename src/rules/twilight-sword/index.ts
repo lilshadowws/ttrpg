@@ -1,3 +1,4 @@
+import { REFERENCES } from '../books';
 import { adventuresFor } from '../adventures';
 import { GAMES } from '../games';
 import { OWN, TWILIGHT_SWORD } from '../licences';
@@ -28,6 +29,7 @@ const toggle = (key: string, label: string) => ({ key, label, type: 'toggle' as 
  */
 export const TWILIGHT_SWORD_DATA: RulesetData = {
   meta,
+  references: REFERENCES['twilight-sword'],
   sources: {
     app: { label: 'Made for this app', licence: OWN },
     preview: { label: 'Shown in public, in our own words', licence: TWILIGHT_SWORD },

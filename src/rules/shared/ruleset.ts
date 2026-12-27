@@ -1,5 +1,6 @@
 import { seeded, seedFrom } from '@/core/random';
 import type { Adventure, Ruleset, RulesetData } from '../types';
+import { withReferences } from './references';
 
 /** A ruleset that can be made again from other data. That is how packs are added. */
 export interface BuiltRuleset extends Ruleset {
@@ -26,7 +27,8 @@ function withHeroes(ruleset: Ruleset, adventures: Adventure[]): Adventure[] {
 /** Remembers how a ruleset was made, without showing up in JSON or in loops over its keys. */
 export function built(factory: RulesetFactory): RulesetFactory {
   const make: RulesetFactory = (data) => {
-    const ruleset = factory(data);
+    const plainRules = factory(data);
+    const ruleset: Ruleset = { ...plainRules, derive: (choices) => withReferences(data, plainRules.derive(choices)) };
     Object.defineProperty(ruleset, 'rebuild', { value: make, enumerable: false });
     Object.defineProperty(ruleset, 'data', { value: data, enumerable: false });
     if (data.adventures?.some((adventure) => adventure.heroes.length)) {
@@ -43,10 +45,11 @@ export function built(factory: RulesetFactory): RulesetFactory {
 export function dataOnly(ruleset: RulesetData): RulesetData {
   const made = (ruleset as Partial<BuiltRuleset>).data;
   if (made) return made;
-  const { meta, sources, collectionDefs, collections, entities, environments, conditions, rollTypes, play, guide, tables, names, adventures } = ruleset;
+  const { meta, sources, references, collectionDefs, collections, entities, environments, conditions, rollTypes, play, guide, tables, names, adventures } = ruleset;
   return {
     meta,
     sources,
+    ...(references ? { references } : {}),
     collectionDefs,
     collections,
     entities,
