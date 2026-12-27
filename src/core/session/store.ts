@@ -89,9 +89,22 @@ export function setViewer(id: string): Verdict {
   return backend?.setViewer?.(id) ?? refuse('This device belongs to one person.');
 }
 
-/** Opens a saved session for local play. Resolves to false when it does not exist. */
+/** Opens a session in another way than from this device's own save. Resolves to false when it can't. */
+export type SessionOpener = (id: string) => Promise<boolean>;
+const openers = new Set<SessionOpener>();
+
+/** Asked before a saved session is opened. Online play uses it to host or join a table again after a reload. */
+export function registerSessionOpener(open: SessionOpener): () => void {
+  openers.add(open);
+  return () => {
+    openers.delete(open);
+  };
+}
+
+/** Opens a saved session. Resolves to false when it does not exist. */
 export async function openLocalSession(id: string): Promise<boolean> {
   if (backend && backend.getState().id === id) return true;
+  for (const open of [...openers]) if (await open(id)) return true;
   const saved = await collection<SessionState>('sessions').get(id);
   if (!saved) return false;
   setBackend(new LocalBackend(saved));
