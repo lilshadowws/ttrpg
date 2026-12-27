@@ -335,7 +335,24 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
   const ankle = f.ankle[1] + 0.02 * T;
 
   /** Puffed pelvis for trousers and loincloths. */
-  const pelvis = (l: Look, puff: number, layer: string) =>
+  const pelvis = (l: Look, puff: number, layer: string) => {
+    if (f.hulls) {
+      const y = f.hip[1] - 0.09 * T;
+      add({
+        ...l,
+        layer,
+        kind: 'hull',
+        volume: f.hulls.trunk,
+        puff: puff * 0.72 + 0.001 * T,
+        between: [
+          [0, f.waistY - 0.01 * T, 0],
+          [0, y, 0],
+        ],
+        bone: 'hips',
+        blend: 0,
+      });
+      return;
+    }
     add(
       {
         ...l,
@@ -357,6 +374,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
         mirror: true,
       },
     );
+  };
   const arm = /upper|fore|hand/;
   /** A rolled hem that follows the clothes around the neck. */
   const collar = (l: Look, r = 0.011, layer = 'shirt') => {
@@ -1580,15 +1598,16 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
     if (o.boots !== 'sandals') {
       const top0 = o.boots === 'shoes' ? 0.95 : o.boots === 'boots' ? 0.74 : 0.6;
       add(
-        ...legs(f, l, { puff: 0.013 * T, layer: 'boots.L', from: top0, to: 1 }),
+        // On a real body the boot is a last of the foot itself, with a rounded cap over the toes.
+        ...legs(f, l, { puff: 0.013 * T, layer: 'boots.L', from: top0, to: f.hulls ? 1.5 : 1 }),
         {
           ...l,
           layer: 'boots.L',
           kind: 'limb',
-          a: [f.ankle[0], 0.036 * T, f.ankle[2] - 0.006 * T],
-          b: [f.toe[0], 0.03 * T, f.toe[2] - s * 0.3],
-          ra: s * 0.52,
-          rb: s * 0.6,
+          a: f.hulls ? [lerp(f.ankle[0], f.toe[0], 0.55), 0.026 * T, lerp(f.ankle[2], f.toe[2], 0.5)] : [f.ankle[0], 0.036 * T, f.ankle[2] - 0.006 * T],
+          b: f.hulls ? [f.toe[0] - 0.006 * T, 0.024 * T, f.toe[2] - s * 0.34] : [f.toe[0], 0.03 * T, f.toe[2] - s * 0.3],
+          ra: s * (f.hulls ? 0.46 : 0.52),
+          rb: s * (f.hulls ? 0.5 : 0.6),
           scale: [1, 0.94, 1],
           bone: 'foot.L',
           blend: 0.035 * T,

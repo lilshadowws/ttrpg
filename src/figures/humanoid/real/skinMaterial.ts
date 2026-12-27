@@ -1,4 +1,4 @@
-import type { Color, Texture } from 'three';
+import type { Color, Texture, Vector2 } from 'three';
 import { patchMaterial } from '@/three/patch';
 import type { FigureMaterial } from '../../sculpt';
 
@@ -28,6 +28,9 @@ export interface SkinUniforms {
   uRoots: { value: Color };
   uScalp: { value: number };
   uShadow: { value: number };
+  /** Underwear: its colour, and whether it is worn on the chest (x) and the hips (y). */
+  uUnder: { value: Color };
+  uWear: { value: Vector2 };
 }
 
 const VERTEX_HEAD = /* glsl */ `
@@ -65,14 +68,28 @@ uniform float uCanon;
 uniform vec3 uRoots;
 uniform float uScalp;
 uniform float uShadow;
+uniform vec3 uUnder;
+uniform vec2 uWear;
 float gSkin = 0.0;
 float gThin = 0.0;
 float gOil = 0.0;
 float gCurve = 0.0;
+float gUnder = 0.0;
 vec3 gFlat = vec3( 0.0, 0.0, 1.0 );
 
 float near( vec3 a, vec3 b, float r ) { vec3 d = ( a - b ) / r; return exp( - dot( d, d ) ); }
 vec3 sided( vec3 c ) { return vec3( abs( c.x ), c.yz ); }
+// How deep inside the underwear, in decimetres. The mesh has the same lines, see skin.ts.
+float underwear( vec3 c ) {
+	float ax = abs( c.x );
+	float d = -1.0;
+	if ( uWear.y > 0.5 ) d = max( d, min( min( 2.6 - ax, 1.15 - 0.1 * cos( c.x * 2.0 ) - c.y ), c.y + 0.95 + ax * 0.1 ) );
+	if ( uWear.x > 0.5 ) {
+		d = max( d, min( min( 1.75 - ax, c.y - 3.35 ), 4.75 - 0.35 * smoothstep( 0.1, -0.1, c.z ) + ax * 0.12 - c.y ) );
+		d = max( d, min( min( 0.17 - abs( ax - 0.98 ), c.y - 4.5 ), 6.0 - c.y ) );
+	}
+	return d;
+}
 float scalpMask( vec3 c ) {
 	vec3 s = sided( c );
 	// The hairline: over the forehead, around the temples, in front of and behind the ears, down to the neck.
@@ -147,7 +164,7 @@ const FRAGMENT_TONE = /* glsl */ `
 if ( vTex == 15 ) {
 	gSkin = 1.0;
 	vec3 s = sided( vCanon );
-	diffuseColor.rgb = skinTone( diffuseColor.rgb, vCanon );
+	diffuseColor.rgb = 0.86 * skinTone( diffuseColor.rgb, vCanon );
 	float fine = texture( uDetail, vCanon * 14.0 ).r;
 	float roots = scalpMask( vCanon ) * uScalp;
 	diffuseColor.rgb = mix( diffuseColor.rgb, uRoots * ( 0.5 + 0.6 * fine ), roots * ( 0.72 + 0.25 * fine ) );
@@ -155,6 +172,20 @@ if ( vTex == 15 ) {
 	vec4 paint = faceLayer( uFace, vCanon );
 	diffuseColor.rgb = mix( diffuseColor.rgb, paint.rgb / max( paint.a, 0.001 ), paint.a );
 	vec4 extra = faceLayer( uFaceFine, vCanon );
+	float inside = underwear( vCanon );
+	float edge = max( fwidth( inside ), 0.004 );
+	gUnder = smoothstep( - edge, edge, inside );
+	if ( gUnder > 0.0 ) {
+		vec2 q = vec2( abs( normalize( vRestNormal ).x ) > 0.7 ? vCanon.z : vCanon.x, vCanon.y ) * 34.0;
+		float rib = 1.0 - smoothstep( 0.3, 0.9, fwidth( q.x ) );
+		float hem = smoothstep( 0.1, 0.085, inside );
+		vec3 worn = uUnder * ( 0.82 + 0.3 * texture( uDetail, vCanon * 0.7 ).r ) * mix( 1.0, 0.8 + 0.3 * abs( sin( q.x * 3.14 ) ), rib * ( 1.0 - hem ) );
+		worn *= 1.0 - 0.35 * smoothstep( 0.02, 0.0, abs( inside - 0.092 ) );
+		diffuseColor.rgb = mix( diffuseColor.rgb, worn, gUnder );
+		if ( gUnder > 0.5 ) gSkin = 0.0;
+	}
+	// Skin just outside a hem lies in its shadow.
+	diffuseColor.rgb *= 1.0 - 0.3 * ( 1.0 - gUnder ) * smoothstep( -0.12, 0.0, inside );
 	gOil = saturate( 0.55 * near( s, vec3( 0.0, 7.75, 1.5 ), 0.34 ) + 0.8 * near( s, vec3( 0.0, 7.0, 1.6 ), 0.22 ) + 0.4 * near( s, vec3( 0.38, 7.05, 1.3 ), 0.2 ) + 1.3 * extra.r );
 	gThin = saturate( smoothstep( 0.72, 0.8, s.x ) * step( 6.75, vCanon.y ) * smoothstep( 0.8, 0.6, vCanon.z ) + 0.35 * near( s, vec3( 0.12, 6.9, 1.6 ), 0.1 ) + 0.4 * smoothstep( 4.55, 4.8, s.x ) );
 }
@@ -203,7 +234,7 @@ void RE_Direct_Figure( const in IncidentLight directLight, const in vec3 geometr
 	reflectedLight.directSpecular += saturate( sharp ) * directLight.color * shine;
 	// Tiny hairs catch the light at the outline.
 	float edge = pow( 1.0 - saturate( dot( gFlat, geometryViewDir ) ), 4.0 );
-	reflectedLight.directDiffuse += edge * saturate( soft + 0.3 ) * directLight.color * material.diffuseContribution * 0.22;
+	reflectedLight.directDiffuse += edge * saturate( soft + 0.3 ) * directLight.color * material.diffuseContribution * 0.14;
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Figure

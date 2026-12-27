@@ -115,7 +115,33 @@ export interface Plate {
   thick: number;
 }
 
-export type Shape = ShapeCommon & (Ball | Limb | Cone | Box | Torus | Tube | Plate);
+/** Distances to a finished body on a grid, so that clothes can be cut from it. */
+export interface Volume {
+  at: V3;
+  cell: number;
+  size: readonly [number, number, number];
+  distance: Float32Array;
+  /** The corner of the body closest to each grid point, whose joints it follows. */
+  near: Int32Array;
+  bones: readonly string[];
+  /** Four joints and shares per corner of the body. */
+  joint: ArrayLike<number>;
+  weight: ArrayLike<number>;
+}
+/** A layer over a finished body, between two places along a line. */
+export interface Hull {
+  kind: 'hull';
+  volume: Volume;
+  /** Distance from the body, and how much it grows from the first place to the second. */
+  puff: number;
+  flare?: number;
+  /** Only between `a` and `b`. */
+  between?: readonly [a: V3, b: V3];
+  /** Only the left (1) or the right half (-1). */
+  side?: 1 | -1;
+}
+
+export type Shape = ShapeCommon & (Ball | Limb | Cone | Box | Torus | Tube | Plate | Hull);
 
 /** Plain triangle data. A three.js BufferGeometry works too. */
 export interface RawGeometry {

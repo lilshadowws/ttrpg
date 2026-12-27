@@ -13,6 +13,7 @@ export const add3 = (a: V3, b: V3, k = 1): V3 => [
   a[1] + b[1] * k,
   a[2] + b[2] * k,
 ];
+const sub3 = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 export interface Wear {
   /** How far the surface lies outside the skin. */
@@ -30,6 +31,37 @@ export function torso(
   o: Wear & { from?: 'pelvis' | 'waist'; smooth?: boolean } = {},
 ): Shape[] {
   const { puff = 0, layer = 'body', from = 'pelvis', smooth = false } = o;
+  if (f.hulls && layer !== 'body') {
+    const bottom = from === 'pelvis' ? f.hip[1] - 0.075 * f.T : f.waistY - 0.03 * f.B;
+    return [
+      {
+        ...look,
+        layer,
+        kind: 'hull',
+        volume: f.hulls.trunk,
+        puff: puff * 0.72 + 0.002 * f.T,
+        between: [
+          [0, f.neckY + 0.1 * f.T, 0],
+          [0, bottom, 0],
+        ],
+        bone: 'spine',
+        blend: 0,
+      },
+      // The neckline: high at the nape, low at the throat.
+      {
+        ...look,
+        layer,
+        op: 'cut',
+        kind: 'box',
+        at: [0, f.neckY + 0.19 * f.T, 0.05 * f.T],
+        size: [0.36 * f.T * f.bulk, 0.4 * f.T, 0.6 * f.T],
+        round: 0.02 * f.T,
+        rot: [0.42, 0, 0],
+        bone: 'chest',
+        blend: 0.008 * f.T,
+      },
+    ];
+  }
   const d = f.depth;
   const base = { ...look, layer };
   const c = f.chestW;
@@ -128,6 +160,7 @@ export function torso(
 /** Collar muscles and neck. The neck itself belongs to the head, so that they share one fine mesh. */
 export function traps(f: Frame, look: Look, o: Wear = {}): Shape[] {
   const { puff = 0, layer = 'body' } = o;
+  if (f.hulls && layer !== 'body') return [];
   return [
     {
       ...look,
@@ -151,6 +184,24 @@ export function arms(
   o: Wear & { to?: number; from?: number; flare?: number } = {},
 ): Shape[] {
   const { puff = 0, layer = 'body', to = 1, from = 0, flare = 0 } = o;
+  if (f.hulls && layer !== 'body') {
+    const start = from <= 0 ? -0.3 : from;
+    return [
+      {
+        ...look,
+        layer,
+        mirror: true,
+        kind: 'hull',
+        volume: f.hulls.arms,
+        puff: puff * 0.8 + 0.001 * f.T,
+        flare,
+        side: 1,
+        between: [add3(f.shoulder, sub3(f.wrist, f.shoulder), start), add3(f.shoulder, sub3(f.wrist, f.shoulder), to)],
+        bone: from < 0.5 ? 'upper.L' : 'fore.L',
+        blend: 0,
+      },
+    ];
+  }
   const base = { ...look, layer, mirror: true };
   const out: Shape[] = [];
   if (from <= 0) {
@@ -227,6 +278,26 @@ export function legs(
   o: Wear & { from?: number; to?: number; shape?: LegShape } = {},
 ): Shape[] {
   const { puff = 0, layer = 'body', from = 0, to = 1, shape = 'human' } = o;
+  if (f.hulls && layer !== 'body' && shape === 'human') {
+    const y = (t: number) => (t < 0.5 ? lerp(f.hip[1], f.knee[1], t * 2) : lerp(f.knee[1], f.ankle[1], t * 2 - 1));
+    return [
+      {
+        ...look,
+        layer,
+        mirror: true,
+        kind: 'hull',
+        volume: f.hulls.legs,
+        puff: puff * 0.8 + 0.001 * f.T,
+        side: 1,
+        between: [
+          [f.knee[0], from <= 0 ? f.pelvisY + 0.04 * f.T : y(from), 0],
+          [f.knee[0], y(to), 0],
+        ],
+        bone: from < 0.5 ? 'thigh.L' : 'shin.L',
+        blend: 0,
+      },
+    ];
+  }
   const base = { ...look, layer, mirror: true };
   const out: Shape[] = [];
   const beast = shape === 'hooves' || shape === 'bird';

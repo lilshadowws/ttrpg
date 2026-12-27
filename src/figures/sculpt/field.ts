@@ -1,4 +1,4 @@
-import type { Look, Shape, Texture, V3 } from './types';
+import type { Look, Shape, Texture, V3, Volume } from './types';
 
 /**
  * Signed distance fields. Every shape is compiled to a flat record with one hidden class, so the
@@ -31,6 +31,7 @@ const BOX = 3;
 const TORUS = 4;
 const TUBE = 5;
 const PLATE = 6;
+const HULL = 7;
 
 export const ADD = 0;
 export const CUT = 1;
@@ -69,6 +70,8 @@ export interface Field {
   dataCount: Int32Array;
   /** For tubes with several bones: one bone per control point. */
   boneOf: (Int32Array | null)[];
+  /** For hulls: the volume they are cut from. `boneOf` then holds the numbers of its bones. */
+  volume: (Volume | null)[];
 }
 
 export const blendOf = (F: Field, i: number) => F.f[i * STRIDE + BLEND]!;
@@ -157,6 +160,11 @@ export function mirrored(shape: Shape): Shape {
     case 'plate':
       s.pts = s.pts.map(flipPoint).reverse();
       break;
+    case 'hull':
+      // The volume holds both sides already.
+      if (s.between) s.between = [flipPoint(s.between[0]), flipPoint(s.between[1])];
+      if (s.side) s.side = s.side === 1 ? -1 : 1;
+      break;
   }
   return s;
 }
@@ -243,6 +251,7 @@ export function compile(shapes: readonly Shape[], boneIndex: (name: string) => n
     dataAt: new Int32Array(n),
     dataCount: new Int32Array(n),
     boneOf: new Array<Int32Array | null>(n).fill(null),
+    volume: new Array<Volume | null>(n).fill(null),
   };
   const extra: number[] = [];
   shapes.forEach((shape, i) => compileOne(F, extra, shape, i, boneIndex));
@@ -425,6 +434,29 @@ function compileOne(
     }
   }
 
+  if (shape.kind === 'hull') {
+    const { volume, between, puff, flare = 0, side = 0 } = shape;
+    F.kind[i] = HULL;
+    F.volume[i] = volume;
+    F.boneOf[i] = Int32Array.from(volume.bones, boneIndex);
+    const [nx, ny, nz] = volume.size;
+    const half: V3 = [((nx - 1) * volume.cell) / 2, ((ny - 1) * volume.cell) / 2, ((nz - 1) * volume.cell) / 2];
+    let ball: V3 = [volume.at[0] + half[0], volume.at[1] + half[1], volume.at[2] + half[2]];
+    reach = len(half);
+    if (between) {
+      const d = sub(between[1], between[0]);
+      const l = len(d) || 1;
+      params(puff, flare, side, l, between[0][0], between[0][1], between[0][2], d[0] / l, d[1] / l, d[2] / l);
+      const own = Math.hypot(l / 2, 0.5 * half[2] + half[2]);
+      if (own < reach) {
+        ball = mid(between[0], between[1]);
+        reach = own;
+      }
+    } else params(puff, flare, side, 0);
+    f.set([0, 0, 0], o + CX);
+    f.set([ball[0], ball[1], ball[2], reach], o + SPHERE);
+    return;
+  }
   f.set(centre, o + CX);
   if (shape.rot) {
     // Going into the local frame takes the inverse rotation, which is the transpose.
@@ -523,6 +555,61 @@ export function distance(F: Field, i: number, x: number, y: number, z: number): 
   return shapeDistance(F, i, o, qx, qy, qz);
 }
 
+/** Reads a volume between its grid points. Outside the grid the distance only grows. */
+function sample(v: Volume, x: number, y: number, z: number): number {
+  const [nx, ny, nz] = v.size;
+  const gx = (x - v.at[0]) / v.cell;
+  const gy = (y - v.at[1]) / v.cell;
+  const gz = (z - v.at[2]) / v.cell;
+  const cx = Math.min(nx - 1.001, Math.max(0, gx));
+  const cy = Math.min(ny - 1.001, Math.max(0, gy));
+  const cz = Math.min(nz - 1.001, Math.max(0, gz));
+  const ix = Math.floor(cx);
+  const iy = Math.floor(cy);
+  const iz = Math.floor(cz);
+  const tx = cx - ix;
+  const ty = cy - iy;
+  const tz = cz - iz;
+  const d = v.distance;
+  const g = (iz * ny + iy) * nx + ix;
+  const s = nx;
+  const l = nx * ny;
+  const a = (d[g]! * (1 - tx) + d[g + 1]! * tx) * (1 - ty) + (d[g + s]! * (1 - tx) + d[g + s + 1]! * tx) * ty;
+  const b = (d[g + l]! * (1 - tx) + d[g + l + 1]! * tx) * (1 - ty) + (d[g + l + s]! * (1 - tx) + d[g + l + s + 1]! * tx) * ty;
+  const ox = gx - cx;
+  const oy = gy - cy;
+  const oz = gz - cz;
+  const out = ox === 0 && oy === 0 && oz === 0 ? 0 : Math.sqrt(ox * ox + oy * oy + oz * oz) * v.cell;
+  return a * (1 - tz) + b * tz + out;
+}
+
+/** The joints that move a hull at a point: calls `pull` with the number of the bone and its share. */
+export function hullJoints(F: Field, i: number, x: number, y: number, z: number, pull: (bone: number, w: number) => void) {
+  const v = F.volume[i]!;
+  const bones = F.boneOf[i]!;
+  const [nx, ny, nz] = v.size;
+  const cx = Math.min(nx - 1.001, Math.max(0, (x - v.at[0]) / v.cell));
+  const cy = Math.min(ny - 1.001, Math.max(0, (y - v.at[1]) / v.cell));
+  const cz = Math.min(nz - 1.001, Math.max(0, (z - v.at[2]) / v.cell));
+  const ix = Math.floor(cx);
+  const iy = Math.floor(cy);
+  const iz = Math.floor(cz);
+  for (let c = 0; c < 8; c++) {
+    const a = c & 1;
+    const b = (c >> 1) & 1;
+    const e = c >> 2;
+    const w = (a ? cx - ix : 1 - cx + ix) * (b ? cy - iy : 1 - cy + iy) * (e ? cz - iz : 1 - cz + iz);
+    const p = v.near[((iz + e) * ny + iy + b) * nx + ix + a]!;
+    if (p < 0 || w <= 0) continue;
+    for (let k = 0; k < 4; k++) {
+      const s = v.weight[p * 4 + k]!;
+      if (s > 0.01) pull(bones[v.joint[p * 4 + k]!]!, s * w);
+    }
+  }
+}
+
+export const isHull = (F: Field, i: number) => F.kind[i] === HULL;
+
 function shapeDistance(F: Field, i: number, o: number, qx: number, qy: number, qz: number): number {
   const f = F.f;
   const p = o + P;
@@ -566,6 +653,17 @@ function shapeDistance(F: Field, i: number, o: number, qx: number, qy: number, q
     case TORUS: {
       const m = Math.sqrt(qx * qx + qz * qz) - f[p]!;
       return Math.sqrt(m * m + qy * qy) - f[p + 1]!;
+    }
+    case HULL: {
+      const length = f[p + 3]!;
+      let d = sample(F.volume[i]!, qx, qy, qz);
+      if (length > 0) {
+        const t = (qx - f[p + 4]!) * f[p + 7]! + (qy - f[p + 5]!) * f[p + 8]! + (qz - f[p + 6]!) * f[p + 9]!;
+        d -= f[p]! + f[p + 1]! * Math.min(1, Math.max(0, t / length));
+        d = Math.max(d, -t, t - length);
+      } else d -= f[p]!;
+      const side = f[p + 2]!;
+      return side === 0 ? d : Math.max(d, -qx * side);
     }
     case TUBE: {
       const v = F.data;

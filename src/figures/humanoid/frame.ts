@@ -1,4 +1,5 @@
 import type { Bone, V3 } from '../sculpt';
+import type { Hulls } from './real/hull';
 import type { HumanoidLook } from './types';
 
 /**
@@ -57,6 +58,8 @@ export interface Frame {
   armAngle: number;
   /** The trunk as measured on a real body, from the hips up: height, half width, front, back. */
   trunk?: [y: number, x: number, front: number, back: number][];
+  /** The real body as volumes. Clothes are cut from these when they are there. */
+  hulls?: Hulls;
 }
 
 const UNIT_CM = 152.4;

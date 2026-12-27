@@ -8,6 +8,7 @@ import {
   MeshStandardMaterial,
   type Texture,
   TorusGeometry,
+  Vector2,
   Vector3,
 } from 'three';
 import { patchMaterial } from '@/three/patch';
@@ -280,6 +281,8 @@ export async function buildHumanoid(
       uRoots: { value: roots },
       uScalp: { value: 0 },
       uShadow: { value: look.hair.beard === 'none' ? 0 : 0.8 },
+      uUnder: { value: new Color('#d9cfbd') },
+      uWear: { value: new Vector2(rest.under?.torso ? 1 : 0, rest.under?.hips ? 1 : 0) },
     };
     addSkin(material, skin);
   }

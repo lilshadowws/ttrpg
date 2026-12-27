@@ -12,7 +12,6 @@ import { refine, smoothNormals, type TriangleMesh } from './tessellate';
 export interface SkinWear {
   /** The people's own skin, scales or fur. */
   skin: Look;
-  cloth: Look;
   gloves?: Look;
   glovePuff: number;
   /** Animal heads, hooves and paws are sculpted, so the real ones are left out. */
@@ -22,6 +21,17 @@ export interface SkinWear {
   /** Nothing is worn there, so the figure keeps its underwear on. */
   bareTorso: boolean;
   bareHips: boolean;
+}
+
+/** 0 on bare skin, 1 where a figure without clothes still wears something. The shader has the same lines. */
+export function underwear(x: number, y: number, z: number, wear: { bareTorso: boolean; bareHips: boolean }, fem: number): number {
+  const ax = Math.abs(x);
+  const soft = (d: number) => Math.max(0, Math.min(1, d / 0.12 + 0.5));
+  let d = -1;
+  if (wear.bareHips) d = Math.max(d, Math.min(2.6 - ax, 1.15 - 0.1 * Math.cos(x * 2) - y, y + 0.95 + ax * 0.1));
+  if (wear.bareTorso && fem > 0.3)
+    d = Math.max(d, Math.min(1.75 - ax, y - 3.35, 4.75 - (z < 0 ? 0.35 : 0) + ax * 0.12 - y), Math.min(0.17 - Math.abs(ax - 0.98), y - 4.5, 6 - y));
+  return soft(d);
 }
 
 const TEETH: Look = { color: '#efe6d2', rough: 0.22 };
@@ -114,7 +124,6 @@ export function skinMesh(body: BodyData, fit: FittedBody, look: HumanoidLook, we
     const count = mesh.position.length / 3;
     const base = lookOf(part === 'teeth' ? TEETH : part === 'tongue' ? TONGUE : wear.skin);
     const plain = part === 'body' && look.skin.texture === 'skin';
-    const cloth = lookOf(wear.cloth);
     const glove = wear.gloves && lookOf(wear.gloves);
     const handSlots = joints.map((j) => [boneIndex('hand.L'), boneIndex('hand.R')].includes(j));
     for (let i = 0; i < count; i++) {
@@ -125,19 +134,12 @@ export function skinMesh(body: BodyData, fit: FittedBody, look: HumanoidLook, we
       if (part === 'body') {
         let hand = 0;
         for (let k = 0; k < joints.length; k++) if (handSlots[k]) hand += weights[i * joints.length + k]!;
-        const ax = Math.abs(x);
-        const shorts = wear.bareHips && ax < 2.6 && y < 1.15 - 0.1 * Math.cos(x * 2) && y > -0.95 - ax * 0.1;
-        const band = wear.bareTorso && fem > 0.3 && ax < 1.75 && y > 3.35 && y < 4.75 + (z < 0 ? -0.35 : 0) + ax * 0.12;
-        const strap = wear.bareTorso && fem > 0.3 && ax > 0.8 && ax < 1.15 && y > 4.6 && y < 6;
+        const under = underwear(x, y, z, wear, fem);
         if (glove && hand > 0.5) {
           l = glove;
           tex = glove.tex;
           puff = wear.glovePuff;
-        } else if (shorts || band || strap) {
-          l = cloth;
-          tex = cloth.tex;
-          puff = 0.0035 * f.T;
-        }
+        } else if (under > 0) puff = 0.0045 * f.T * under;
       }
       for (let k = 0; k < 3; k++) out.position.push(mesh.position[i * 3 + k]! + mesh.normal[i * 3 + k]! * puff);
       out.normal.push(mesh.normal[i * 3]!, mesh.normal[i * 3 + 1]!, mesh.normal[i * 3 + 2]!);

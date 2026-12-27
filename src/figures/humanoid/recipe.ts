@@ -15,7 +15,9 @@ import { clamp, type Frame, lerp, measure, skeleton } from './frame';
 import { type Carry, CARRY, gear, handFor } from './gear';
 import type { BodyData } from './real/data';
 import { fitBody } from './real/fit';
-import { weightsOf } from './real/shape';
+import { makeHulls } from './real/hull';
+import { feminine, weightsOf } from './real/shape';
+import { smoothNormals } from './real/tessellate';
 import { skinMesh } from './real/skin';
 import { type FaceMap, head, type Tones } from './head';
 import { hair } from './hair';
@@ -38,6 +40,8 @@ export interface Recipe {
   chains: { tail: string[]; cape: string[]; wings: string[] };
   height: number;
   radius: number;
+  /** Where a figure with real skin wears underwear, because it has no clothes there. */
+  under?: { torso: boolean; hips: boolean };
 }
 
 const TEXTURE: Record<SkinTexture, Pick<Look, 'rough' | 'tex' | 'metal'>> = {
@@ -576,6 +580,14 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyDa
   const realLegs = body !== undefined && look.extras.legs === 'human';
   const fit = body && fitBody(body, look, weightsOf(look), { left: look.gear.main === 'lute' ? 'cradle' : handFor(look.gear.off), right: handFor(look.gear.main) });
   const f = fit?.frame ?? measure(look);
+  if (body && fit) {
+    const [from, to] = body.ranges.body;
+    const flat = Array.from(fit.position.subarray(from * 3, to * 3));
+    const faces: number[] = [];
+    const q = body.quads.body!;
+    for (let i = 0; i < q.length; i += 4) faces.push(q[i]! - from, q[i + 1]! - from, q[i + 2]! - from, q[i]! - from, q[i + 2]! - from, q[i + 3]! - from);
+    f.hulls = makeHulls(body, fit.position, smoothNormals(flat, faces), f, fine, look.seed);
+  }
   const T = f.T;
   const t = tones(look);
   const beastLegs = look.extras.legs;
@@ -764,7 +776,6 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyDa
               look,
               {
                 skin: t.skin,
-                cloth: { color: shade(look.outfit.second, -0.05), rough: 0.9, tex: 'cloth' },
                 ...(glove ? { gloves: glove } : {}),
                 glovePuff: 0.0035 * T,
                 head: realHead,
@@ -805,6 +816,8 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyDa
   }
   const chain = (prefix: string) =>
     bones.filter((b) => b.name.startsWith(prefix)).map((b) => b.name);
+  // The volumes have done their work. They are too big to send around.
+  delete f.hulls;
   return {
     input,
     frame: f,
@@ -816,6 +829,7 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyDa
     chains: { tail: chain('tail'), cape: chain('cape'), wings: chain('wing') },
     ...(realHead && fit && !cap.hidesFace ? { eyes: fit.eyes } : {}),
     height: f.H,
+    ...(body ? { under: { torso: !cover.torso && feminine(look) > 0.3, hips: cover.legs < 0.3 } } : {}),
     radius: clamp(Math.max(f.shoulder[0] * 1.5, 0.22 * T), 0.16, 1.2),
   };
 }

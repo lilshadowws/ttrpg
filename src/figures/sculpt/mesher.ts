@@ -6,6 +6,8 @@ import {
   distance,
   evaluate,
   type Field,
+  hullJoints,
+  isHull,
   lastTubeT,
   lookAt,
   PAINT,
@@ -464,7 +466,8 @@ function shade(
     const t = 1 - (d - closest) / (weld + blendOf(F, i) * 0.5);
     if (t <= 0) continue;
     const joints = F.boneOf[i];
-    if (joints) {
+    if (isHull(F, i)) hullJoints(F, i, x, y, z, (bone, w) => pull(bone, w * t * t));
+    else if (joints) {
       const c = lastTubeT(F);
       const lo = Math.max(0, Math.min(joints.length - 1, Math.floor(c)));
       const hi = Math.min(joints.length - 1, lo + 1);

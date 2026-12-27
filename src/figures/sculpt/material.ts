@@ -192,26 +192,34 @@ vec4 figureDetail( vec3 p, vec3 n ) {
 	if ( vTex == 6 ) { // cloth
 		vec3 w = abs( n );
 		vec2 q = w.z > max( w.x, w.y ) ? p.xy : ( w.x > w.y ? p.zy : p.xz );
-		q *= 640.0;
+		// Woven threads, over and under, thinner and thicker along their way.
+		q = q * 420.0 + texture( uDetail, p * 6.0 ).rg * 0.6;
 		vec2 fw = fwidth( q );
-		float fade = 1.0 - smoothstep( 1.2, 3.0, max( fw.x, fw.y ) );
-		float weave = ( sin( q.x ) * sin( q.y ) * 0.5 + 0.5 );
+		float fade = 1.0 - smoothstep( 0.25, 0.75, max( fw.x, fw.y ) );
+		float over = mod( floor( q.x ) + floor( q.y ), 2.0 );
+		vec2 c = abs( fract( q ) - 0.5 ) * 2.0;
+		float weave = mix( 1.0 - c.x * c.x, 1.0 - c.y * c.y, over ) * ( 0.75 + 0.25 * mix( 1.0 - c.y * c.y, 1.0 - c.x * c.x, over ) );
+		float thread = texture( uDetail, p * ( over > 0.5 ? vec3( 9.0, 31.0, 9.0 ) : vec3( 31.0, 9.0, 31.0 ) ) ).r;
 		float fold = texture( uDetail, p * vec3( 1.6, 0.7, 1.6 ) ).r;
-		return vec4( weave * 0.12 * fade + fold * 1.4, mix( 1.0, 0.92 + 0.16 * weave, fade ) * ( 0.86 + 0.28 * fold ), 0.08, 0.0042 );
+		float crumple = texture( uDetail, p * vec3( 4.6, 3.1, 4.6 ) ).r;
+		return vec4( weave * 0.16 * fade + fold * 1.3 + crumple * 0.5, mix( 0.86, 0.6 + 0.4 * weave, fade ) * ( 0.8 + 0.3 * fold + 0.16 * thread ), 0.08, 0.0042 );
 	}
 	if ( vTex == 7 ) { // slime
 		float a = texture( uDetail, p * 0.9 ).r;
 		return vec4( a, 0.8 + 0.4 * a, -0.05, 0.012 );
 	}
 	if ( vTex == 8 ) { // leather
-		vec4 v = texture( uDetail, p * 8.0 );
+		vec4 v = texture( uDetail, p * 27.0 );
+		vec4 big = texture( uDetail, p * 9.0 + 0.4 );
 		float worn = texture( uDetail, p * 1.4 + 0.2 ).r;
-		return vec4( smoothstep( 0.0, 0.4, v.a ), 0.74 + 0.44 * worn + 0.08 * v.a, 0.12 * ( worn - 0.5 ), 0.0011 );
+		float scuff = texture( uDetail, p * vec3( 6.0, 17.0, 6.0 ) ).r;
+		float grain = smoothstep( 0.0, 0.45, v.a ) * 0.4 + smoothstep( 0.0, 0.25, big.a ) * 0.5 + big.r * 1.2;
+		return vec4( grain, 0.68 + 0.42 * worn + 0.16 * scuff + 0.06 * v.a, 0.2 * ( worn - 0.5 ) + 0.12 * ( scuff - 0.5 ), 0.0008 );
 	}
 	if ( vTex == 9 ) { // chain mail
 		vec3 w = abs( n );
 		vec2 q = w.z > w.x ? p.xy : p.zy;
-		q *= vec2( 64.0, 78.0 );
+		q *= vec2( 118.0, 144.0 );
 		q.x += step( 1.0, mod( q.y, 2.0 ) ) * 0.5;
 		vec2 c = fract( q ) - 0.5;
 		vec2 fw = fwidth( q );
