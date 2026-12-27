@@ -80,9 +80,10 @@ export function ownShelf(boards: readonly Board[], gameId: string): ShelfBoard[]
 }
 
 /** A saved board, or null when it is broken or from a newer version of the app. */
-function readable(board: Board): Board | null {
+export function readable(board: Board): Board | null {
   try {
-    return readBoard(board);
+    // Reading a file gives a board a new id, and this one keeps its own.
+    return { ...readBoard(board), id: board.id, createdAt: board.createdAt, updatedAt: board.updatedAt };
   } catch {
     return null;
   }

@@ -2,7 +2,7 @@ import { Copy, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { IconType } from 'react-icons';
 import { GiPassport, GiRollingDices, GiRoundTable, GiWorld } from 'react-icons/gi';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useActiveGame } from '@/core/game';
 import { newId } from '@/core/ids';
 import { getBackend, setBackend, type SessionState } from '@/core/session';
@@ -17,7 +17,11 @@ import { Portrait } from './parts';
 /** The saved tables, and the way to a new one. */
 export default function PlayPage() {
   const game = useActiveGame();
-  const [creating, setCreating] = useState(false);
+  // Other screens lead here with something to play: ?board=<own board> or ?adventure=<id>.
+  const [params, setParams] = useSearchParams();
+  const board = params.get('board') ?? undefined;
+  const adventure = params.get('adventure') ?? undefined;
+  const [creating, setCreating] = useState(Boolean(board ?? adventure));
   const [everything, setEverything] = useState(false);
   const all = useCollection<SessionState>('sessions');
   if (!all) return <Spinner className="p-10" />;
@@ -94,7 +98,7 @@ export default function PlayPage() {
         </ul>
       </section>
 
-      {game && <NewTable game={game} open={creating} onClose={() => setCreating(false)} />}
+      {game && <NewTable game={game} open={creating} board={board} adventure={adventure} onClose={() => (setCreating(false), setParams({}, { replace: true }))} />}
     </Page>
   );
 }

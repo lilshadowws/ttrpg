@@ -10,6 +10,8 @@ import { useRuleset } from '@/core/game';
 import { collection, useCollection, usePref } from '@/core/storage';
 import type { Character } from '@/core/types/character';
 import type { Adventure, GameMeta } from '@/rules/types';
+import { putOnTable } from '@/features/board';
+import type { Board } from '@/features/board/model/types';
 import { Button, ColorField, cx, Dialog, Field, IconButton, Popover, Select, TextInput, toast } from '@/ui';
 import { firstStep } from './adventure';
 import { heroTools, readyCharacter, readyFor } from './heroes';
@@ -28,15 +30,15 @@ const pick = randomInt;
 const READY = 'ready:';
 
 /** Everything needed to start: what to play, who runs the game, and who plays whom. */
-export function NewTable({ game, open, adventure, onClose }: { game: GameMeta; open: boolean; adventure?: string; onClose: () => void }) {
+export function NewTable({ game, open, adventure, board, onClose }: { game: GameMeta; open: boolean; adventure?: string; /** Id of an own board that lies on the table from the start. */ board?: string; onClose: () => void }) {
   return open ? (
     <Suspense fallback={null}>
-      <Form game={game} first={adventure} onClose={onClose} />
+      <Form game={game} first={adventure} board={board} onClose={onClose} />
     </Suspense>
   ) : null;
 }
 
-function Form({ game, first, onClose }: { game: GameMeta; first?: string; onClose: () => void }) {
+function Form({ game, first, board: boardId, onClose }: { game: GameMeta; first?: string; board?: string; onClose: () => void }) {
   const navigate = useNavigate();
   const ruleset = useRuleset(game.id);
   const adventures = ruleset.adventures ?? [];
@@ -45,6 +47,7 @@ function Form({ game, first, onClose }: { game: GameMeta; first?: string; onClos
   const tools = use(heroTools());
   const heroes = useMemo(() => readyFor(tools, ruleset, adventure), [tools, ruleset, adventure]);
   const library = (useCollection<Character>('characters') ?? []).filter((character) => character.gameId === game.id);
+  const board = (useCollection<Board>('boards') ?? []).find((one) => one.id === boardId);
   const [myName, setMyName] = usePref('player.name', '');
   const [name, setName] = useState(() => adventure?.name ?? tableName(pick));
   // A name that came by itself changes along with the adventure, a name somebody typed stays.
@@ -98,6 +101,7 @@ function Form({ game, first, onClose }: { game: GameMeta; first?: string; onClos
         },
       };
       await startLocalSession(ready);
+      if (board) await putOnTable(board, { ruleset });
       void navigate(`/play/${ready.id}`);
     } catch (error) {
       setBusy(false);
@@ -124,6 +128,11 @@ function Form({ game, first, onClose }: { game: GameMeta; first?: string; onClos
       }
     >
       <div className="grid gap-7">
+        {board && (
+          <p className="rounded-card bg-raised px-4 py-3">
+            <b>{board.name}</b> lies on the table when you begin, with the heroes at its start.
+          </p>
+        )}
         {adventures.length > 0 && (
           <div role="radiogroup" aria-label="What do you play?">
             <h3 className="font-semibold">What do you play?</h3>

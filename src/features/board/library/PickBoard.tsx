@@ -108,7 +108,7 @@ function Heroes({ on, onChange }: { on: boolean; onChange: (on: boolean) => void
 }
 
 /** The chosen board, large, with the few things that can be changed before it is used. */
-export function Preview({ board, busy, action = 'Put it on the table', options, onPut }: { board: ShelfBoard; busy?: boolean; action?: string; options?: React.ReactNode; onPut: (board: Board) => void }) {
+export function Preview({ board, busy, action = 'Put it on the table', options, more, onPut }: { board: ShelfBoard; busy?: boolean; action?: string; options?: React.ReactNode; /** Other things to do with the board as it is shown. */ more?: (board: Board) => React.ReactNode; onPut: (board: Board) => void }) {
   const [seed, setSeed] = useState<number | undefined>(() => (board.kind === 'maker' ? randomSeed() : undefined));
   const [time, setTime] = useState<TimeOfDay | null>(null);
   const [size, setSize] = useState({ width: board.width, depth: board.depth });
@@ -166,6 +166,7 @@ export function Preview({ board, busy, action = 'Put it on the table', options, 
           </Button>
         )}
       </div>
+      {more?.(drawn)}
     </>
   );
 }

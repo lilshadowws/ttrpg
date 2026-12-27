@@ -658,7 +658,7 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail): Recipe {
   shapes.push(...top.shapes);
   solids.push(...top.solids);
   const under = coversHair(look.outfit.hat);
-  const locks = hair(bare, f, fine, under);
+  const locks = hair(bare, f, fine, under, look.outfit.hat === 'hood');
   shapes.push(...locks.shapes);
   if (under && look.outfit.hat !== 'hood' && locks.shapes.some((s) => s.layer === 'hair')) {
     // Nothing may poke through the hat.

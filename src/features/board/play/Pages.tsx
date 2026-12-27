@@ -142,13 +142,18 @@ export function PinCard() {
         <h2 className="min-w-0 flex-1 font-display text-2xl leading-tight">{pin.title}</h2>
         <IconButton icon={X} label="Close" size="sm" onClick={() => setBoardUi({ pin: null })} className="-mr-2" />
       </header>
-      <div className="grid gap-4 overflow-y-auto px-5 pt-2 pb-5">{at.isGm ? <PinForm at={at} pin={pin} /> : <Markdown>{pin.text || 'There is nothing written here.'}</Markdown>}</div>
+      <div className="grid gap-4 overflow-y-auto px-5 pt-2 pb-5">{at.isGm ? <PinForm pin={pin} put={(next) => putPin(at.scene.id, pin.id, next)} /> : <Markdown>{pin.text || 'There is nothing written here.'}</Markdown>}</div>
     </Sheet>
   );
 }
 
-function PinForm({ at, pin }: { at: Now; pin: Pin }) {
-  const put = (next: Pin | null) => void dispatch({ type: 'encounter/editBoard', payload: { sceneId: at.scene.id, patch: { pins: { [pin.id]: next } } } });
+function putPin(sceneId: string, id: string, next: Pin | null) {
+  if (!next) setBoardUi({ pin: null });
+  void dispatch({ type: 'encounter/editBoard', payload: { sceneId, patch: { pins: { [id]: next } } } });
+}
+
+/** Everything a note says. Also used while a board is being drawn. */
+export function PinForm({ pin, put }: { pin: Pin; put: (next: Pin | null) => void }) {
   const change = (patch: Partial<Pin>) => put({ ...pin, ...patch });
   return (
     <>
@@ -185,10 +190,7 @@ function PinForm({ at, pin }: { at: Now; pin: Pin }) {
           size="sm"
           variant="ghost"
           icon={Trash2}
-          onClick={() => {
-            setBoardUi({ pin: null });
-            put(null);
-          }}
+          onClick={() => put(null)}
         >
           Take it away
         </Button>

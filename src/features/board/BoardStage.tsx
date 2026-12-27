@@ -7,11 +7,12 @@ import { TableContext } from '@/features/play/context';
 import type { Ruleset } from '@/rules/types';
 import { Button, IconButton } from '@/ui';
 import { BoardCanvas } from './BoardCanvas';
+import { Chosen } from './editor/Chosen';
 import type { BoardView } from './engine/view';
 import { ActorBar } from './play/ActorBar';
 import { BoardMenu } from './play/BoardMenu';
 import { listenForRolls } from './play/combat';
-import { direct, type Director } from './play/director';
+import { direct, director as onStage, type Director } from './play/director';
 import { HarmCard } from './play/HarmCard';
 import { useBoard } from './play/now';
 import { CreaturePage, PinCard } from './play/Pages';
@@ -81,11 +82,24 @@ function Stage({ gameId, onOpenCharacter }: { gameId: string } & BoardStageProps
           <HarmCard ruleset={ruleset} />
           <CreaturePage ruleset={ruleset} />
           <PinCard />
+          <Building ruleset={ruleset} />
         </>
       )}
       {view && watching && <Watching view={view} />}
       {!watching && <BoardMenu ruleset={ruleset} />}
       {cinema && <Curtain />}
+    </div>
+  );
+}
+
+/** What the game master chose while the drawing tools are out. */
+function Building({ ruleset }: { ruleset: Ruleset }) {
+  const at = useBoard();
+  const building = useBoardUi((ui) => ui.tool === 'build');
+  if (!building || !at?.isGm) return null;
+  return (
+    <div className="pointer-events-none absolute top-24 right-16 bottom-24 z-20 flex items-start">
+      <Chosen ruleset={ruleset} onTurn={(back) => onStage()?.drafter.turn(back)} />
     </div>
   );
 }

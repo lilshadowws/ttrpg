@@ -45,6 +45,7 @@ export function hair(
   f: Frame,
   fine: boolean,
   underHat: boolean,
+  underHood = false,
 ): { shapes: Shape[]; solids: Solid[] } {
   const shapes: Shape[] = [];
   const solids: Solid[] = [];
@@ -125,6 +126,8 @@ export function hair(
   const lock = (given: Lock, from?: V3) => {
     let o = given;
     if (underHat && (from ? from[1] > under : o.el > 0.62)) return;
+    // Locks that would start inside the brim start just below it.
+    if (underHat && !from) o = { ...o, el: Math.min(o.el, 0.28) };
     if (snouted && !from && Math.cos(o.az) > 0.3 && o.el < 1.02) {
       if (o.el < 0.5) return;
       o = { ...o, el: 1.06, len: o.len * 0.72, flow: [Math.sin(o.az), 0.55, -0.7], drop: 0.24 };
@@ -244,7 +247,9 @@ export function hair(
 
   // A hat hides the crown, so only hair that falls below it is worth making.
   const crown = !underHat;
-  switch (underHat && ['mohawk', 'crest', 'flame', 'crystals'].includes(style) ? 'short' : style) {
+  // A hood lies close all around, so all that shows of any hair is the edge above the forehead.
+  const hidden = underHood ? style !== 'bald' : underHat && ['mohawk', 'crest', 'flame', 'crystals'].includes(style);
+  switch (hidden ? 'short' : style) {
     case 'bald':
       break;
     case 'short':
@@ -659,6 +664,7 @@ export function hair(
         const el = Math.asin(1 - 1.15 * ((i + 0.5) / n));
         const az = i * 2.39996;
         if (Math.cos(az) * Math.cos(el) > 0.42 && el < 0.7) continue;
+        if (underHat && el > 0.22) continue;
         const nrm: V3 = [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)];
         const r = p(nrm[0] * 1.0, nrm[1] * 0.96 + 0.06, nrm[2] * 1.0);
         const d = norm([nrm[0] * 0.8 + jitter(0.3), -0.5 + nrm[1] * 0.5, nrm[2] * 0.8 - 0.1]);
@@ -708,6 +714,7 @@ export function hair(
         for (let i = 0; i < n; i++) {
           const a = ((i + k * 0.5) / n) * FULL * 2;
           const o: V3 = [Math.sin(a), Math.cos(a), 0];
+          if (underHat && o[1] > 0.3) continue;
           const r = p(o[0] * 0.92, o[1] * 0.86 - 0.05, 0.16 - k * 0.34);
           const l = (0.72 + rnd() * 0.22) * rx * (1 + 0.25 * (1 - o[1]) * 0.5);
           const d = norm([o[0], o[1] - 0.22, -0.55]);

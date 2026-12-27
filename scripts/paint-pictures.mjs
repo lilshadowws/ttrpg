@@ -1,8 +1,9 @@
 /**
  * Paints the small pictures of peoples and callings that the character creator shows on its cards, with the app's own
- * figures. Start the app first, then: node scripts/paint-pictures.mjs [http://localhost:5173] [only these ids or folders]
+ * figures. Start the app first, then: node scripts/paint-pictures.mjs [http://localhost:5173] [only these ids or folders, or new]
+ * With "new" it paints what has no picture yet, and names the hero pictures that nobody uses any more.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 
 const [, , base = 'http://localhost:5173', only] = process.argv;
@@ -29,12 +30,13 @@ jobs.push(
     const { readyHeroes, characterFrom } = await import('/src/features/characters/index.ts');
     const { seedFrom } = await import('/src/core/random.ts');
     const list = [];
+    const named = (game, id) => (id.startsWith(`${game}-`) ? id : `${game}-${id}`);
     for (const { id } of GAMES) {
       const rules = await loadRuleset(id);
-      for (const round of [0, 1]) for (const hero of readyHeroes(rules, round)) list.push({ folder: 'heroes', id: hero.id, spec: hero.spec, color: hero.draft.color });
+      for (const round of [0, 1]) for (const hero of readyHeroes(rules, round)) list.push({ folder: 'heroes', id: named(id, hero.id), spec: hero.spec, color: hero.draft.color });
       for (const hero of (rules.adventures ?? []).flatMap((adventure) => adventure.heroes)) {
         const { appearance, color } = await characterFrom(rules, hero.choices, { name: hero.name, seed: seedFrom(hero.id) % 100000, portrait: false });
-        list.push({ folder: 'heroes', id: hero.id, spec: appearance, color });
+        list.push({ folder: 'heroes', id: named(id, hero.id), spec: appearance, color });
       }
     }
     return list.filter((one, i) => list.findIndex((other) => other.id === one.id) === i);
@@ -42,8 +44,13 @@ jobs.push(
 );
 
 const done = [];
+if (only === 'new') {
+  const used = new Set(jobs.filter((job) => job.folder === 'heroes').map((job) => `${job.id}.webp`));
+  console.log('Not used:', readdirSync(`${out}heroes`).filter((name) => !used.has(name)).join(' '));
+}
 for (const job of jobs) {
-  if (only && !only.split(',').some((one) => one === job.id || one === job.folder)) continue;
+  if (only === 'new' ? existsSync(`${out}${job.folder}/${job.id}.webp`) :
+    only && !only.split(',').some((one) => one === job.id || one === job.folder)) continue;
   const started = Date.now();
   const data = await page.evaluate(async ({ folder, id, face, spec, color }) => {
     const { speciesLook, randomLook, dressAs, roleColors, figureSpec, patchLook } = await import('/src/figures/humanoid/index.ts');
