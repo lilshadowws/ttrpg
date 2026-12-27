@@ -78,11 +78,16 @@ function Stage({ gameId, onOpenCharacter }: { gameId: string } & BoardStageProps
           <ToolRail ruleset={ruleset} />
           <ViewControls view={view} />
           <Hint />
+          <PinCard />
+          <Building ruleset={ruleset} />
+        </>
+      )}
+      {/* These also work from the side panel, on a device that can't draw the board. */}
+      {at && !watching && !cinema && (
+        <>
           <ActorBar ruleset={ruleset} />
           <HarmCard ruleset={ruleset} />
           <CreaturePage ruleset={ruleset} />
-          <PinCard />
-          <Building ruleset={ruleset} />
         </>
       )}
       {view && watching && <Watching view={view} />}
