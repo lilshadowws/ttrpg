@@ -35,7 +35,7 @@ export interface MoveGrid {
   vTop: Float32Array;
   /** Something solid stands here. */
   solid: Uint8Array;
-  /** 1 normal, 2 difficult. */
+  /** Difficult ground. */
   rough: Uint8Array;
   terrain: Uint8Array;
   /** Height figures stand at, in units. */

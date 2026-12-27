@@ -4,6 +4,8 @@
  * To add a part: write a Slice in your own folder, import it here and register it.
  * Its key is the part of the action type before the slash.
  */
+import { registerEncounterIntents } from '@/features/board/encounter/intents';
+import { encounterSlice } from '@/features/board/encounter/slice';
 import { registerSlice } from './engine';
 import { charactersSlice } from './slices/characters';
 import { countersSlice } from './slices/counters';
@@ -16,5 +18,6 @@ registerSlice(turnsSlice);
 registerSlice(countersSlice);
 registerSlice(logSlice);
 registerSlice(gmSlice);
-// Board: registerSlice(encounterSlice);
+registerSlice(encounterSlice);
+registerEncounterIntents();
 // Online play: registerSlice(chatSlice); registerSlice(roomSlice);

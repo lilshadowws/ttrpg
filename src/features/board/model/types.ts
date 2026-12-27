@@ -450,6 +450,21 @@ export interface FogState {
   seen: string;
 }
 
+/** Something that just happened, so that every screen can show it: a swing, a spell, a wound. */
+export interface Beat {
+  id: Id;
+  kind: 'attack' | 'damage' | 'heal' | 'cast' | 'fall' | 'rise';
+  from?: Id;
+  to?: Id;
+  style?: 'melee' | 'ranged' | 'magic';
+  /** Kind of damage or magic, for the colour of the effect. */
+  type?: string;
+  result?: 'hit' | 'miss' | 'crit';
+  /** Left out when the viewer may not know it. */
+  amount?: number;
+  at: number;
+}
+
 export interface Scene {
   id: Id;
   name: string;
@@ -457,6 +472,8 @@ export interface Scene {
   tokens: Record<Id, Token>;
   effects: Record<Id, AreaEffect>;
   fog: FogState;
+  /** The last few things that happened, newest last. */
+  beats: Beat[];
   addedAt: number;
 }
 
