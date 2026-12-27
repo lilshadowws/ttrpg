@@ -24,6 +24,7 @@ declare module '@/core/session/types' {
 
 export const tableSlice: Slice<TableState> = {
   key: 'table',
+  keepOnUndo: true,
   initial: () => ({ paused: false, sound: null }),
   reduce(slice, action) {
     const known = action as { [T in keyof TableActions]: SessionAction<T, TableActions[T]> }[keyof TableActions];

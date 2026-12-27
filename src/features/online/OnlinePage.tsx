@@ -24,7 +24,7 @@ import { ConnectionSettings } from './ConnectionSettings';
 import { invitePath } from './config';
 import { hostOnline } from './index';
 import { CodeEntry } from './join/CodeEntry';
-import { visits as visitStore, type HostedTable, type Visit } from './records';
+import { seatedAs, visits as visitStore, type HostedTable, type Visit } from './records';
 
 /** The start of online play: join with a code, or open one of your own tables. */
 export default function OnlinePage() {
@@ -36,7 +36,7 @@ export default function OnlinePage() {
         One person runs the table in their browser, and everyone else joins from their own. Nobody needs an account.
       </PageHeader>
 
-      <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <Card framed className="px-7 pt-7 pb-8">
           <GiEnvelope size={64} className="-rotate-8 text-accent-text" aria-hidden="true" />
           <h2 className="mt-4 font-display text-4xl">Join a table</h2>
@@ -168,13 +168,13 @@ function SeatCard({ seat }: { seat: Visit }) {
   };
   return (
     <Card className="flex h-full items-start gap-4 p-5">
-      <Avatar name={seat.person.name} color={seat.person.color} size={44} />
+      <Avatar {...seatedAs(seat)} size={44} />
       <div className="min-w-0 flex-1">
         <h3 className="line-clamp-2 font-display text-2xl">
           {seat.sessionId ? seat.name : formatRoomCode(seat.code)}
         </h3>
         <p className="mt-1 text-sm text-soft">
-          As {seat.person.name}
+          As {seatedAs(seat).name}
           {seat.hostName ? `, with ${seat.hostName}` : ''}, {ago(seat.updatedAt)}
         </p>
         {seat.gameId && <GameTag gameId={seat.gameId} className="mt-2" />}

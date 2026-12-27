@@ -1,4 +1,4 @@
-import { BookOpenText, Crown, MapPlus, MonitorUp, ScrollText, UserPlus, UsersRound, UserRound } from 'lucide-react';
+import { BookOpenText, Crown, MapPlus, MonitorUp, NotebookPen, ScrollText, UserPlus, UsersRound, UserRound } from 'lucide-react';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useActiveGameId, useRuleset } from '@/core/game';
 import { loadDice, prepareDice } from '@/core/dice';
@@ -15,6 +15,8 @@ import { CountersBar } from './Counters';
 import { applyEffects } from './effects';
 import { GmPanel } from './GmPanel';
 import { HandOver } from './HandOver';
+import { JournalPanel, useNewPages } from './JournalPanel';
+import { NOTES_TAB } from './journal';
 import { charactersOf, gmId } from './lib';
 import { LogPanel } from './LogPanel';
 import { PartyPanel } from './PartyPanel';
@@ -168,7 +170,9 @@ function BareTable() {
 const PARTY: ShellPart = { id: 'party', label: 'Party', icon: UsersRound, component: PartyPanel };
 const SHEET: ShellPart = { id: 'sheet', label: 'Sheet', icon: UserRound, component: SheetPanel };
 const LOG: ShellPart = { id: 'log', label: 'Log', icon: ScrollText, component: LogPanel };
+const NOTES: ShellPart = { id: NOTES_TAB, label: 'Notes', icon: NotebookPen, component: JournalPanel, useCount: useNewPages };
 const RULES: ShellPart = { id: 'rules', label: 'Rules', icon: BookOpenText, component: RulesPanel };
+const ONLINE_ONLY = ['chat', 'people'];
 const SECRET: ShellPart = { id: 'gm', label: 'Secret', icon: Crown, component: GmPanel };
 
 function SheetPanel() {
@@ -190,10 +194,12 @@ function SheetPanel() {
 
 function SidePanel() {
   const { tab, setTab, isGm } = useTable();
-  const slots = useShellSlot('session');
-  // The chat of an online table holds the log too, so one of the two is enough.
+  const registered = useShellSlot('session');
+  const together = useBackendKind() === 'local';
+  // Around one device people talk with each other, and the top bar shows who is there. Online, the chat holds the log too.
+  const slots = registered.filter((slot) => !together || !ONLINE_ONLY.includes(slot.id));
   const chat = slots.some((slot) => slot.id === 'chat');
-  const own = [PARTY, SHEET, ...(chat ? [] : [LOG]), RULES, ...(isGm ? [SECRET] : [])];
+  const own = [PARTY, SHEET, ...(chat ? [] : [LOG]), NOTES, RULES, ...(isGm ? [SECRET] : [])];
   const panels = [...own, ...slots];
   const open = panels.find((panel) => panel.id === tab) ?? panels[0]!;
   const Content = open.component;
