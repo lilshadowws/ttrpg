@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { showRoll, type RollResult } from '@/core/dice';
 import { newId } from '@/core/ids';
 import { dispatch, useSlice, type LogEntry } from '@/core/session';
+import { useUncovered } from '@/features/online/chat/rolls';
 import { confirm, cx, IconButton, inline, Segmented, TextInput } from '@/ui';
 import { useTable } from './context';
 import { NameLinks } from './NameLinks';
@@ -107,6 +108,15 @@ function EventLine({ entry }: { entry: LogEntry }) {
 
 function RollLine({ entry, roll }: { entry: LogEntry; roll: RollResult }) {
   const { outcome } = roll;
+  // The log must not give a result away while the dice are still rolling.
+  const uncovered = useUncovered(roll.id, entry.at);
+  if (!uncovered) {
+    return (
+      <li className="py-1.5 text-[0.95rem] text-soft">
+        <strong className="font-semibold text-ink">{entry.name}</strong> throws the dice
+      </li>
+    );
+  }
   if (roll.hidden) {
     return (
       <li className="py-1.5 text-[0.95rem] text-soft">

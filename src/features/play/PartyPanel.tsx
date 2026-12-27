@@ -1,13 +1,11 @@
 import { BedDouble, MoreHorizontal, Plus, UserPlus, Wifi, WifiOff } from 'lucide-react';
-import { Suspense, use, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { dispatch, useSession, type Participant } from '@/core/session';
 import { sliceOf } from '@/core/session/engine';
-import { collection, useCollection } from '@/core/storage';
 import type { Character } from '@/core/types/character';
-import { Button, Card, confirm, cx, Dialog, EmptyState, LinkButton, Menu, Spinner, toast, type MenuItem } from '@/ui';
-import { adventureOf, useRunning } from './adventure';
-import { useTable } from './context';
-import { heroTools, readyCharacter, readyFor, type Ready } from './heroes';
+import { PickCharacter } from '@/features/online';
+import { Button, Card, confirm, cx, Dialog, EmptyState, Menu, type MenuItem } from '@/ui';
+import { personOf, useTable } from './context';
 import { charactersOf, mayEdit, peopleOf } from './lib';
 import { ConditionTags, PanelTitle, Portrait, VitalMeter } from './parts';
 import type { Rest } from './rest';
@@ -97,6 +95,7 @@ function HeroCard({ character }: { character: Character }) {
   const { ruleset, viewer, isGm, openCharacter } = useTable();
   const session = useSession()!;
   const sheet = ruleset.derive(character.choices);
+  const vitals = sheet.vitals.filter((vital) => vital.max > 0).slice(0, 6);
   const editable = mayEdit(session, viewer, character.id);
   const ownerId = sliceOf(session, 'characters')[character.id]?.ownerId ?? null;
   const setVital = (id: string, value: number) => void dispatch({ type: 'characters/sheet', payload: { id: character.id, patch: { vitals: { [id]: value } } } });
@@ -132,8 +131,8 @@ function HeroCard({ character }: { character: Character }) {
         </button>
         {(isGm || editable) && <Menu label={`More for ${character.name}`} icon={MoreHorizontal} size="sm" items={items} />}
       </div>
-      <div className={cx('mt-3 grid gap-x-4 gap-y-2.5', sheet.vitals.length > 1 && 'grid-cols-2')}>
-        {sheet.vitals.slice(0, 6).map((vital) => (
+      <div className={cx('mt-3 grid gap-x-4 gap-y-2.5', vitals.length > 1 && 'grid-cols-2')}>
+        {vitals.map((vital) => (
           <VitalMeter key={vital.id} compact vital={vital} values={character.sheet.vitals} onChange={editable ? (value) => setVital(vital.id, value) : undefined} />
         ))}
       </div>
@@ -150,92 +149,12 @@ function HeroCard({ character }: { character: Character }) {
   );
 }
 
-/** Brings characters from this device to the table. */
+/** Brings characters to the table: from this device, ready made, or new ones. */
 export function AddCharacter({ ownerId, onClose }: { ownerId: string | null; onClose: () => void }) {
-  const session = useSession()!;
-  const { ruleset } = useTable();
-  const library = useCollection<Character>('characters');
-  const here = sliceOf(session, 'characters');
-  const options = (library ?? []).filter((character) => character.gameId === session.gameId && !here[character.id]);
-  const owner = ownerId ? session.participants[ownerId] : undefined;
-  const add = async (character: Character) => {
-    const verdict = await dispatch({ type: 'characters/add', payload: { character, ownerId } });
-    if (!verdict.ok) toast({ text: verdict.reason, tone: 'bad' });
-    onClose();
-  };
-  const fromLibrary = async (character: Character) => add((await collection<Character>('characters').get(character.id)) ?? character);
+  const owner = personOf(useSession()!, ownerId);
   return (
-    <Dialog
-      open
-      size="lg"
-      onClose={onClose}
-      title={owner ? `Who does ${owner.name} play?` : 'Bring a character'}
-      actions={
-        <LinkButton to={newHeroAddress(session.id, ownerId)} icon={Plus}>
-          Make a new character
-        </LinkButton>
-      }
-    >
-      <div className="grid gap-7">
-        {options.length > 0 && (
-          <section>
-            <h3 className="font-semibold">Your characters</h3>
-            <ul className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {options.map((character) => (
-                <li key={character.id}>
-                  <button type="button" onClick={() => void fromLibrary(character)} className="flex w-full items-center gap-3 rounded-card bg-raised p-3 text-left hover:bg-line">
-                    <Portrait character={character} size={52} />
-                    <span className="min-w-0">
-                      <span className="block truncate font-display text-xl">{character.name}</span>
-                      <span className="block truncate text-sm text-soft">{character.headline}</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        <section>
-          <h3 className="font-semibold">Ready to play</h3>
-          <p className="text-sm text-soft">Finished heroes for {ruleset.meta.name}. You can change everything about them later.</p>
-          <Suspense fallback={<Spinner label="Calling the heroes" />}>
-            <ReadyList color={owner?.color ?? '#8f7fc0'} onMade={add} />
-          </Suspense>
-        </section>
-      </div>
+    <Dialog open size="lg" onClose={onClose} title={owner ? `Who does ${owner.name} play?` : 'Bring a character'}>
+      <PickCharacter forId={ownerId} onPick={onClose} />
     </Dialog>
-  );
-}
-
-/** The creator brings the finished hero back to this table. */
-const newHeroAddress = (sessionId: string, ownerId: string | null) => `/characters/new?then=${encodeURIComponent(`/play/${sessionId}?bring=:id${ownerId ? `&for=${ownerId}` : ''}`)}`;
-
-function ReadyList({ color, onMade }: { color: string; onMade: (character: Character) => Promise<void> }) {
-  const { ruleset } = useTable();
-  const session = useSession()!;
-  const tools = use(heroTools());
-  const running = useRunning();
-  const [making, setMaking] = useState<string | null>(null);
-  const heroes = useMemo(() => readyFor(tools, ruleset, adventureOf(ruleset, running)), [tools, ruleset, running]);
-  const names = new Set(Object.values(sliceOf(session, 'characters')).map(({ character }) => character.name));
-  const take = async (hero: Ready) => {
-    setMaking(hero.id);
-    const character = await readyCharacter(ruleset, hero, color);
-    await collection<Character>('characters').put(character);
-    await onMade(character);
-  };
-  return (
-    <ul className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      {heroes
-        .filter((hero) => !names.has(hero.name))
-        .map((hero) => (
-          <li key={hero.id}>
-            <button type="button" disabled={making !== null} onClick={() => void take(hero)} className="h-full w-full rounded-card bg-raised p-3 text-left hover:bg-line disabled:opacity-60">
-              <span className="block font-display text-xl">{hero.name}</span>
-              <span className="block text-sm text-soft">{making === hero.id ? 'On the way to the table' : hero.pitch}</span>
-            </button>
-          </li>
-        ))}
-    </ul>
   );
 }
