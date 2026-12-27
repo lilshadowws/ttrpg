@@ -32,6 +32,7 @@ export {
   setViewer,
   startLocalSession,
   subscribeSession,
+  together,
 } from './store';
 export type { SessionOpener } from './store';
 export {

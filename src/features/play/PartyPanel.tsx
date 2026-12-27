@@ -1,20 +1,22 @@
 import { BedDouble, MoreHorizontal, Plus, UserPlus, Wifi, WifiOff } from 'lucide-react';
 import { useState } from 'react';
-import { dispatch, getSession, useSession, type Participant } from '@/core/session';
+import { dispatch, useSession, type Participant } from '@/core/session';
 import { sliceOf } from '@/core/session/engine';
 import { collection, useCollection } from '@/core/storage';
 import type { Character } from '@/core/types/character';
-import type { PlayRules } from '@/rules/types';
 import { Button, Card, confirm, cx, Dialog, EmptyState, LinkButton, Menu, toast, type MenuItem } from '@/ui';
 import { useTable } from './context';
 import { charactersOf, mayEdit, peopleOf } from './lib';
 import { ConditionTags, PanelTitle, Portrait, VitalMeter } from './parts';
+import type { Rest } from './rest';
+import { RestDialog } from './RestDialog';
 
 /** The heroes at the table with what everyone needs to see: how they are doing. */
 export function PartyPanel() {
   const { isGm, ruleset } = useTable();
   const session = useSession()!;
   const [adding, setAdding] = useState<{ ownerId: string | null } | null>(null);
+  const [resting, setResting] = useState<Rest | null>(null);
   const people = peopleOf(session);
   const free = charactersOf(session, null);
   const anyone = Object.keys(sliceOf(session, 'characters')).length > 0;
@@ -24,7 +26,7 @@ export function PartyPanel() {
         action={
           isGm && (
             <span className="flex gap-1">
-              {anyone && ruleset.play.rests.length > 0 && <Menu label="Rest" icon={BedDouble} size="sm" items={ruleset.play.rests.map((rest) => ({ label: rest.label, hint: rest.help, onSelect: () => void takeRest(rest) }))} />}
+              {anyone && ruleset.play.rests.length > 0 && <Menu label="Rest" icon={BedDouble} size="sm" items={ruleset.play.rests.map((rest) => ({ label: rest.label, hint: rest.help, onSelect: () => setResting(rest) }))} />}
               <Button size="sm" icon={UserPlus} onClick={() => setAdding({ ownerId: null })}>
                 Add
               </Button>
@@ -62,6 +64,7 @@ export function PartyPanel() {
         </EmptyState>
       )}
       {adding && <AddCharacter ownerId={adding.ownerId} onClose={() => setAdding(null)} />}
+      {resting && <RestDialog rest={resting} onClose={() => setResting(null)} />}
     </div>
   );
 }
@@ -143,23 +146,6 @@ function HeroCard({ character }: { character: Character }) {
       )}
     </Card>
   );
-}
-
-/** Gives back what a rest restores: uses of features, and vitals that recover with this rest. */
-async function takeRest(rest: PlayRules['rests'][number]) {
-  const session = getSession();
-  if (!session) return;
-  const { loadRuleset } = await import('@/rules');
-  const ruleset = await loadRuleset(session.gameId);
-  const words = [rest.id, rest.label, ...rest.restores].map((word) => word.toLowerCase());
-  const matches = (per: string | undefined) => Boolean(per && words.some((word) => word === per.toLowerCase() || per.toLowerCase().includes(word)));
-  for (const { character } of Object.values(sliceOf(session, 'characters'))) {
-    const sheet = ruleset.derive(character.choices);
-    const vitals = Object.fromEntries(sheet.vitals.filter((vital) => matches(vital.recovers)).map((vital) => [vital.id, vital.start]));
-    const uses = Object.fromEntries(sheet.features.filter((feature) => matches(feature.uses?.per)).map((feature) => [feature.id, 0]));
-    await dispatch({ type: 'characters/sheet', payload: { id: character.id, patch: { vitals, uses } } });
-  }
-  toast({ text: `${rest.label} done. What comes back by itself is back.`, tone: 'good' });
 }
 
 /** Brings characters from this device to the table. */

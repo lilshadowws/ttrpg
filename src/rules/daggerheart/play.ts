@@ -1,5 +1,8 @@
 import type { Condition, PlayRules, RuleOption } from '../types';
+import { group, spec } from '../shared/roll';
 import { DIFFICULTIES } from './rolls';
+
+const fear = () => spec({ label: 'Fear', gameId: 'daggerheart', rollType: 'd4', dice: [group(1, 4)] });
 
 /** How the game runs at the table, in our own words. */
 export const PLAY: PlayRules = {
@@ -31,13 +34,15 @@ export const PLAY: PlayRules = {
       id: 'short',
       label: 'Short rest',
       help: 'About an hour. Everyone chooses two moves: patch up Hit Points, Stress or Armor Slots for 1d4 + tier each, or prepare and gain Hope. After three short rests in a row you need a long one. The Game Master gains 1d4 Fear.',
-      restores: ['per rest'],
+      restores: ['rest', 'short rest'],
+      gains: [{ resource: 'fear', amount: fear() }],
     },
     {
       id: 'long',
       label: 'Long rest',
       help: 'A night in a safe place. Everyone chooses two moves: clear all Hit Points, all Stress or all Armor Slots, prepare and gain Hope, or work on a project. The Game Master gains 1d4 Fear plus 1 for each player.',
-      restores: ['per rest', 'per long rest'],
+      restores: ['rest', 'short rest', 'long rest'],
+      gains: [{ resource: 'fear', amount: fear(), perHero: 1 }],
     },
   ],
   difficulties: DIFFICULTIES,

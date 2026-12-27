@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronDown, Menu as MenuIcon, PanelRight, Search, Undo2, UsersRound } from 'lucide-react';
+import { ArrowLeft, BookText, ChevronDown, CirclePause, Menu as MenuIcon, PanelRight, Search, Undo2, UsersRound } from 'lucide-react';
 import { Suspense, useState } from 'react';
 import { GiCrown } from 'react-icons/gi';
 import { useNavigate } from 'react-router';
@@ -9,8 +9,11 @@ import { useShortcut } from '@/core/shortcuts';
 import { Avatar, cx, IconButton, Menu, Popover, toast, type MenuItem } from '@/ui';
 import { personOf, useTable } from './context';
 import { charactersOf, seatsOf } from './lib';
+import { pauseGame } from './Pause';
 import { PeopleDialog } from './PeopleDialog';
 import { Portrait } from './parts';
+import { RecapDialog } from './Recap';
+import { SoundButton } from './Sound';
 
 /** The table's name, who holds the device, and everything that is not part of play itself. */
 export function TopBar({ panelOpen, onTogglePanel, passing, onPassing, extra }: { panelOpen: boolean; onTogglePanel: () => void; passing: boolean; onPassing: (on: boolean) => void; extra: MenuItem[] }) {
@@ -20,6 +23,7 @@ export function TopBar({ panelOpen, onTogglePanel, passing, onPassing, extra }: 
   const kind = useBackendKind();
   const navigate = useNavigate();
   const [people, setPeople] = useState(false);
+  const [recap, setRecap] = useState(false);
   const undo = () => {
     const backend = getBackend();
     toast(backend?.undo?.() ? 'Undone' : 'There is nothing to undo');
@@ -40,6 +44,8 @@ export function TopBar({ panelOpen, onTogglePanel, passing, onPassing, extra }: 
           </Suspense>
         ))}
         <SeatSwitch />
+        <SoundButton />
+        <IconButton icon={CirclePause} label="Pause for everyone, without saying who asked" onClick={pauseGame} className="!text-second-ink hover:!bg-white/15" />
         <IconButton icon={Search} label="Search" onClick={openSearch} className="!text-second-ink hover:!bg-white/15" />
         {isGm && kind !== 'client' && <IconButton icon={Undo2} label="Undo the last change" onClick={undo} className="!text-second-ink hover:!bg-white/15" />}
         <Menu
@@ -48,6 +54,7 @@ export function TopBar({ panelOpen, onTogglePanel, passing, onPassing, extra }: 
           className="!text-second-ink hover:!bg-white/15"
           items={[
             { label: 'Who is at the table', icon: UsersRound, onSelect: () => setPeople(true) },
+            { label: 'The story so far', hint: 'What happened, evening by evening', icon: BookText, onSelect: () => setRecap(true) },
             ...extra,
             ...(seatsOf(session).length > 1 && kind !== 'client'
               ? ([
@@ -65,6 +72,7 @@ export function TopBar({ panelOpen, onTogglePanel, passing, onPassing, extra }: 
         <IconButton icon={PanelRight} label={panelOpen ? 'Hide the side panel' : 'Show the side panel'} onClick={onTogglePanel} className={cx('!text-second-ink hover:!bg-white/15', panelOpen && '!bg-white/20')} />
       </div>
       {people && <PeopleDialog onClose={() => setPeople(false)} />}
+      {recap && <RecapDialog onClose={() => setRecap(false)} />}
     </header>
   );
 }
