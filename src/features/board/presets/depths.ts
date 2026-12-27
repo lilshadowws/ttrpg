@@ -309,6 +309,61 @@ export const DEPTHS: Preset[] = [
       s.start([15, 19], [14, 19.4], [16, 19.4], [14.4, 20.4], [15.6, 20.4]);
     },
   },
+  {
+    id: 'bell-below',
+    name: 'The Bell Below',
+    summary: 'A round chapel under the ground, half under water. The rope of its bell still moves.',
+    tags: ['chapel', 'crypt', 'temple', 'water', 'flooded', 'cave', 'stairs', 'ruin', 'dungeon', 'underground', 'undead', 'boss'],
+    width: 28,
+    depth: 26,
+    fill: 'void',
+    ambience: { time: 'underground', weather: 'mist', table: 'slate', sound: 'crypt' },
+    draw(s) {
+      // Steps down from the top, an anteroom, then the round chapel.
+      s.room(12, 0, 4, 5, { floor: 'cobble' }).room(10, 5, 8, 4, { floor: 'flagstone' }).plan(s.disc(14, 16, 7.6), 'flagstone').door('h', 13, 5, 'arch').door('h', 14, 5, 'arch').door('h', 13, 9, 'gate').door('h', 14, 9, 'gate');
+      s.level(s.rect(12, 0, 4, 2), 5).level(s.rect(12, 2, 4, 2), 4).level(s.rect(12, 4, 4, 1), 3).level(s.rect(10, 5, 8, 4), 3);
+      const chapel = s.disc(14, 16, 7.6);
+      s.level(chapel, 2).level(s.rect(12, 9, 4, 3), 3);
+      const pool = s.minus(s.disc(14, 17, 6.2), [...s.disc(14, 17.4, 2.2), ...s.rect(13, 10, 2, 6)]);
+      s.level(pool, 1).ground('shallows', pool).ground('deep-water', s.minus(s.blob(18.4, 18.6, 1.9, 0.3), s.disc(14, 17.4, 2.2)));
+      s.level(s.disc(14, 17.4, 2.2), 3).ground('mosaic', s.disc(14, 17.4, 2.2));
+      s.put('altar', 14, 18.4, { rot: N }).put('bell', 14, 16.6, { label: 'The bell' }).put('rope-coil', 14.9, 16.8, { label: 'The bell rope' }).each('candles', [[12.8, 18.4], [15.2, 18.4]], { state: 'lit' });
+      s.ring('pillar', 14, 16, 5.2, 6, { from: 0.5 }).each('broken-pillar', [[9, 12.4]]).each('angel-statue', [[14, 22.7]], { rot: N }).each('sarcophagus', [[7.9, 16], [20.1, 16]], { rot: E }).put('coffin', 10, 21, { rot: 0.7, state: 'open', label: 'It floats' }).put('bench', 10.4, 14.4, { rot: 0.4 }).put('bench', 17.6, 13.6, { rot: -0.7 });
+      s.each('urn', [[10.6, 5.6], [17.4, 5.6]]).put('holy-font', 16.6, 7.6, { label: 'Dry' }).put('rubble', 11, 8.2).put('skull-pile', 17.2, 8.4).scatter(['rubble', 'bones'], s.where((g) => g === 'flagstone'), 0.12);
+      s.room(21, 17, 5, 5, { floor: 'flagstone' }).door('v', 21, 18, 'door', { secret: true, dc: 14 }).level(s.rect(21, 17, 5, 5), 2).put('chest', 24.8, 18.4, { rot: W }).put('gold-pile', 24, 20.6).put('relic', 23, 18.6);
+      for (const [x, z] of [[12.2, 3], [15.8, 3], [10.2, 7], [17.8, 7]] as const) s.hang('torch', x, z, { state: s.chance(0.5) ? 'lit' : 'out' });
+      s.start([13.4, 1], [14.6, 1], [13.4, 2.4], [14.6, 2.4], [14, 3.6]);
+      s.pin(15.4, 16.2, 'The rope is wet', { icon: 'info', color: '#6bd6ff', notes: 'Whoever rings the bell wakes what sleeps under the water.' });
+    },
+  },
+  {
+    id: 'long-feast',
+    name: 'Tomb of the Long Feast',
+    summary: 'An entrance hall, a banquet that never ended and a throne room, one behind the other under a hill.',
+    tags: ['tomb', 'throne', 'hall', 'banquet', 'crypt', 'entrance', 'corridor', 'dungeon', 'hill', 'castle', 'undead', 'boss'],
+    width: 40,
+    depth: 24,
+    fill: 'void',
+    ambience: { time: 'underground', weather: 'motes', table: 'slate', sound: 'crypt' },
+    draw(s) {
+      // The hill with the door, the entrance hall, the banquet hall, the throne room.
+      s.ground('snow', s.rect(0, 5, 5, 14)).room(5, 8, 7, 8, { floor: 'flagstone' }).room(12, 11, 3, 2, { floor: 'cobble' }).room(15, 5, 12, 14, { floor: 'checker' }).room(27, 11, 2, 2, { floor: 'cobble' }).room(29, 6, 9, 12, { floor: 'marble' });
+      s.door('v', 5, 11, 'gate', { state: 'closed' }).door('v', 5, 12, 'gate', { state: 'closed' }).door('v', 12, 11, 'arch').door('v', 12, 12, 'arch').door('v', 15, 11, 'gate').door('v', 15, 12, 'gate').door('v', 27, 11, 'portcullis', { state: 'closed' }).door('v', 27, 12, 'portcullis', { state: 'closed' }).door('v', 29, 11, 'arch').door('v', 29, 12, 'arch');
+      s.each('snow-pine', [[1, 6.4], [2.6, 17.6], [3.8, 6]]).each('standing-stone', [[3.6, 9.4], [3.6, 14.6]]);
+      s.each('statue', [[7, 9], [10, 9]], { rot: S }).each('statue', [[7, 15], [10, 15]], { rot: N }).put('rune-stone', 8.5, 8.7, { label: 'A riddle in old letters' }).put('pressure-plate', 11.4, 12).each('arrow-trap', [[13.4, 11.2]]);
+      // Side chambers of the hall
+      s.room(6, 2, 5, 6, { floor: 'flagstone' }).door('h', 8, 8).room(6, 16, 5, 6, { floor: 'flagstone' }).door('h', 8, 16).each('coffin', [[7, 3], [8.6, 3], [10, 3]]).each('coffin', [[7, 21], [8.6, 21]], { rot: N }).put('chest', 10, 20.6, { rot: N }).put('web', 6.6, 2.6).put('urn', 10.4, 6);
+      // The feast
+      s.seats('long-table', 21, 8.6).seats('long-table', 21, 15.4).ground('carpet', s.rect(15, 11, 12, 2)).each('candles', [[20, 8.6], [22, 8.6], [20, 15.4], [22, 15.4]], { y: 0.7, state: 'lit' }).each('pillar', [[17.4, 10.2], [24.6, 10.2], [17.4, 13.8], [24.6, 13.8]]).put('fireplace', 21, 5.45, { rot: S }).each('barrel', [[16, 18], [17, 18.2]]).each('chandelier', [[21, 12]]).put('bookpile', 25.8, 6.4);
+      for (const [x, z] of [[18, 5.2], [24, 5.2], [18, 18.8], [24, 18.8]] as const) s.hang('banner', x, z, { tint: '#3d5a80' });
+      s.room(18, 19, 5, 4, { floor: 'flagstone' }).door('h', 20, 19).put('table', 20.4, 21).put('cauldron', 22, 21.8).each('sacks', [[19, 22]]);
+      // The throne
+      s.level(s.rect(34, 8, 4, 8), 1).level(s.rect(36, 10, 2, 4), 2).ground('carpet', s.rect(29, 11, 7, 2)).put('throne', 37, 12, { rot: W }).each('pillar', [[31, 8], [34, 8], [31, 16], [34, 16]]).each('brazier', [[35.4, 9.4], [35.4, 14.6]], { state: 'lit' }).each('sarcophagus', [[36.6, 7.4], [36.6, 16.6]], { rot: E }).each('gold-pile', [[37.2, 9.4], [36.8, 14.8]]).put('chest', 35, 16.8, { rot: N });
+      s.scatter(['bones', 'rubble'], s.where((g) => g === 'flagstone' || g === 'cobble'), 0.1);
+      s.start([2, 12], [1.2, 11], [1.2, 13], [2.6, 10.8], [2.6, 13.2]);
+      s.pin(28, 12.6, 'The grate', { icon: 'door', notes: 'It opens when all the cups in the hall are full, or for somebody very strong.' });
+    },
+  },
 ];
 
 /** Bare ground to draw on, or to play on when only the distances matter. */

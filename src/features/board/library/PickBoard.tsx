@@ -109,7 +109,7 @@ function Heroes({ on, onChange }: { on: boolean; onChange: (on: boolean) => void
 
 /** The chosen board, large, with the few things that can be changed before it is used. */
 export function Preview({ board, busy, action = 'Put it on the table', options, onPut }: { board: ShelfBoard; busy?: boolean; action?: string; options?: React.ReactNode; onPut: (board: Board) => void }) {
-  const [seed, setSeed] = useState<number | undefined>();
+  const [seed, setSeed] = useState<number | undefined>(() => (board.kind === 'maker' ? randomSeed() : undefined));
   const [time, setTime] = useState<TimeOfDay | null>(null);
   const [size, setSize] = useState({ width: board.width, depth: board.depth });
   const drawn = useMemo(() => {
@@ -160,7 +160,11 @@ export function Preview({ board, busy, action = 'Put it on the table', options, 
         <Button variant="primary" size="lg" className="flex-1" disabled={busy} onClick={() => onPut(drawn)}>
           {action}
         </Button>
-        {board.shuffles && <Button size="lg" icon={Shuffle} aria-label="Lay it out differently" data-tip="Lay it out differently" onClick={() => setSeed(randomSeed())} />}
+        {board.shuffles && (
+          <Button size="lg" icon={Shuffle} aria-label="Lay it out differently" data-tip="Lay it out differently" onClick={() => setSeed(randomSeed())}>
+            {board.kind === 'maker' && 'Another one'}
+          </Button>
+        )}
       </div>
     </>
   );

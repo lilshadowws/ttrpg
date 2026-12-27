@@ -280,4 +280,58 @@ export const PLACES: Preset[] = [
       s.start([24.5, 15.5], [23.5, 16], [25.5, 15], [24.5, 16.6], [23.4, 15]);
     },
   },
+  {
+    id: 'stopped-mill',
+    name: 'The Stopped Mill',
+    summary: 'A water mill that nobody has heard for a week, and the cellar underneath it.',
+    tags: ['mill', 'river', 'cellar', 'house', 'water', 'farm', 'village', 'interior', 'underground'],
+    width: 34,
+    depth: 22,
+    fill: 'grass',
+    ambience: { time: 'dusk', weather: 'mist', table: 'wood', sound: 'meadow' },
+    draw(s) {
+      s.over(['grass'], 'meadow', s.patches(s.rect(0, 0, 21, 22), 0.35, 5));
+      const river = s.along([[2.6, -1], [3.4, 6], [2.8, 12], [4.4, 17], [3.6, 23]], 3.2, 0.12);
+      const path = s.along([[21, 19], [15, 18.4], [11.6, 15.6], [11.4, 13.4]], 1.8, 0.1);
+      s.over(['grass', 'meadow'], 'mud', s.along([[2.6, -1], [3.4, 6], [2.8, 12], [4.4, 17], [3.6, 23]], 4.8, 0.2)).ground('shallows', river).ground('deep-water', s.along([[2.6, -1], [3.4, 6], [2.8, 12], [4.4, 17], [3.6, 23]], 1.4)).level(river, 0);
+      s.over(['grass', 'meadow'], 'dirt', path);
+      // The mill: grinding room, store and a small room for the miller.
+      s.room(6, 4, 8, 9, { floor: 'planks', wall: 'timber' }).room(14, 4, 4, 5, { floor: 'dark-planks', wall: 'timber' });
+      s.door('h', 11, 13, 'door', { state: 'open' }).door('v', 14, 6).door('v', 6, 6, 'window').door('v', 6, 10, 'window').door('h', 8, 4, 'window').door('h', 15, 4, 'window').door('v', 18, 6, 'window');
+      s.put('ships-wheel', 5.1, 8.4, { rot: E, scale: 2, label: 'The mill wheel' }).put('stone-bridge', 3.6, 16, { rot: E });
+      s.put('well', 9.6, 8.2, { label: 'The millstones' }).each('sacks', [[7, 5], [8, 4.8], [7.2, 6]]).each('crates', [[12.8, 5], [13, 6.2]]).put('ladder', 12.8, 8.4, { rot: W }).put('stairs-down', 7.2, 11.6, { rot: N, label: 'Down to the cellar' }).put('lever', 7, 9.8, { label: 'Lets the water in' }).put('barrel', 13.2, 11.8).put('lantern', 12.6, 12.2, { state: 'out' });
+      s.put('bed', 16.9, 5, { rot: S }).put('chest', 15, 4.8).put('table', 15.6, 7.6).put('stool', 16.6, 7.8).put('candles', 15.6, 7.6, { y: 0.7, state: 'out' });
+      s.put('cart', 16, 13.4, { rot: 0.6 }).each('hay', [[18.6, 11], [19.4, 11.6]]).each('sacks', [[14.6, 14.4]]).put('washing-line', 17, 16.6, { rot: 0.2 }).put('rowboat', 5.6, 19.6, { rot: 0.4 });
+      s.each('willow', [[7, 1.6], [6.8, 15.8]]).each('oak', [[18.6, 2.2], [12, 20.4]]).scatter(['bush', 'tall-grass', 'flowers'], s.where((g, x) => (g === 'grass' || g === 'meadow') && x < 21), 0.3).clear(path, 0.4);
+      // The cellar, drawn beside the house because it lies below it.
+      s.ground('void', s.rect(21, 0, 13, 22));
+      s.room(23, 3, 9, 6, { floor: 'flagstone', wall: 'stone' }).room(25, 9, 3, 4, { floor: 'dirt', wall: 'cave' }).plan(s.minus(s.blob(27, 16.4, 4, 0.3), s.rect(25, 9, 3, 4)), 'cave', 'cave').door('h', 26, 9, 'arch').gap('h', 25, 13, 3);
+      s.put('stairs', 24, 4, { rot: S, label: 'Up to the mill' }).each('barrel', [[31, 4], [31.2, 5], [30.2, 3.8]]).each('crates', [[31, 7.8]]).each('sacks', [[24, 7.8], [25.2, 8]]).put('web', 23.6, 3.6).put('rubble', 27.8, 8.4).put('lantern', 28, 4, { state: 'lit' });
+      s.put('eggs', 28.6, 17.6).put('bones', 25.4, 16).put('mushrooms', 26, 18.6).scatter(['rubble', 'bones'], s.where((g, x) => g === 'cave' && x > 21), 0.16);
+      s.pin(26.5, 9.4, 'A broken wall', { icon: 'door', notes: 'Something dug its way in from the other side.' });
+      s.start([18.6, 18.8], [17.6, 19.4], [19.6, 18.6], [16.8, 18.6], [18.4, 20]);
+    },
+  },
+  {
+    id: 'last-hearth',
+    name: 'The Last Hearth',
+    summary: 'A small inn high in the mountains. The door is snowed in and the wood is running out.',
+    tags: ['inn', 'hut', 'snow', 'tavern', 'mountain', 'winter', 'house', 'village', 'interior'],
+    width: 28,
+    depth: 22,
+    fill: 'snow',
+    ambience: { time: 'night', weather: 'snow', table: 'slate', sound: 'wind' },
+    draw(s) {
+      s.hill(3, 3, 5, 5, 0.3).hill(25, 2.6, 5, 6, 0.3).hill(26, 19, 3.6, 2, 0.3);
+      const path = s.along([[-1, 18.6], [7, 18], [13, 17.4], [20, 19], [29, 17.6]], 2, 0.15);
+      s.over(['snow'], 'gravel', path);
+      s.level(s.rect(6, 5, 16, 12), 0).room(8, 6, 9, 8, { floor: 'planks', wall: 'wood' }).room(17, 6, 4, 4, { floor: 'dark-planks', wall: 'wood' }).room(17, 10, 4, 4, { floor: 'dark-planks', wall: 'wood' });
+      s.door('h', 12, 14).door('v', 17, 8).door('v', 17, 12).door('h', 9, 14, 'window').door('h', 15, 14, 'window').door('v', 8, 9, 'window').door('v', 21, 8, 'window').door('v', 21, 12, 'window');
+      s.put('fireplace', 12.5, 6.45, { rot: S, state: 'lit' }).put('rug', 12.5, 8.2, { tint: '#7a3b2c' }).seats('round-table', 10, 11.6).seats('table', 14.6, 11.4).each('bar', [[9.4, 7.4]], { rot: E }).each('barrel', [[8.6, 6.6], [8.6, 8.6]]).put('bench', 14.8, 7.6, { rot: W }).put('chandelier', 12.4, 10.2).hang('tapestry', 16.8, 9.4);
+      s.put('bed', 18.2, 7, { rot: S }).put('bed', 20.2, 7, { rot: S }).put('chest', 18.4, 9.2).put('bed', 18.2, 11, { rot: S }).put('wardrobe', 20.4, 13.2, { rot: W }).put('candles', 19.4, 6.6);
+      s.each('log', [[22.4, 11.2], [22.8, 12], [22.4, 12.8]]).put('stump', 23.6, 13.4, { label: 'The axe is gone' }).put('hut', 4.8, 12.4, { rot: E, label: 'The stable' }).put('signpost', 11, 16.6, { label: 'The Last Hearth' }).put('wagon', 7, 15.6, { rot: 0.4, label: 'Snowed in' }).put('lamp-post', 14.4, 15.4).put('shrine', 24.6, 15.4, { rot: W });
+      s.scatter(['snow-pine', 'snow-pine', 'rock'], s.where((g, x, z) => g === 'snow' && (z < 5 || z > 20 || x < 3 || x > 24)), 0.5).clear(path, 0.5).each('icicles', [[8.4, 14.6], [20.6, 14.6]]);
+      s.start([2, 18.4], [1.2, 17.6], [3, 17.8], [1.4, 19.2], [3.2, 19]);
+    },
+  },
 ];

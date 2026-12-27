@@ -323,4 +323,29 @@ export const NATURE: Preset[] = [
       s.start([2, 10], [1.4, 11], [3, 11], [2, 9], [3.4, 9.6]);
     },
   },
+  {
+    id: 'white-road',
+    name: 'The White Road',
+    summary: 'A road between a wall of ice and a drop into fog, with snow above that waits for a loud noise.',
+    tags: ['snow', 'pass', 'cliff', 'mountain', 'road', 'winter', 'climb', 'ambush', 'travel'],
+    width: 34,
+    depth: 20,
+    fill: 'snow',
+    ambience: { time: 'day', weather: 'snow', table: 'slate', sound: 'wind' },
+    draw(s) {
+      s.level(s.all(), 4);
+      const edge = (x: number) => 14.6 + Math.sin(x * 0.35) * 1.4;
+      const wall = (x: number) => 6.4 + Math.sin(x * 0.3 + 1) * 1.3;
+      s.ground('void', s.where((_, x, z) => z > edge(x))).ground('rock', s.where((g, x, z) => g !== 'void' && z > edge(x) - 1));
+      s.raise(s.where((_, x, z) => z < wall(x)), 5).raise(s.where((_, x, z) => z < wall(x) - 2.4), 3).ground('ice', s.where((_, x, z) => z < wall(x) && z > wall(x) - 1.4));
+      const road = s.along([[-1, 11.4], [7, 12], [14, 10.6], [21, 9.4], [28, 11], [35, 11.6]], 2.4, 0.1);
+      s.over(['snow'], 'gravel', road);
+      s.scatter(['snow-pine', 'rock'], s.where((g, x, z) => g === 'snow' && z < wall(x) - 2.4), 0.45).scatter(['rock'], s.where((g) => g === 'rock'), 0.3).clear(road, 0.4);
+      s.each('icicles', [[5, 7.8], [12.4, 6.6], [18.6, 5.8], [26, 7.2], [30, 7.9]], { scale: 1.3 }).each('boulder', [[10, 13], [24.4, 12.6], [16.8, 8.2]]).each('spire', [[3, 2.6], [20.4, 2.2], [31, 3]], { scale: 0.8 });
+      s.put('wagon', 19.4, 10.6, { rot: 1.8, label: 'Overturned' }).each('crate', [[20.8, 11.2], [18.2, 11.6]]).put('sacks', 21.4, 10.4).put('blood', 18.8, 12).put('stone-arch', 28.6, 10.9, { rot: E }).put('grave-cross', 12.6, 12.6).put('campfire', 8.4, 10, { state: 'out' });
+      s.zone('Loose snow', '#bfe3ff', s.rect(13, 7, 10, 5), { hidden: true, notes: 'A loud noise brings it down. Whoever stands here is swept towards the edge.', effect: { hazard: 'The snow may come down' } });
+      s.pin(19.4, 10.6, 'The wagon', { icon: 'info', hidden: false, text: 'The horses are gone. The lines were cut, not torn.' });
+      s.start([2, 11.6], [1.2, 10.8], [1.4, 12.4], [3, 10.8], [3.2, 12.4]);
+    },
+  },
 ];

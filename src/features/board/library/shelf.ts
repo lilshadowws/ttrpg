@@ -4,6 +4,7 @@ import { collection } from '@/core/storage';
 import { randomSeed, seedFrom } from '@/core/random';
 import { copyBoard, readBoard } from '../model/board';
 import type { Board } from '../model/types';
+import { MAKERS } from '../makers';
 import { BLANKS, drawPreset, PRESET_GROUPS, suits, type Preset } from '../presets';
 
 export type ShelfKind = 'own' | 'ready' | 'maker' | 'blank';
@@ -65,6 +66,8 @@ export function shelfOfBoard(board: Board): ShelfBoard {
 
 export const readyShelf = (gameId: string): ShelfBoard[] =>
   PRESET_GROUPS.flatMap(({ label, presets }) => presets.filter((one) => suits(one, gameId)).map((preset) => shelfOfPreset(preset, gameId, 'ready', label)));
+export const makerShelf = (gameId: string): ShelfBoard[] =>
+  MAKERS.filter((one) => suits(one, gameId)).map((preset) => shelfOfPreset(preset, gameId, 'maker', 'Made new each time'));
 export const blankShelf = (gameId: string): ShelfBoard[] => BLANKS.map((preset) => shelfOfPreset(preset, gameId, 'blank', 'Empty, to draw on'));
 
 /** Saved boards that were made for this game, newest first. Broken ones are left out. */

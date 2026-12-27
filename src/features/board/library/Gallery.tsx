@@ -3,13 +3,13 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useCollection } from '@/core/storage';
 import { cx, EmptyState, SearchInput } from '@/ui';
 import type { Board } from '../model/types';
-import { blankShelf, fitOf, ownShelf, readyShelf, searchShelf, type ShelfBoard } from './shelf';
+import { blankShelf, fitOf, makerShelf, ownShelf, readyShelf, searchShelf, type ShelfBoard } from './shelf';
 import { MapPicture } from './thumbs';
 
 /** Everything on the shelf of a game, own boards first. */
 export function useShelf(gameId: string): ShelfBoard[] {
   const saved = useCollection<Board>('boards');
-  return useMemo(() => [...ownShelf(saved ?? [], gameId), ...readyShelf(gameId), ...blankShelf(gameId)], [saved, gameId]);
+  return useMemo(() => [...ownShelf(saved ?? [], gameId), ...makerShelf(gameId), ...readyShelf(gameId), ...blankShelf(gameId)], [saved, gameId]);
 }
 
 export const mapKey = (board: Pick<ShelfBoard, 'key' | 'updatedAt'>, seed?: number) => `${board.key}:${board.updatedAt}${seed === undefined ? '' : `:${seed}`}`;
