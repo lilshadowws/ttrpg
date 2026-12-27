@@ -52,12 +52,15 @@ export function HeroMaker({
   ruleset,
   old,
   firstPage,
+  goOn,
   then,
 }: {
   game: GameMeta;
   ruleset: Ruleset;
   old?: { character: Character; draft: Draft };
   firstPage?: string;
+  /** Opens the hero that was begun earlier instead of the first screen. */
+  goOn?: boolean;
   /** Where to go with the finished hero, such as back to a table. `:id` stands for the hero. */
   then?: string;
 }) {
@@ -65,7 +68,7 @@ export function HeroMaker({
   const root = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const box = useBox(root);
-  const [draft, setDraft] = useState<Draft | null>(old?.draft ?? null);
+  const [draft, setDraft] = useState<Draft | null>(() => old?.draft ?? (goOn ? (getPref<Waiting | null>(waitingKey(game.id), null)?.draft ?? null) : null));
   const [round, setRound] = useState(0);
   const heroes = useMemo(() => (old ? [] : readyHeroes(ruleset, round)), [old, ruleset, round]);
   const [selected, setSelected] = useState<string | null>(null);

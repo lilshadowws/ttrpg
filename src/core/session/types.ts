@@ -124,6 +124,8 @@ export interface SessionState {
  */
 export interface Slice<S = unknown> {
   key: string;
+  /** What people write or say is no move in the game: undo skips it and leaves it as it is. */
+  keepOnUndo?: boolean;
   initial(state: Pick<SessionState, 'gameId'>): S;
   /** Pure. Returns the same reference when nothing changed. Unknown ids are ignored, never thrown on. */
   reduce(slice: S, action: SessionAction, state: SessionState): S;

@@ -18,3 +18,5 @@ export function pictureOf(collection: string, option: RuleOption): string | unde
 
 export const rolePicture = (role: string | undefined) => file('roles', role);
 export const peoplePicture = (people: string | undefined) => file('people', people);
+/** The portrait of a ready hero, by the id of `readyHeroes` or of a hero in an adventure. Undefined when nobody painted it. */
+export const heroPicture = (id: string) => file('heroes', id);

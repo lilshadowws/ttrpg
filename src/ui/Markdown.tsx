@@ -1,9 +1,11 @@
-import { Fragment, useMemo, type ReactNode } from 'react';
+import { Fragment, useContext, useMemo, type ReactNode } from 'react';
 import { cx } from './cx';
+import { NameLinkContext } from './links';
 
 /**
  * Shows rules text written in simple Markdown: headings, lists, tables, bold, italic, code, quotes, links
  * and line breaks. Builds React elements, never HTML strings, so text from other people is safe.
+ * `[[Name]]` and `[[Name|other words]]` become whatever the `NameLinkContext` around it makes of them.
  */
 export function Markdown({ children, className, small }: { children: string; className?: string; small?: boolean }) {
   const blocks = useMemo(() => parse(children), [children]);
@@ -162,7 +164,11 @@ function List({ items, ordered }: { items: Item[]; ordered: boolean }) {
   );
 }
 
-const TOKEN = /(\*\*\*|___)(?=\S)([\s\S]+?)(?<=\S)\1|(\*\*|__)(?=\S)([\s\S]+?)(?<=\S)\3|(?<![\w*])([*_])(?=\S)([\s\S]+?)(?<=\S)\5(?![\w*])|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(?: {2,}|\\)?\n/g;
+function Named({ name, shown }: { name: string; shown: string }) {
+  return useContext(NameLinkContext)?.(name, shown) ?? shown;
+}
+
+const TOKEN = /(\*\*\*|___)(?=\S)([\s\S]+?)(?<=\S)\1|(\*\*|__)(?=\S)([\s\S]+?)(?<=\S)\3|(?<![\w*])([*_])(?=\S)([\s\S]+?)(?<=\S)\5(?![\w*])|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]|(?: {2,}|\\)?\n/g;
 
 /** Bold, italic, code, links and line breaks inside one line of text. */
 export function inline(text: string): ReactNode {
@@ -197,7 +203,8 @@ export function inline(text: string): ReactNode {
           match[8]
         ),
       );
-    } else parts.push(match[0].length > 1 ? <br key={key} /> : ' ');
+    } else if (match[10] !== undefined) parts.push(<Named key={key} name={match[10].trim()} shown={(match[11] ?? match[10]).trim()} />);
+    else parts.push(match[0].length > 1 ? <br key={key} /> : ' ');
     from = match.index + match[0].length;
   }
   if (from < text.length) parts.push(text.slice(from));

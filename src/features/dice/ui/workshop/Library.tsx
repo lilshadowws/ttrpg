@@ -41,9 +41,7 @@ export function Library<T extends Design>({ kind, all, current, used, gameId, on
             ))}
           </Shelf>
         ) : (
-          <p className="rounded-control border-2 border-dashed border-line px-3 py-4 text-sm text-soft">
-            Nothing here yet. Pick {kind === 'dice' ? 'dice' : 'a tray'} below and change anything, and you get your own copy.
-          </p>
+          <p className="rounded-control border-2 border-dashed border-line px-3 py-3 text-sm text-soft">Change any {kind === 'dice' ? 'dice' : 'tray'}, and your own copy lands here.</p>
         )}
       </section>
       <section className="grid gap-2">
@@ -68,7 +66,7 @@ export function Library<T extends Design>({ kind, all, current, used, gameId, on
   );
 }
 
-const Shelf = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-2 gap-1.5">{children}</div>;
+const Shelf = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-1 gap-1.5 min-[1700px]:grid-cols-2 max-lg:grid-cols-[repeat(auto-fill,minmax(8rem,1fr))]">{children}</div>;
 
 function Item({ doc, on, used, onOpen }: { doc: Design; on: boolean; used: boolean; onOpen: () => void }) {
   return (

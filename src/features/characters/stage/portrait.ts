@@ -1,7 +1,7 @@
 import { BackSide, Color, Group, Mesh, MathUtils, ShaderMaterial, SphereGeometry, SpotLight, Vector3 } from 'three';
 import { gameMeta } from '@/core/game';
 import { buildFigure, type Figure, type FigureSpec } from '@/figures';
-import { isHumanoid } from '@/figures/humanoid';
+import { completeLook, figureSpec, isHumanoid, patchLook } from '@/figures/humanoid';
 import { moodForGame, Stage, whenSurfacesReady } from '@/three';
 
 export type Framing = 'face' | 'half' | 'body';
@@ -131,6 +131,14 @@ export function frameFigure(stage: Stage, figure: Figure, holder: Group, framing
   camera.updateMatrixWorld();
 }
 
+/** For a picture of the face, nobody holds a hammer in front of it. */
+function calm(spec: FigureSpec): FigureSpec {
+  if (spec.builder !== 'humanoid') return spec;
+  const look = completeLook(spec.params);
+  if (['relaxed', 'thinking', 'crossed'].includes(look.pose)) return spec;
+  return figureSpec(patchLook(look, { pose: 'relaxed' }), spec.scale);
+}
+
 /** A picture of a figure, taken out of sight. For portraits, tokens, print and sharing. */
 export function takePicture(spec: FigureSpec, options: PictureOptions): Promise<Blob> {
   const job = queue.then(async () => {
@@ -140,7 +148,7 @@ export function takePicture(spec: FigureSpec, options: PictureOptions): Promise<
     rim.color.set(color);
     wall.visible = !options.transparent;
     wall.material.uniforms.uColor!.value.set(color).lerp(new Color(theme?.primary ?? '#345'), 0.5);
-    const figure = await buildFigure(spec, { detail: 'preview', base: options.base, ringColor: options.color });
+    const figure = await buildFigure(options.framing === 'face' ? calm(spec) : spec, { detail: 'preview', base: options.base, ringColor: options.color });
     const holder = new Group();
     try {
       holder.add(figure.group);

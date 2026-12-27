@@ -42,6 +42,7 @@ import {
   type Stage,
   type SurfaceName,
   type SurfaceOptions,
+  type Grade,
 } from '@/three';
 import { arenaFor, rimHeight, rimWidth, trayOutline, type P2 } from '../design/trayShapes';
 import type { AirId, FloorId, MoodId, RimId, TrayDesign } from '../design/types';
@@ -67,16 +68,27 @@ export interface TrayModel {
 /** Light and colour grade of each mood. The trays use the moods of the shared 3D stage. */
 export const STAGE_MOODS: Record<
   MoodId,
-  { mood: MoodName; beam: string; power: number; from: [number, number, number]; /** Times the usual exposure: dice have to be easy to read. */ bright: number }
+  {
+    mood: MoodName;
+    beam: string;
+    power: number;
+    from: [number, number, number];
+    /** Times the usual exposure: dice have to be easy to read. */
+    bright: number;
+    /** A plain lamp over the tray where it is dark, so that dice keep their own colours. */
+    lamp: number;
+    /** Where the mood's own colour grade would drown the colours of the dice. */
+    grade?: Partial<Grade>;
+  }
 > = {
-  hearth: { mood: 'tavern', beam: '#ffb978', power: 1, from: [-9, 17, -9], bright: 1.4 },
-  daylight: { mood: 'day', beam: '#fff2d0', power: 1.1, from: [10, 19, -8], bright: 1 },
-  moon: { mood: 'moonlight', beam: '#a9c4ff', power: 1.1, from: [-9, 19, -8], bright: 1.35 },
-  twilight: { mood: 'twilight', beam: '#ffb08a', power: 1, from: [-12, 14, -7], bright: 1.15 },
-  arcane: { mood: 'astral', beam: '#c9a4ff', power: 1.1, from: [8, 18, -10], bright: 1.25 },
-  forest: { mood: 'forest', beam: '#f3f0b8', power: 1.2, from: [8, 19, -9], bright: 1.2 },
-  inferno: { mood: 'volcano', beam: '#ff8a4a', power: 1, from: [9, 16, -10], bright: 1.3 },
-  frost: { mood: 'snow', beam: '#e2f1ff', power: 0.9, from: [-10, 18, -8], bright: 1 },
+  hearth: { mood: 'tavern', beam: '#ffb978', power: 1, from: [-9, 17, -9], bright: 1.4, lamp: 9 },
+  daylight: { mood: 'day', beam: '#fff2d0', power: 1.1, from: [10, 19, -8], bright: 1, lamp: 0 },
+  moon: { mood: 'moonlight', beam: '#a9c4ff', power: 1.1, from: [-9, 19, -8], bright: 1.35, lamp: 24 },
+  twilight: { mood: 'twilight', beam: '#ffb08a', power: 1, from: [-12, 14, -7], bright: 1.15, lamp: 15 },
+  arcane: { mood: 'astral', beam: '#c9a4ff', power: 1.1, from: [8, 18, -10], bright: 1.25, lamp: 30 },
+  forest: { mood: 'forest', beam: '#f3f0b8', power: 1.2, from: [8, 19, -9], bright: 1.2, lamp: 10 },
+  inferno: { mood: 'volcano', beam: '#ff8a4a', power: 1, from: [9, 16, -10], bright: 1.25, lamp: 24, grade: { temperature: 0.1, contrast: 1.06, shadowAmount: 0.12, vignette: 0.32 } },
+  frost: { mood: 'snow', beam: '#e2f1ff', power: 0.65, from: [-10, 18, -8], bright: 1, lamp: 0 },
 };
 
 interface FloorPlan {
@@ -250,7 +262,7 @@ export async function buildTray(stage: Stage, design: TrayDesign, options: TrayO
   /* ------------------------------------------------------------------------------- table and light */
   const moodPlan = STAGE_MOODS[design.mood] ?? STAGE_MOODS.hearth;
   stage.setMood(moodPlan.mood);
-  stage.setGrade(stage.grade, { exposure: stage.grade.exposure * moodPlan.bright });
+  stage.setGrade(stage.grade, { exposure: stage.grade.exposure * moodPlan.bright, ...moodPlan.grade });
   if (options.table) {
     const table = add(
       new PlaneGeometry(150, 150).rotateX(-Math.PI / 2),
@@ -260,18 +272,22 @@ export async function buildTray(stage: Stage, design: TrayDesign, options: TrayO
     table.position.y = -1.1;
   }
   let beam: SpotLight | null = null;
-  if (design.shafts > 0.02 && quality.volumetricSteps > 0) {
+  if (design.shafts > 0.02) {
+    const visible = quality.volumetricSteps > 0;
     beam = new SpotLight(moodPlan.beam, 900 * moodPlan.power * (0.35 + design.shafts * 0.65), 60, 0.36, 0.75, 2);
     beam.position.set(...moodPlan.from);
     beam.target.position.set(0.5, 0, 0);
-    beam.castShadow = true;
-    beam.shadow.mapSize.setScalar(quality.level === 'medium' ? 512 : 1024);
-    beam.shadow.camera.near = 4;
-    beam.shadow.camera.far = 40;
-    beam.shadow.bias = -0.0006;
-    beam.shadow.normalBias = 0.03;
     group.add(beam, beam.target);
-    stage.addBeam(beam, { strength: 0.25 + design.shafts * 0.9, haze: 0.65, forward: 0.35 });
+    // Without volumetric light it still lights the tray, so that it looks as bright on every machine.
+    if (visible) {
+      beam.castShadow = true;
+      beam.shadow.mapSize.setScalar(quality.level === 'medium' ? 512 : 1024);
+      beam.shadow.camera.near = 4;
+      beam.shadow.camera.far = 40;
+      beam.shadow.bias = -0.0006;
+      beam.shadow.normalBias = 0.03;
+      stage.addBeam(beam, { strength: 0.25 + design.shafts * 0.9, haze: 0.65, forward: 0.35 });
+    }
   }
   const air = AIRS[design.air];
   let motes: Motes | null = null;

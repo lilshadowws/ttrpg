@@ -115,7 +115,7 @@ describe('an online table', () => {
       action: { id: 'a1', type: 'session/rename', payload: { name: 'Hacked' }, actorId: gm.id },
     });
     link.send({ t: 'do', action: { id: 'a2', ...say(gm.id, 'I am the GM') } });
-    link.send({ t: 'do', action: { id: 'a3', type: 'gm/notes', payload: { notes: 'x' } } });
+    link.send({ t: 'do', action: { id: 'a3', type: 'gm/extra', payload: { key: 'notes', value: 'x' } } });
     link.send({ t: 'do', action: { id: 'a4', type: 'constructor/x', payload: {} } });
     link.send({ t: 'do', action: 'nonsense' });
     link.send(null);
@@ -136,14 +136,14 @@ describe('an online table', () => {
         original(value);
       };
     };
-    void host.dispatch({ type: 'gm/notes', payload: { notes: 'SECRET dragon under the keep' } });
+    void host.dispatch({ type: 'gm/extra', payload: { key: 'notes', value: 'SECRET dragon under the keep' } });
     const mia = await arrive('Mia');
     listen(mia);
     const tom = await arrive('Tom');
     const [miaId, tomId] = [mia.backend.getViewer().id, tom.backend.getViewer().id];
     await clock.run(500);
     heard.length = 0;
-    void host.dispatch({ type: 'gm/notes', payload: { notes: 'SECRET: it wakes at dawn' } });
+    void host.dispatch({ type: 'gm/extra', payload: { key: 'notes', value: 'SECRET: it wakes at dawn' } });
     void host.dispatch({
       type: 'turns/setOrder',
       payload: {
@@ -174,7 +174,7 @@ describe('an online table', () => {
     expect(texts(host.getState())).toEqual(['SECRET whisper', 'for Mia only']);
     // A change that a player can't see is not even announced.
     heard.length = 0;
-    void host.dispatch({ type: 'gm/notes', payload: { notes: 'SECRET again' } });
+    void host.dispatch({ type: 'gm/extra', payload: { key: 'notes', value: 'SECRET again' } });
     await clock.run(500);
     expect(heard).toEqual([]);
   });

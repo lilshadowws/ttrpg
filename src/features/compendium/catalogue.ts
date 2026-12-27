@@ -95,8 +95,16 @@ export const WORDS = 'words';
 type Challenged = { name: string; challenge: { value: number } };
 const byChallenge = (a: Challenged, b: Challenged) => a.challenge.value - b.challenge.value || a.name.localeCompare(b.name);
 
+const known = new WeakMap<Ruleset, Shelf[]>();
+
 /** Everything a game knows, sorted into shelves. */
 export function catalogue(ruleset: Ruleset): Shelf[] {
+  let shelves = known.get(ruleset);
+  if (!shelves) known.set(ruleset, (shelves = sort(ruleset)));
+  return shelves;
+}
+
+function sort(ruleset: Ruleset): Shelf[] {
   const shelves: Shelf[] = [];
   for (const def of ruleset.collectionDefs) {
     const options = ruleset.collections[def.id] ?? [];

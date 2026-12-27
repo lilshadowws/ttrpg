@@ -1,0 +1,16 @@
+import type { LookHint } from '../types';
+
+/** How the peoples of the fifth edition rules look, for the figure and the colours in the creator. */
+export const SPECIES_LOOKS: Record<string, LookHint> = {
+  dragonborn: { build: 'tall', heightCm: [150, 210], skinTones: ['#a63d2f', '#2f5fa6', '#1f1f24', '#3e7d3a', '#d8dfe6', '#b8860b', '#b87333', '#7a5230', '#c0c0c8', '#c9a227'], features: ['scales', 'snout', 'horns', 'small-tail'], eyeColors: ['#ffb300', '#e53935', '#43a047'] },
+  dwarf: { build: 'stocky', heightCm: [120, 155], skinTones: ['#f6d7c3', '#e8b998', '#c98e63', '#9c6440', '#6b4028', '#3f2618'], features: ['beard', 'broad-nose'], hairColors: ['#1c1512', '#3b2417', '#6b4423', '#a5692f', '#d6a55c', '#e9d8a6', '#8c2f1b', '#c9c9c9'] },
+  elf: { build: 'slim', heightCm: [150, 190], skinTones: ['#f6d7c3', '#e8b998', '#c98e63', '#9c6440', '#6b4028', '#3f2618', '#d9c7e0', '#b9d0c4', '#4b4458', '#6f6a86'], features: ['pointed-ears'], hairColors: ['#1c1512', '#3b2417', '#6b4423', '#a5692f', '#d6a55c', '#e9d8a6', '#8c2f1b', '#c9c9c9', '#f2f2f2', '#7fb8a4', '#9fb7e8'], eyeColors: ['#6ab04c', '#c9a0ff', '#3fa7d6', '#ffd166'] },
+  gnome: { build: 'small', heightCm: [90, 120], skinTones: ['#f6d7c3', '#e8b998', '#c98e63', '#9c6440', '#6b4028', '#3f2618'], features: ['small-pointed-ears', 'big-eyes', 'big-nose'], hairColors: ['#1c1512', '#3b2417', '#6b4423', '#a5692f', '#d6a55c', '#e9d8a6', '#8c2f1b', '#c9c9c9', '#f28ab2', '#7ad1c9'] },
+  goliath: { build: 'huge', heightCm: [210, 240], skinTones: ['#9aa3a8', '#7d868c', '#b7a797', '#c98e63', '#6b4028', '#8fa9c4'], features: ['skin-markings', 'heavy-brow'], hairColors: ['#1c1512', '#c9c9c9'] },
+  halfling: { build: 'small', heightCm: [60, 95], skinTones: ['#f6d7c3', '#e8b998', '#c98e63', '#9c6440', '#6b4028', '#3f2618'], features: ['curly-hair', 'bare-feet'], hairColors: ['#1c1512', '#3b2417', '#6b4423', '#a5692f', '#d6a55c', '#e9d8a6', '#8c2f1b', '#c9c9c9'] },
+  human: { build: 'average', heightCm: [120, 210], skinTones: ['#f6d7c3', '#e8b998', '#c98e63', '#9c6440', '#6b4028', '#3f2618'], features: [], hairColors: ['#1c1512', '#3b2417', '#6b4423', '#a5692f', '#d6a55c', '#e9d8a6', '#8c2f1b', '#c9c9c9'] },
+  orc: { build: 'tall', heightCm: [180, 215], skinTones: ['#7d8b78', '#5f7355', '#8a8f98', '#6b7f6f', '#a89f91'], features: ['tusks', 'pointed-ears', 'heavy-brow'], hairColors: ['#1c1512', '#3b2417', '#c9c9c9'], eyeColors: ['#d9a441', '#c0392b'] },
+  tiefling: { build: 'average', heightCm: [120, 210], skinTones: ['#a33a3a', '#7a3b69', '#5a4a8a', '#3f5f8a', '#c98e63', '#e8b998', '#4a2c40'], features: ['horns', 'tail', 'pointed-ears'], hairColors: ['#1c1512', '#4a1f5c', '#7a1f1f', '#e9e9f0'], eyeColors: ['#ffcc00', '#ff5252', '#f2f2f2'] },
+  'half-elf': { build: 'average', heightCm: [150, 185], skinTones: ['#f6d7c3', '#e8b998', '#c98e63', '#9c6440', '#6b4028', '#3f2618', '#d9c7e0', '#b9d0c4'], features: ['small-pointed-ears'], hairColors: ['#1c1512', '#3b2417', '#6b4423', '#a5692f', '#d6a55c', '#e9d8a6', '#8c2f1b', '#c9c9c9', '#7fb8a4'] },
+  'half-orc': { build: 'tall', heightCm: [155, 200], skinTones: ['#8a9a83', '#a8a894', '#c98e63', '#6b7f6f', '#9c6440'], features: ['tusks', 'small-pointed-ears', 'heavy-brow'], hairColors: ['#1c1512', '#3b2417'] },
+};

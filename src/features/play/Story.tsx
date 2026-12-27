@@ -9,7 +9,7 @@ import type { Adventure, Scene } from '@/rules/types';
 import { Badge, Button, confirm, Dialog, Disclosure, Markdown, Menu, toast, type MenuItem } from '@/ui';
 import { adventureOf, foeCount, goToScene, heroCount, SCENE_KIND, startAdventure, stopAdventure, useRunning, type Running } from './adventure';
 import { useTable } from './context';
-import { addToNotes } from './Ideas';
+import { addToNotes } from './journal';
 import { Notes } from './Notes';
 import { rollFor } from './rolls';
 
