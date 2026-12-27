@@ -5,7 +5,7 @@
  *   await table.setTray(design);
  *   await table.play(result, { look });      // settles when the dice lie still
  */
-import { Color, PointLight, Vector3 } from 'three';
+import { Color, Fog, PointLight, Vector3 } from 'three';
 import type { RolledDie, RollResult } from '@/core/dice/types';
 import { seeded } from '@/core/random';
 import type { Stage } from '@/three';
@@ -921,6 +921,9 @@ export class DiceTable {
     camera.up.set(0, 1, 0);
     if (now.height > 89) camera.up.set(-Math.sin(a), 0, -Math.cos(a));
     camera.lookAt(tx, 0, tz);
+    // Beside wide panels the camera stands far away. The haze begins behind the tray all the same.
+    const { fog } = this.stage.scene;
+    if (fog instanceof Fog) Object.assign(fog, { near: distance + 9, far: distance + 75 });
     // Shifts the picture into the free part of the view without changing the perspective.
     camera.setViewOffset(width, height, (-fit.dx * width) / 2, (fit.dy * height) / 2, width, height);
   }
