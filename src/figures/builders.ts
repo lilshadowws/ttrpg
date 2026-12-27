@@ -6,4 +6,6 @@
  * src/figures/creatures/** game master board
  * src/figures/props/**     game master board
  */
-export {};
+import { registerFigureBuilder } from './registry';
+
+registerFigureBuilder('humanoid', () => import('./humanoid').then((m) => m.humanoidBuilder));

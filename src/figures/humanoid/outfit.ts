@@ -264,6 +264,8 @@ function panel(
     puff: number;
     trim?: string;
     point?: number;
+    /** How far the clothes underneath reach at a place. */
+    over?: (x: number, y: number) => number;
   },
 ): Solid {
   const g = girth(f, f.pelvisY);
@@ -276,7 +278,9 @@ function panel(
         o.side === 1 ? Math.max(q.front, g.front * smooth(0, 0.5, v)) : Math.max(q.back, g.back);
       const w = o.width * (1 + 0.16 * v);
       const bend = Math.cos(clamp((s * w) / (q.x * 1.12), -1, 1) * 1.35);
-      return [s * w, y, o.side * (depth * bend + o.puff + 0.02 * f.T * v)];
+      const z = depth * bend + o.puff + 0.02 * f.T * v;
+      const under = o.over && y > f.pelvisY ? o.side * o.over(s * w, y) : 0;
+      return [s * w, y, o.side * Math.max(z, under)];
     },
     fine ? 14 : 6,
     fine ? 14 : 7,
@@ -927,6 +931,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
           hem: knee + 0.02 * T,
           width: 0.088 * T * f.bulk,
           side: 1,
+          over: (x, y) => cover3(x, y, 1, 0.012) + 0.008 * T,
           puff: 0.03 * T,
         }),
       );
