@@ -51,7 +51,7 @@ function Shelf({ adventures }: { adventures: readonly Adventure[] }) {
 }
 
 /** What the game master reads before the evening begins. */
-function Cover({ adventure, onClose }: { adventure: Adventure; onClose: () => void }) {
+function Cover({ adventure, running, onClose }: { adventure: Adventure; running?: boolean; onClose: () => void }) {
   return (
     <Dialog
       open
@@ -64,16 +64,18 @@ function Cover({ adventure, onClose }: { adventure: Adventure; onClose: () => vo
           <Button variant="ghost" onClick={onClose}>
             Close
           </Button>
-          <Button
-            variant="primary"
-            icon={Play}
-            onClick={() => {
-              startAdventure(adventure);
-              onClose();
-            }}
-          >
-            Start with the first scene
-          </Button>
+          {!running && (
+            <Button
+              variant="primary"
+              icon={Play}
+              onClick={() => {
+                startAdventure(adventure);
+                onClose();
+              }}
+            >
+              Start with the first scene
+            </Button>
+          )}
         </>
       }
     >
@@ -228,7 +230,7 @@ function Chapter({ adventure, running }: { adventure: Adventure; running: Runnin
           </Disclosure>
         )}
       </div>
-      {cover && <Cover adventure={adventure} onClose={() => setCover(false)} />}
+      {cover && <Cover adventure={adventure} running onClose={() => setCover(false)} />}
     </section>
   );
 }
