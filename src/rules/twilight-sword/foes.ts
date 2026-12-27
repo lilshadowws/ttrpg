@@ -283,6 +283,13 @@ const TABLE = `
 - Throw a bone | near | 1d4 | It comes back to be put in again.
 - Put together again* | self | | If it falls before its next turn, it stands up again with 4 Hearts.
 
+# Cellar Rat | Ruins | Critter | 1 | 1 | 4 | 2 | 0 | | | fire | It knew the way in long before you did.
+= quadruped|1.2|#6b5747,#a08a78,#d98b8b|head:rat,fur,tail:thin|
+- Nibble | close | 1d4 | Fingers, laces, provisions.
+- Between the legs | self | | It runs past somebody and stands behind them. Nobody can stop it.
+- Everybody at once* | close | 1d6 | Only when another rat is Close to the same champion.
+- Look for the exit | self | | It moves up to Near, away from the noise.
+
 # Key Spider | Ruins | Animal | 1 | 1 | 7 | 2 | 0 | | | fire | Every lock in the ruin has a key, and every key hangs in one web.
 = spider|2.6|#3a3440,#c8a050,#7ad0ff|legs:8,eyes:many,fur,metal|
 - Bite | close | 1d4 | Vitality test, or you are Weak.
@@ -313,6 +320,22 @@ const TABLE = `
 - Slide | near | 1d8 | It moves in a straight line until it hits something.
 - Block the way | self | | It stands in the only door. Nobody gets past it.
 - Break into eight* | self | | It becomes eight small blocks with 3 Hearts and no Armour. They do 1d4 damage.
+
+# Pass Wolf | Ice | Animal | 1 | 1 | 7 | 2 | 0 | | | fire | Never alone, even when it looks like it.
+= quadruped|2.9|#8a93a0,#dfe5ec,#f0c040|head:wolf,fur,shaggy,tail:bushy,fangs|
+~ It does not come close to a big fire.
+- Bite | close | 1d6 | Quick, and gone again.
+- Circle | self | | It moves up to Near. Its next attack can’t be parried.
+- Pull down* | close | 1d6 | Strength test, or you are on the ground.
+- Howl | far | | Another wolf that is Near moves at once.
+
+# Cliff Mother | Sky | Brute | 2 | 2 | 20 | 4 | 0 | | wind | thunder | Half eagle, half horse, and in a bad mood since her egg is gone.
+= quadruped|6.5|#a07a50,#efe6d4,#e8a92a|head:eagle,wings:feather,feathers,hooves,mane,tail:horse|
+~ Whoever holds her egg in both hands and does not run is safe from her.
+- Beak | close | 1d10 | From above, and very precise.
+- Hooves | close | 1d8 | Everyone Close to her has to dodge.
+- Dive* | far | 1d10 wind | She drops out of the clouds. Whoever is hit falls down.
+- Call | far | | A cry that goes through walls. If something answers, she stops and listens.
 
 # Cloud Ram | Sky | Animal | 1 | 1 | 8 | 2 | 0 | wind | earth | ice | You can sleep on it, if it lets you.
 = hoofed|3.6|#ffffff,#cfe0f5,#f0c05a|head:goat,horns:ram,shaggy,mist,floating|

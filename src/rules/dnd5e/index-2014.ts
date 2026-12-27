@@ -1,3 +1,4 @@
+import { adventuresFor } from '../adventures';
 import { GAMES } from '../games';
 import { OWN, SRD_51, SRD_521 } from '../licences';
 import { mergePacks } from '../shared/packs';
@@ -25,6 +26,7 @@ import { conditionOf, magicItemOption, pageOption, type PlainMagicItem, type Pla
 import { ALIGNMENTS } from './people-2024';
 import { backgrounds2014, LANGUAGES_2014, peopleOptions } from './people-2014';
 import { rows } from './raw';
+import { storyBinding } from './story';
 import { NAMES, tablesFor } from './tables';
 
 const GAME = 'dnd5e-2014';
@@ -100,6 +102,7 @@ function build(): RulesetData {
     guide: guide('2014', GAME),
     tables: tablesFor(GAME),
     names: NAMES,
+    adventures: adventuresFor(storyBinding('2014', GAME)),
   };
 }
 

@@ -1,6 +1,6 @@
 import { seeded } from '@/core/random';
 import type { Choices, NameList, Ruleset } from '@/rules/types';
-import { identityOf, picked, sculptedPeople } from './model';
+import { chosenOptions, identityOf, PEOPLE, sculptedPeople } from './model';
 
 /** Our own names, for games and homebrew without a list. Grouped by how they sound. */
 const SOUNDS: Record<string, { first: string[]; last: string[] }> = {
@@ -54,7 +54,12 @@ const SOUND_OF: [RegExp, keyof typeof SOUNDS][] = [
 
 function listsFor(ruleset: Ruleset, choices: Choices): NameList[] {
   const lists = ruleset.names ?? [];
-  const chosen = new Set(Object.keys(choices).flatMap((id) => picked(choices, id)));
+  // Only the people counts: somebody who speaks Halfling is not one.
+  const chosen = new Set(
+    chosenOptions(ruleset, choices)
+      .filter(({ field }) => PEOPLE.includes(field.collection))
+      .flatMap(({ options }) => options.map((option) => option.id)),
+  );
   const own = lists.filter((list) => list.for?.some((id) => chosen.has(id)));
   return own.length ? own : lists.filter((list) => !list.for?.length);
 }

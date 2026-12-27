@@ -6,10 +6,10 @@ import { fromBase64Url } from '@/core/sync/net/bytes';
 import { realClock } from '@/core/sync/net/clock';
 import { keyPairFrom } from '@/core/sync/net/crypto';
 import { Exchange } from '@/core/sync/net/exchange';
-import { MqttBus } from '@/core/sync/net/mqtt';
 import { deriveRoomKeys } from '@/core/sync/net/roomKeys';
 import { claim, type Claim } from './claims';
-import { iceServers, relayServers } from './config';
+import { iceServers } from './config';
+import { relayBuses } from './relays';
 import { keepHomeCopies, type HomeCopies } from './homeCopies';
 import { followTablePacks } from './packs';
 import { rememberPerson, setWindowVisit, visits, windowVisit, type Visit } from './records';
@@ -110,7 +110,7 @@ async function connect(stay: Stay): Promise<void> {
   stay.claim = claimed;
   const buses = [
     ...(TabBus.supported ? [new TabBus()] : []),
-    ...(visit.here ? [] : relayServers(visit.relay).map((server) => new MqttBus(server, realClock))),
+    ...(visit.here ? [] : relayBuses(visit.relay)),
   ];
   const connection = new GuestConnection({
     exchange: new Exchange(buses, realClock),

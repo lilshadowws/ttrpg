@@ -4,14 +4,24 @@ name: Online play
 on:
   workflow_dispatch:
   push:
+    # Only where online play is worked on, so that other branches do not send mails about it.
+    branches:
+      - claude/project-thread-o17bpn
     paths:
       - .github/workflows/online-play.yml
       - src/core/sync/net/**
       - src/features/online/config.ts
-      - tests/e2e/**
+      - src/features/online/relays.ts
+      - tests/e2e/online.spec.ts
+      - tests/e2e/relays.spec.ts
+      - tests/e2e/people.ts
 
 permissions:
   contents: read
+
+concurrency:
+  group: online-play-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   play:
