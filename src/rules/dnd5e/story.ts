@@ -36,14 +36,16 @@ export function storyBinding(year: '2014' | '2024', gameId: string): Binding {
         roll: d20Roll(gameId, save ? 'save' : 'check', label, [], { target: { label: 'DC', value: DC[hard] } }),
       };
     },
-    foes: { toad: 'giant-toad', rat: 'giant-rat' },
+    foes: { toad: 'giant-toad', rat: 'giant-rat', wolf: 'wolf', mother: 'hippogriff', bandit: 'bandit', boss: older ? 'thug' : 'tough' },
     words: {
       coins: '10 gold pieces',
-      group: 'Everybody rolls once, each with the skill that fits their idea. **If at least half of them make it, the wheel turns.**',
+      group: 'Everybody rolls once, each with the skill that fits their idea. **If at least half of them make it, it works.**',
+      armor: 'Animated Armor',
       scrape: 'takes 2 damage',
       water: 'At the end of every round it stands a hand higher. From the third round on it is hard to walk, and every step through the middle of the hall counts double. In the fifth round it reaches the altar. As soon as the toad is off the drain, it sinks again.',
       half: 'it begins with half of its Hit Points.',
-      reward: 'the village collects 20 gold pieces for each hero, and Gesa finds two Potions of Healing behind the flour. **Everybody reaches level 2.**',
+      pay: '20 gold pieces for each hero and two Potions of Healing',
+      grow: '**Everybody reaches the next level.**',
     },
     lessons: {
       roll: '**Your first roll.** Say which skill it is and which number they have to reach: *Persuasion, 10.* The player rolls a d20 and adds the number next to that skill on their sheet. The same or more, and it works. The buttons below do all of this for you. 10 is easy, 13 is normal, 16 is hard.',

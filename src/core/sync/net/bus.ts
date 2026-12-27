@@ -9,6 +9,8 @@ export interface Bus {
   readonly kind: 'relay' | 'tab';
   /** What a person can be told about it, for example 'broker.emqx.io'. */
   readonly label: string;
+  /** Good for finding each other. It carries the messages of a game only while nothing else works. */
+  readonly spare?: boolean;
   /** True while packets can be sent. */
   readonly up: boolean;
   start(handlers: BusHandlers): void;
