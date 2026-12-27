@@ -1,13 +1,17 @@
 name: Relay probe
 on:
   push:
-    paths: [.github/workflows/probe.yml, tests/e2e/probe.mjs]
+    paths: [.github/workflows/probe.yml, tests/e2e/browserProbe.spec.ts]
 permissions:
   contents: read
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
-      - run: node tests/e2e/probe.mjs
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e -- browserProbe
