@@ -1,7 +1,7 @@
 /** What a figure can do on the board: its attacks, spells with an area, and saves against those of others. */
 
 import type { SessionState } from '@/core/session';
-import type { DerivedSheet, Entity, EntityAction, RollSpec, RollType, Ruleset } from '@/rules/types';
+import type { DerivedSheet, Entity, EntityAction, RollSpec, RollType, RuleOption, Ruleset } from '@/rules/types';
 import { characterOf } from '../encounter/people';
 import type { AreaShape, Token } from '../model/types';
 import { reachOfText } from './words';
@@ -15,6 +15,7 @@ export interface Deed {
   damage: RollSpec[];
   /** Gives health back instead of taking it. */
   heals?: boolean;
+  /** Target 0: everybody has a number of their own to reach. */
   save?: { trait: string; target: number; half?: boolean };
   area?: { shape: AreaShape; cells: number; width?: number; anchored: boolean };
   /** How far it reaches, in feet. */
@@ -27,12 +28,16 @@ export interface Deed {
   cost?: EntityAction['cost'];
   recharge?: string;
   number?: number;
+  /** Level of the spell slot that it takes. */
+  level?: number;
+  /** Lasts as long as somebody keeps their mind on it. */
+  concentration?: boolean;
 }
 
 const MAGIC = /fire|cold|lightning|thunder|acid|poison|necrotic|radiant|force|psychic|magic|arcane|holy|shadow/i;
 
 function styleOf(reach: number | undefined, spec: RollSpec | undefined, name: string): Deed['style'] {
-  if (/spell|bolt|ray|blast|magic|staff|wand|orb/i.test(name) || (spec?.damageType && MAGIC.test(spec.damageType) && (reach ?? 5) > 10)) return 'magic';
+  if (/spell|bolt|ray|blast|magic|\bstaff\b|wand|orb/i.test(name) || (spec?.damageType && MAGIC.test(spec.damageType) && (reach ?? 5) > 10)) return 'magic';
   return (reach ?? 5) > 10 ? 'ranged' : 'melee';
 }
 
@@ -91,35 +96,59 @@ export function areaOfText(text: string, cellFeet = 5): Deed['area'] | undefined
   const cells = (feet: string) => Math.max(1, Math.round(Number(feet) / cellFeet));
   const long = /line[^.]{0,20}?(\d+)[ -]f(?:ee|oo)t[ -]long(?:[^.]{0,20}?(\d+)[ -]f(?:ee|oo)t[ -]wide)?/i.exec(text) ?? /(\d+)[ -]f(?:ee|oo)t[ -]long(?:[^.]{0,20}?(\d+)[ -]f(?:ee|oo)t[ -]wide)?[^.]{0,8}line/i.exec(text);
   if (long) return { shape: 'line', cells: cells(long[1]), width: long[2] ? cells(long[2]) : 1, anchored: true };
-  const found = /(\d+)[ -]f(?:ee|oo)t[ -](?:radius[ -,]*(?:\d+[ -]f(?:ee|oo)t[ -]high[ -,]*)?)?(sphere|cylinder|emanation|cone|cube|line|radius)/i.exec(text);
+  const found = /(\d+)[ -]f(?:ee|oo)?t[ -](?:radius[ -,]*(?:\d+[ -]f(?:ee|oo)?t[ -]high[ -,]*)?)?(sphere|cylinder|emanation|cone|cube|line|radius)/i.exec(text);
   if (!found) return undefined;
   const { shape, anchored } = AREAS[found[2].toLowerCase()];
   return { shape, cells: cells(found[1]), anchored, ...(shape === 'line' ? { width: 1 } : {}) };
 }
 
-/** Spells, cards and songs that come with rolls. */
+/** What the others roll against a spell, from its data or its words. */
+function saveOfPower(option: RuleOption, text: string, sheet: DerivedSheet): Deed['save'] {
+  const half = /\bhalf\b/i.test(text);
+  const trait = option.data?.sv;
+  const target = Number(sheet.stats.find((stat) => stat.id === 'spell-dc')?.value);
+  if (typeof trait === 'string' && trait && target) return { trait, target, ...(half ? { half } : {}) };
+  // "a saving throw vs. Spells allowed for half damage": the number to reach is on the sheet of whoever rolls.
+  const named = /sav(?:e|ing throws?) vs\.? (death ray|poison|magic wands|wands|paralysis|petrif|dragon breath|spells)/i.exec(text);
+  return named ? { trait: named[1].toLowerCase(), target: 0, ...(half ? { half } : {}) } : undefined;
+}
+
+const TIMES: [RegExp, Deed['kind']][] = [
+  [/bonus/i, 'bonus'],
+  [/reaction/i, 'reaction'],
+];
+
+/** Spells, cards and songs that come with rolls, a save or a shape on the board. */
 function powersOf(sheet: DerivedSheet, ruleset: Ruleset): Deed[] {
   const { ranges, feetPerSquare } = ruleset.play.grid;
   const out: Deed[] = [];
   for (const group of sheet.powers) {
-    if (!group.rolls) continue;
     const options = ruleset.collections[group.collection] ?? [];
     for (const id of group.ids) {
-      const rolls = group.rolls[id];
+      const rolls = group.rolls?.[id] ?? [];
       const option = options.find((one) => one.id === id);
-      if (!rolls?.length || !option) continue;
+      if (!option) continue;
       const text = option.text ?? option.summary;
       const attack = rolls.find((spec) => !isHarm(spec) && !isHealing(spec));
       const damage = rolls.filter((spec) => isHarm(spec) || isHealing(spec));
       const said = option.facets.range ?? option.data?.range;
       const reach = reachOfText(typeof said === 'string' ? said : typeof said === 'number' ? `${said} ft` : text.slice(0, 160), ranges);
-      const area = areaOfText(text, feetPerSquare);
+      const save = saveOfPower(option, text, sheet);
+      const shaped = areaOfText(text, feetPerSquare);
+      if (!rolls.length && !(shaped && (save || option.facets.time))) continue;
+      const own = typeof said === 'string' && /^self\b/i.test(said);
+      const area = shaped && (own || /originating from you/i.test(text)) ? { ...shaped, anchored: true } : shaped;
+      const time = String(option.facets.time ?? '');
+      const level = Number(option.data?.l ?? 0);
       out.push({
         id: `${group.collection}/${id}`,
         name: option.name,
-        kind: 'action',
+        kind: TIMES.find(([pattern]) => pattern.test(time))?.[1] ?? 'action',
         text,
         ...(attack ? { attack } : {}),
+        ...(save && !attack ? { save } : {}),
+        ...(level > 0 ? { level } : {}),
+        ...(option.facets.concentration === true ? { concentration: true } : {}),
         damage,
         ...(damage.length && damage.every(isHealing) ? { heals: true } : {}),
         ...(area ? { area } : {}),
@@ -133,9 +162,14 @@ function powersOf(sheet: DerivedSheet, ruleset: Ruleset): Deed[] {
 
 export function deedsOfSheet(sheet: DerivedSheet, ruleset: Ruleset): Deed[] {
   const { ranges } = ruleset.play.grid;
+  const powers = powersOf(sheet, ruleset);
   const attacks = sheet.attacks.map((attack): Deed => {
     const reach = reachOfText(attack.range, ranges);
+    // Small spells stand among the weapons, but what they fill and what stops them is told with the spell.
+    const { area, save } = powers.find((power) => power.name === attack.name) ?? {};
     return {
+      ...(area ? { area } : {}),
+      ...(save ? { save } : {}),
       id: attack.id,
       name: attack.name,
       kind: 'action' as const,
@@ -148,7 +182,7 @@ export function deedsOfSheet(sheet: DerivedSheet, ruleset: Ruleset): Deed[] {
     };
   });
   const known = new Set(attacks.map((deed) => deed.name));
-  return [...attacks, ...powersOf(sheet, ruleset).filter((deed) => !known.has(deed.name))];
+  return [...attacks, ...powers.filter((deed) => !known.has(deed.name))];
 }
 
 /** The creature behind a figure: homebrew travels with it, everything else is looked up. */
@@ -200,12 +234,16 @@ export function saveSpec(session: SessionState, token: Token, save: { trait: str
     if (type?.compare === 'at-most') return own ? { ...own.roll, label, rollType: type.id } : null;
     // Fifth edition lists saves among the skills, with proficiency worked in.
     const special = sheet.skills.find((skill) => /save/i.test(`${skill.id} ${skill.label}`) && (matches({ id: skill.trait, label: skill.trait }) || words(skill.label).includes(wanted)));
-    if (special) return { ...special.roll, label, target: { label: special.roll.target?.label ?? 'Target', value: target } };
-    return own && type ? make(ruleset, type, label, own.modifier, trait, target) : null;
+    if (special) return target ? { ...special.roll, label, target: { label: special.roll.target?.label ?? 'Target', value: target } } : { ...special.roll, label };
+    return own && type && target ? make(ruleset, type, label, own.modifier, trait, target) : null;
   }
   const entity = entityOf(token, ruleset);
   if (!entity || !type || type.compare === 'at-most') return null;
   const listed = entity.stats.find((stat) => /save|saving/i.test(`${stat.id} ${stat.label}`));
+  if (!target) {
+    const number = listed?.detail && new RegExp(`\\b${wanted.slice(0, 6)}[a-z ]*?(\\d+)`, 'i').exec(listed.detail);
+    return number ? make(ruleset, type, label, 0, trait, Number(number[1])) : null;
+  }
   const special = listed && new RegExp(`${wanted.slice(0, 3)}[a-z]*\\s*([+−-]\\s*\\d+)`, 'i').exec(listed.value);
   const own = entity.traits.find(matches);
   const modifier = special ? Number(special[1].replace('−', '-').replace(/\s/g, '')) : (own?.modifier ?? 0);

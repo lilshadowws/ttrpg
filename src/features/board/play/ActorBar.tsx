@@ -59,7 +59,7 @@ function OwnBar({ token, at, ruleset }: { token: Token; at: Now; ruleset: Rulese
   const running = turns.running;
   const target = targets.length === 1 ? scene.tokens[targets[0]] : undefined;
   const feet = target ? feetBetween(scene, token, target, encounter.rules) : undefined;
-  const useful = deeds.filter((deed) => deed.attack || deed.damage.length || deed.save || deed.area || deed.kind === 'action' || deed.kind === 'bonus' || deed.kind === 'legendary');
+  const useful = deeds.filter((deed) => deed.attack || deed.damage.length || deed.save || (deed.area && !token.characterId) || (deed.kind === 'action' && !(deed.area && token.characterId)) || deed.kind === 'bonus' || deed.kind === 'legendary');
   const quiet = deeds.filter((deed) => !useful.includes(deed));
   const highest = Math.max(0, ...deeds.map((deed) => deed.number ?? 0));
 
@@ -110,7 +110,7 @@ function OwnBar({ token, at, ruleset }: { token: Token; at: Now; ruleset: Rulese
                   <li key={deed.id}>
                     <p className="font-semibold">{deed.name}</p>
                     <p className="text-sm text-soft">{plain(deed.text)}</p>
-                    {(useful.includes(deed) || deed.cost) && (
+                    {(useful.includes(deed) || deed.cost || deed.area) && (
                       <Button size="sm" className="mt-1.5" onClick={() => void strike(ruleset, token.id, deed)}>
                         Use it
                       </Button>

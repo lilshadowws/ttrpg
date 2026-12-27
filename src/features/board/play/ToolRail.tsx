@@ -7,7 +7,7 @@ import type { Ruleset } from '@/rules/types';
 import { Button, Checkbox, ColorField, cx, IconButton, NumberStepper, Segmented, type IconType } from '@/ui';
 import type { AreaLook, AreaShape } from '../model/types';
 import { Tools } from '../editor/Tools';
-import { insideOf, openHarm } from './combat';
+import { draftSize, insideOf, openHarm } from './combat';
 import { director } from './director';
 import { useBoard, type Now } from './now';
 import { Float } from './parts';
@@ -149,7 +149,7 @@ function AreaOptions({ at, ruleset }: { at: Now; ruleset: Ruleset }) {
           id: newId(),
           name: area.name,
           shape: area.shape,
-          size: area.size,
+          size: draftSize(at.scene),
           width: area.width,
           color: area.color,
           look: area.look,
@@ -167,7 +167,7 @@ function AreaOptions({ at, ruleset }: { at: Now; ruleset: Ruleset }) {
     <Box title={spell ? area.name : 'Area'} onClose={() => pickTool('move')}>
       {!area.at && (
         <p className="text-sm text-soft">
-          {area.anchored ? 'Point where it goes and click.' : area.shape === 'circle' ? 'Click where the middle is.' : 'Press where it starts and pull to turn it.'}
+          {area.anchored ? 'Point where it goes and click.' : area.shape === 'circle' ? 'Click where the middle is.' : area.shape === 'square' ? 'Press where the middle is and pull to turn it.' : 'Press where it starts and pull to turn it.'}
         </p>
       )}
       {!spell && (

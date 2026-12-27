@@ -15,7 +15,7 @@ import { viewNow } from '../encounter/redact';
 import type { BoardControls, Pointed, Pull } from '../engine/controls';
 import type { Mark } from '../engine/ground';
 import type { BoardView } from '../engine/view';
-import { areaCells, tokensIn } from '../model/areas';
+import { areaCells, squareFrom } from '../model/areas';
 import { OPENINGS, propDefOr } from '../model/catalog';
 import { nextDoorState } from '../model/edit';
 import { followBoard } from '../editor/draft';
@@ -25,7 +25,7 @@ import { brushCells, cellIndex, clampTo, facingTo, footprint, hexAt, hexCentre, 
 import { defaultMode, isHostile, movementLeft, moveOptionsFor, opportunities, pathFeet, reachOf, speedOf, type Reach, type ReachNode } from '../model/movement';
 import { roomCells } from '../model/rooms';
 import type { Board, BoardPatch, Id, MoveMode, Point, Scene, Stroke, Token } from '../model/types';
-import { pickTarget, removeFigures, strikeArea, toggleRow } from './combat';
+import { pickTarget, removeFigures, strikeArea, toggleRow, draftSize, insideOf } from './combat';
 import { now, type Now } from './now';
 import { pictureOf } from './pictures';
 import { boardUi, pickTool, resetBoardUi, select, setBoardUi, shapeArea, toggle, useBoardUi } from './ui';
@@ -56,6 +56,8 @@ export function direct(...parts: ConstructorParameters<typeof Director>): Direct
   onStage = new Director(...parts);
   return onStage;
 }
+
+type Spot = Point & { facing: number; origin?: Point };
 
 export class Director {
   readonly view: BoardView;
@@ -147,8 +149,9 @@ export class Director {
     this.view.figures.targets = new Set(marked);
     this.view.figures.hovered = this.over;
     this.lightUp();
-    if (ui.tool === 'area') this.showArea(ui.area.at ?? null);
-    else if (before && !building) this.view.setPreview([]);
+    // A shape under the pointer is drawn by `hover` below. Taking it away first would start this all over again.
+    if (ui.tool === 'area' && (ui.area.at || !this.hovered)) this.showArea(ui.area.at ?? null);
+    else if (ui.tool !== 'area' && before && !building) this.view.setPreview([]);
     this.paintMarks();
     if (this.hovered && !this.controls.busy) this.hover(this.hovered);
   }
@@ -735,7 +738,7 @@ export class Director {
 
   /* ---------------------------------------------------------------- areas */
 
-  private aimAt(pointed: Pointed): (Point & { facing: number }) | null {
+  private aimAt(pointed: Pointed): Spot | null {
     const at = this.at!;
     const { area } = boardUi();
     const p = pointed.hit;
@@ -743,6 +746,7 @@ export class Director {
     if (area.anchored && from) {
       const facing = facingTo(from, p);
       if (area.shape === 'circle') return { x: from.x, z: from.z, facing: 0 };
+      if (area.shape === 'square') return { ...squareFrom(from, area.size, p), facing: 0, origin: { x: from.x, z: from.z } };
       const edge = from.size / 2;
       return { x: from.x + Math.sin(facing) * edge, z: from.z + Math.cos(facing) * edge, facing };
     }
@@ -751,18 +755,11 @@ export class Director {
     return { x: free ? round2(p.x) : Math.round(p.x * 2) / 2, z: free ? round2(p.z) : Math.round(p.z * 2) / 2, facing: 0 };
   }
 
-  private sizeOf(): number {
-    const { area } = boardUi();
-    const from = area.from ? this.at?.scene.tokens[area.from] : undefined;
-    return area.anchored && area.shape === 'circle' && from ? area.size + from.size / 2 : area.size;
+  private insideAt(scene: Scene, spot: Spot): Id[] {
+    return insideOf(scene, spot);
   }
 
-  private insideAt(scene: Scene, spot: Point & { facing: number }): Id[] {
-    const { area } = boardUi();
-    return tokensIn(scene, { ...area, size: this.sizeOf(), ...spot }).map((token) => token.id);
-  }
-
-  private showArea(spot: (Point & { facing: number }) | null) {
+  private showArea(spot: Spot | null) {
     const { at } = this;
     if (!at) return;
     const { area } = boardUi();
@@ -773,7 +770,7 @@ export class Director {
       this.inside = [];
       return this.tip(null);
     }
-    const size = this.sizeOf();
+    const size = draftSize(at.scene);
     const shape = { shape: area.shape, size, width: area.width, ...spot };
     this.view.setPreview([{ ...shape, color: area.color, look: area.look }]);
     this.extra = [{ color: area.color, alpha: 0.24, cells: areaCells(at.scene.board, shape) }];
