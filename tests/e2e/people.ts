@@ -113,7 +113,7 @@ export async function say(page: Page, text: string): Promise<void> {
 export async function cable(page: Page): Promise<{ pull(): Promise<void>; plugIn(): void }> {
   const open = new Set<WebSocketRoute>();
   let cut = false;
-  await page.context().routeWebSocket(/\/relay$/, (socket) => {
+  await page.context().routeWebSocket(/.*/, (socket) => {
     if (cut) {
       void socket.close();
       return;
