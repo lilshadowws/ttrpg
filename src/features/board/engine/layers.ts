@@ -186,6 +186,7 @@ export class LayerSet {
 
   private load(index: number) {
     const spec = this.specs[index];
+    this.flat(index, spec);
     const maps = surfaceMaps(spec.surface, { colors: spec.colors, size: this.size });
     const { albedo } = this;
     const target = albedo.value;
@@ -199,6 +200,20 @@ export class LayerSet {
         maps.orm.image as unknown as Picture,
       );
     });
+  }
+
+  /** One plain colour, until the real texture has been worked out. */
+  private flat(index: number, spec: LayerSpec) {
+    const rgb = Number.parseInt((spec.colors ?? recipe(spec.surface).colors)[0].slice(1), 16);
+    const cells = this.size * this.size;
+    const data = this.albedo.value.image.data as Uint8Array;
+    for (let t = index * cells * 4, end = t + cells * 4; t < end; t += 4) {
+      data[t] = ((rgb >> 16) & 255) * 0.86;
+      data[t + 1] = ((rgb >> 8) & 255) * 0.86;
+      data[t + 2] = (rgb & 255) * 0.86;
+      data[t + 3] = 128;
+    }
+    this.albedo.value.needsUpdate = true;
   }
 
   private fill(index: number, map: Picture, normal: Picture, orm: Picture) {
