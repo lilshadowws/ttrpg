@@ -61,7 +61,7 @@ function Sheet({ game }: { game: GameMeta }) {
   const root = useRef<HTMLDivElement>(null);
   const { width } = useBox(root);
   const [section, setSection] = useState<Section>('now');
-  const [part, setPart] = useState<'powers' | 'features' | 'things' | 'story'>(sheet.powers.length ? 'powers' : 'features');
+  const [part, setPart] = useState<'powers' | 'features' | 'things' | 'story'>(sheet.powers.length ? 'powers' : sheet.features.length ? 'features' : 'things');
   const phone = width > 0 && width < 720;
   const columns = width >= 1180 ? 3 : 2;
 
