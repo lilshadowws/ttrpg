@@ -1,6 +1,7 @@
 /** Names, health bars, conditions and flying numbers that follow figures on the screen. Plain page elements, so text stays sharp. */
 
 import { Vector3, type PerspectiveCamera } from 'three';
+import { lessMotion } from '@/core/comfort';
 
 export interface LabelInfo {
   name?: string;
@@ -10,7 +11,7 @@ export interface LabelInfo {
   bar?: number | null;
   /** For example "12 / 30" or "bloodied". */
   health?: string;
-  marks?: { id: string; name: string; icon?: string }[];
+  marks?: { id: string; name: string; color?: string }[];
   /** 'gm' shows that players can't see this one. */
   hidden?: boolean;
   strong?: boolean;
@@ -76,7 +77,9 @@ export class Labels {
     if (info.marks?.length) {
       const row = make('div', 'flex max-w-40 flex-wrap justify-center gap-0.5');
       for (const mark of info.marks.slice(0, 5)) {
-        row.append(make('span', CHIP, mark.name));
+        const chip = make('span', CHIP, mark.name);
+        if (mark.color) chip.style.boxShadow = `inset 0 0 0 1.5px ${mark.color}`;
+        row.append(chip);
       }
       if (info.marks.length > 5) row.append(make('span', CHIP, `+${info.marks.length - 5}`));
       parts.push(row);
@@ -131,7 +134,7 @@ export class Labels {
     this.element.append(holder);
     const entry = { element: holder, at: new Vector3(x, y, z) };
     this.floats.add(entry);
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still = lessMotion();
     const side = (this.floats.size % 3) - 1;
     const motion = words.animate(
       still

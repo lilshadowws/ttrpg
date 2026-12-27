@@ -1,6 +1,7 @@
 /** Moves the camera over the board: turn, tilt, zoom to the pointer, pan, and a flat view from above. */
 
 import { MathUtils, Vector3, type PerspectiveCamera } from 'three';
+import { lessMotion } from '@/core/comfort';
 
 export interface CameraPose {
   x: number;
@@ -68,6 +69,14 @@ export class CameraRig {
     this.goal.z = z;
     if (distance) this.goal.distance = distance;
     this.clamp();
+    // Flying across the board makes some people dizzy.
+    if (lessMotion()) this.jump();
+  }
+
+  /** Whether a place lies well inside the view already. */
+  shows(x: number, z: number): boolean {
+    const far = Math.hypot(x - this.goal.x, z - this.goal.z);
+    return far < this.goal.distance * 0.2;
   }
 
   jump() {
@@ -138,6 +147,7 @@ export class CameraRig {
 
   /** A short knock, for heavy blows. */
   knock(strength = 1) {
+    if (lessMotion()) return;
     this.shake = Math.min(1, this.shake + strength * 0.5);
   }
 
