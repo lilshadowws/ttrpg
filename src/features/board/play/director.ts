@@ -123,6 +123,9 @@ export class Director {
       this.lastTurn = undefined;
       this.putAway();
       resetBoardUi({ sceneId: newcomer ? null : boardUi().sceneId });
+      // Whoever takes over the device sees their own hero first.
+      const hero = newcomer && viewer.role === 'player' ? Object.values(scene.tokens).find((token) => token.characterId && controls(session, viewer, token)) : undefined;
+      if (hero) this.visit(hero.id);
     }
     const present = (id: Id) => scene.tokens[id] !== undefined;
     const { selected, targets } = boardUi();

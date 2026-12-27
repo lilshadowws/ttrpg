@@ -63,7 +63,8 @@ export function ConditionDialog({ ids, ruleset, onClose }: { ids: readonly Id[];
             );
           })}
         </div>
-        <div className="min-h-28 rounded-card bg-raised p-4">
+        {/* Always as tall, or the dialog would move while somebody aims at a condition. */}
+        <div className="h-52 overflow-y-auto rounded-card bg-raised p-4">
           {shown ? (
             <>
               <h3 className="font-semibold">{shown.name}</h3>
