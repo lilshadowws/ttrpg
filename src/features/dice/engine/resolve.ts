@@ -232,6 +232,8 @@ export function nodeOf(group: DiceGroup): Extract<Node, { type: 'dice' }> {
       on: { compare: '<=', value: group.reroll.below },
     });
   }
+  // "Roll one more and drop the lowest": the dropped die is gone before a highest number rolls again.
+  if (group.keep) modifiers.push({ kind: 'keep', which: group.keep.mode, count: group.keep.count });
   if (group.explode)
     modifiers.push({
       kind: 'explode',
@@ -239,7 +241,6 @@ export function nodeOf(group: DiceGroup): Extract<Node, { type: 'dice' }> {
       on: { compare: '>=', value: group.explode },
     });
   if (group.minimum) modifiers.push({ kind: 'clamp', min: group.minimum });
-  if (group.keep) modifiers.push({ kind: 'keep', which: group.keep.mode, count: group.keep.count });
   if (group.success)
     modifiers.push({ kind: 'success', on: { compare: '>=', value: group.success } });
   const fate = group.sides === 3 && group.faces?.join() === '-1,0,1';
@@ -340,7 +341,8 @@ function fromRules(
 ): RollOutcome & { total?: number } {
   const hope = dice.find((d) => d.role === 'hope' && !d.dropped)?.value;
   const fear = dice.find((d) => d.role === 'fear' && !d.dropped)?.value;
-  const dual = hope !== undefined && fear !== undefined && hope !== fear;
+  // A reaction roll uses the same two dice, but it comes without Hope or Fear.
+  const dual = hope !== undefined && fear !== undefined && hope !== fear && (said.effects.length > 0 || /\b(hope|fear)\b/i.test(said.title));
   const success =
     said.tone === 'neutral' ? undefined : said.tone !== 'failure' && said.tone !== 'fumble';
   return {
