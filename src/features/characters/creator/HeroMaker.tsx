@@ -11,7 +11,7 @@ import type { Choices, ChoiceValue, CreationStep, GameMeta, PickField, RuleOptio
 import { Button, cx, IconButton, toast } from '@/ui';
 import { PackNotice } from '../../settings/PackNotice';
 import { type ReadyHero, readyHeroes } from '../heroes';
-import { type Auto, toCharacter, type Draft, fillObvious, followChoices, identityOf, newDraft, picked, questionFor, tidyChoices } from '../model';
+import { type Auto, toCharacter, type Draft, fillObvious, followChoices, identityOf, isName, newDraft, picked, questionFor, tidyChoices } from '../model';
 import { randomName } from '../names';
 import { type Focus, HeroStage, type StageHero } from '../stage/HeroStage';
 import { takePortrait } from '../stage/portrait';
@@ -39,7 +39,12 @@ const waitingKey = (gameId: string) => `hero-draft:${gameId}`;
 
 /** The questions of the game, with the look right after people and class, where it is the most fun. */
 function pagesOf(ruleset: Ruleset, choices: Choices): Page[] {
-  const pages: Page[] = ruleset.steps(choices).map((step) => ({ id: step.id, title: step.title, help: step.help, step }));
+  // The name has its place on the last page, beside the picture.
+  const pages: Page[] = ruleset
+    .steps(choices)
+    .map((step) => ({ ...step, fields: step.fields.filter((field) => !isName(field)) }))
+    .filter((step) => step.fields.length > 0)
+    .map((step) => ({ id: step.id, title: step.title, help: step.help, step }));
   const after = Math.max(...(['people', 'role'] as const).map((what) => pages.findIndex((page) => page.id === questionFor(ruleset, choices, what)?.step.id)), 0);
   pages.splice(after + 1, 0, { id: 'look', title: 'How do you look?', help: 'Your figure stands on the board for you. Start from what you see, or change every bit of it.' });
   pages.push({ id: 'finish', title: 'Who are you?', help: 'Give your hero a name, and you are done.' });
@@ -86,7 +91,7 @@ export function HeroMaker({
   const lastEdit = useRef({ what: '', at: 0 });
 
   const pages = useMemo(() => (draft ? pagesOf(ruleset, draft.choices) : []), [ruleset, draft]);
-  const problems = useMemo(() => (draft ? ruleset.check(draft.choices) : []), [ruleset, draft]);
+  const problems = useMemo(() => (draft ? ruleset.check(draft.choices).filter((problem) => problem.fieldId !== 'name') : []), [ruleset, draft]);
   const sheet = useMemo(() => (draft ? ruleset.derive(draft.choices) : null), [ruleset, draft]);
   const at = Math.max(0, pages.findIndex((page) => page.id === pageId));
   const page = pages[at];

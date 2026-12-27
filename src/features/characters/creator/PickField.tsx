@@ -41,7 +41,7 @@ export function PickField({ field, ruleset, value, onChange, onLook, looking }: 
     (one) =>
       (!words || `${one.name} ${one.summary} ${one.tags.join(' ')}`.toLowerCase().includes(words)) && Object.entries(filters).every(([key, wanted]) => !wanted || hasFacet(one, key, wanted)),
   );
-  const long = options.length > LONG;
+  const long = options.length > (field.layout === 'chips' ? 24 : LONG);
   // A long list begins with a few good ones, so that nobody has to read 25 things to make a first choice.
   const short = long && !all && suggested.length > 0 && suggested.length < options.length;
   const list = short ? suggested.slice(0, 3) : more ? shown : shown.slice(0, MOST);
@@ -123,7 +123,7 @@ export function PickField({ field, ruleset, value, onChange, onLook, looking }: 
           ))}
         </ul>
       ) : (
-        <ul className={cx('grid gap-3', list.some((one) => pictureOf(field.collection, one)) ? 'grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]')}>
+        <ul className={cx('grid gap-3', list.some((one) => pictureOf(field.collection, one)) ? 'grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]')}>
           {list.map((option) => (
             <li key={option.id} className="grid">
               <OptionCard
@@ -196,10 +196,8 @@ function OptionCard({ ruleset, collection, option, good, selected, looking, disa
         </span>
       )}
       <span className="grid gap-1 p-3.5">
-        <span className="flex items-start justify-between gap-2">
-          <span className="font-display text-2xl leading-tight">{option.name}</span>
-          {option.beginner && <Pips value={option.beginner.difficulty} max={3} size={9} label="How hard it is to play" className="mt-2 shrink-0" />}
-        </span>
+        <span className="font-display text-2xl leading-tight">{option.name}</span>
+        {option.beginner && <Pips value={option.beginner.difficulty} max={3} size={9} label="How hard it is to play" className="mb-0.5" />}
         {facts.length > 0 && !picture && <span className="text-sm font-semibold text-accent-text">{facts.join(' · ')}</span>}
         <span className={cx('text-sm leading-snug text-soft', !reason && 'line-clamp-3')}>{text}</span>
         {good && (
