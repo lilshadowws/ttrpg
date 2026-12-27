@@ -39,6 +39,8 @@ export interface DieModel {
 /** One die on the stage. Change the fields, then call `update` on the field. */
 export interface DieView {
   readonly model: DieModel;
+  /** 0 to 1: where this die is cut out of its material, so that no two look the same. */
+  readonly seed: number;
   position: V3;
   rotation: Q4;
   /** Radius in stage units. */
@@ -126,7 +128,7 @@ export class DiceField {
   add(model: DieModel, seed = (this.seeds = (this.seeds + 0.618034) % 1)): DieView {
     const batch = this.batches.get(this.keyOf(model));
     if (!batch) throw new Error('This die was not prepared');
-    const view: DieView = { model, position: [0, 0, 0], rotation: [0, 0, 0, 1], radius: 1, glow: 0, dim: 0, shown: 1, flash: 0 };
+    const view: DieView = { model, seed, position: [0, 0, 0], rotation: [0, 0, 0, 1], radius: 1, glow: 0, dim: 0, shown: 1, flash: 0 };
     if (batch.views.length >= batch.mesh.instanceMatrix.count) {
       const old = batch.mesh;
       batch.mesh = this.makeMesh(model, old.material, old.instanceMatrix.count * 2);
