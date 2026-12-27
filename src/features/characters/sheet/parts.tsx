@@ -1,5 +1,5 @@
 import { ChevronsDown, ChevronsUp, Dices, Minus, Plus, X } from 'lucide-react';
-import { type ReactNode, useId, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { newId } from '@/core/ids';
 import type { InventoryItem } from '@/core/types/character';
 import { ConditionTags, VitalMeter } from '@/features/play/parts';
@@ -128,7 +128,7 @@ export function Stats({ columns = 3 }: { columns?: 3 | 4 }) {
       {sheet.stats.map((stat) => (
         <div key={stat.id} className="rounded-control bg-raised px-1.5 py-2 text-center">
           <dd className={cx('nums leading-tight font-bold', stat.value.length > 6 ? 'text-base' : 'text-2xl')}>{stat.value}</dd>
-          <dt className="truncate text-sm text-soft">
+          <dt className="text-sm leading-tight text-soft">
             <Explain term={stat.label}>
               {stat.help}
               {stat.detail && <span className="mt-1 block text-soft">{stat.detail}</span>}
@@ -302,6 +302,7 @@ function Group({ group }: { group: PowerGroup }) {
     <Disclosure
       key={option.id}
       className="py-0.5"
+      open={options.length <= 5}
       title={
         <span className="grid">
           <span>{option.name}</span>
@@ -439,8 +440,39 @@ export function Things() {
 
 export function Notes({ rows = 8 }: { rows?: number }) {
   const { character, patch, editable } = useSheet();
+  const saved = character.sheet.notes;
+  const [typed, setTyped] = useState<string | null>(null);
+  const waiting = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const save = useCallback(() => {
+    if (!waiting.current) return;
+    clearTimeout(waiting.current.timer);
+    patch({ notes: waiting.current.text });
+    waiting.current = null;
+  }, [patch]);
+  // What was typed last is not lost when the sheet closes.
+  useEffect(() => save, [save]);
+  // Once it is saved, the saved text counts, which another device may change.
+  const [seen, setSeen] = useState(saved);
+  if (seen !== saved) {
+    setSeen(saved);
+    if (typed === saved) setTyped(null);
+  }
   if (!editable) return null;
-  return <TextArea aria-label="Notes" rows={rows} value={character.sheet.notes} onChange={(event) => patch({ notes: event.target.value })} placeholder="Names, promises, clues, dreams" />;
+  return (
+    <TextArea
+      aria-label="Notes"
+      rows={rows}
+      value={typed ?? saved}
+      onChange={(event) => {
+        const text = event.target.value;
+        setTyped(text);
+        if (waiting.current) clearTimeout(waiting.current.timer);
+        waiting.current = { text, timer: setTimeout(save, 600) };
+      }}
+      onBlur={save}
+      placeholder="Names, promises, clues, dreams"
+    />
+  );
 }
 
 /** The answers a player gave in their own words. */

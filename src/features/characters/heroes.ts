@@ -35,21 +35,23 @@ function sentence(text: string): string {
   return first.endsWith('.') || first.endsWith('!') || first.endsWith('?') ? first : `${first}.`;
 }
 
-function finish(ruleset: Ruleset, choices: Choices, seed: number, index: number, more: { name?: string; pitch?: string }, taken: readonly string[] = []): ReadyHero {
+function finish(ruleset: Ruleset, choices: Choices, seed: number, index: number, more: { id?: string; name?: string; pitch?: string }, taken: readonly string[] = []): ReadyHero {
   const draft = newDraft(ruleset, RING[index % RING.length]!, choices, seed);
   const identity = identityOf(ruleset, draft.choices);
   const { role } = identity;
   let name = more.name ?? randomName(ruleset, draft.choices, seed);
   for (let i = 1; i < 20 && taken.includes(name.split(' ')[0]!); i++) name = randomName(ruleset, draft.choices, seed + i);
   const headline = ruleset.derive(draft.choices).headline;
+  const spec = figureSpec(draft.look);
   return {
-    id: `${ruleset.meta.id}-${seed}`,
+    // The middle part changes with the figure, so that a picture never shows somebody else. The seed stays at the end.
+    id: more.id ?? `${ruleset.meta.id}-${seedFrom(JSON.stringify(spec)).toString(36)}-${seed}`,
     name,
     headline,
     pitch: more.pitch ?? sentence(role?.beginner?.playstyle ?? role?.summary ?? identity.roleText ?? headline),
     easy: role?.beginner?.difficulty === 1,
     draft: { ...draft, name },
-    spec: figureSpec(draft.look),
+    spec,
     seed,
   };
 }

@@ -3,7 +3,7 @@ import { useAssetUrl } from '@/core/storage';
 import type { GameMeta } from '@/rules/types';
 import { Markdown } from '@/ui';
 import { keyFacts } from '../creator/facets';
-import { shownValue } from '../model';
+import { identityOf, shownValue } from '../model';
 import { optionsOf, type Paper, textOf } from './content';
 import type { Piece } from './flow';
 import { pieces } from './paginate';
@@ -49,6 +49,7 @@ export function FrontPage({ paper, game, size, pictures, left, right }: { paper:
   const { character, sheet } = paper;
   const traits = sheet.traits.length;
   const across = traits > 6 ? Math.ceil(traits / 2) : traits;
+  const { people, role } = identityOf(paper.ruleset, character.choices);
   return (
     <Page size={size} foot={<Foot name={character.name} game={game} />}>
       <header style={{ display: 'flex', gap: '6mm', height: `${HEAD}mm`, paddingBottom: '5mm', boxSizing: 'border-box' }}>
@@ -68,7 +69,16 @@ export function FrontPage({ paper, game, size, pictures, left, right }: { paper:
             {character.playerName ? `. Played by ${character.playerName}` : '. Played by'}
             {!character.playerName && <span style={{ display: 'inline-block', width: '38mm', borderBottom: '0.25mm solid var(--ui-line-strong)', marginLeft: '1.5mm' }} />}
           </p>
-          <div style={{ flex: 1 }} />
+          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', padding: '2.4mm 0', fontSize: '8.4pt', color: 'var(--ui-soft)', display: 'grid', alignContent: 'start', gap: '0.8mm' }}>
+            {[role, people].map(
+              (one) =>
+                one && (
+                  <p key={one.id}>
+                    <strong style={{ color: 'var(--ui-ink)' }}>{one.name}.</strong> {one.summary}
+                  </p>
+                ),
+            )}
+          </div>
           {sheet.stats.length > 0 && (
             <dl style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(sheet.stats.length, 6)}, 1fr)`, gap: '2mm', marginBottom: '2.6mm' }}>
               {sheet.stats.slice(0, 12).map((stat) => (

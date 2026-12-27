@@ -62,8 +62,10 @@ export default function PrintStudio({ game }: { game: GameMeta }) {
       const keys = paginate(measured(list), { first, rest: full, columns: 1, gap: 0 })[0]?.[0] ?? [];
       return { page: list.filter((piece) => keys.includes(piece.key)), rest: list.filter((piece) => !keys.includes(piece.key)) };
     };
-    const front = { left: on(left), right: on(right) };
-    const more = [...(parts.includes('sheet') ? [...front.left.rest, ...front.right.rest] : []), ...(parts.includes('text') ? text : [])];
+    const words = parts.includes('text') ? text : [];
+    // The first page fills up with abilities where the numbers leave room.
+    const front = parts.includes('sheet') ? { left: on([...left, ...words]), right: on(right) } : { left: { page: [], rest: words }, right: { page: [], rest: [] } };
+    const more = [...front.right.rest, ...front.left.rest];
     const pages = more.length ? paginate(measured(more), { first: full, rest: full, columns: 2, gap: 0 }).map((columns) => columns.map((keys) => keys.map((key) => byKey.get(key)!))) : [];
     return { left: front.left.page, right: front.right.page, pages };
   }, [column.heights, all, left, right, text, size, parts.join()]); // eslint-disable-line react-hooks/exhaustive-deps
