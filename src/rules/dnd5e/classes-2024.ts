@@ -52,7 +52,7 @@ export const CLASSES_2024: ClassRules[] = [
       ability: 'cha', kind: 'full', word: 'Prepared', cantrips: steps({ 1: 2, 4: 3, 10: 4 }), spells: FULL,
       suggested: {
         cantrips: 'vicious-mockery dancing-lights mage-hand minor-illusion',
-        spells: 'charm-person healing-word dissonant-whispers color-spray faerie-fire invisibility suggestion heat-metal shatter hypnotic-pattern dispel-magic fear greater-invisibility polymorph dimension-door mass-cure-wounds hold-monster greater-restoration mass-suggestion heroes-feast eyebite regenerate teleport resurrection power-word-stun glibness power-word-heal foresight',
+        spells: 'charm-person healing-word dissonant-whispers color-spray faerie-fire sleep thunderwave invisibility suggestion heat-metal shatter hypnotic-pattern dispel-magic fear greater-invisibility polymorph dimension-door mass-cure-wounds hold-monster greater-restoration mass-suggestion heroes-feast eyebite regenerate teleport resurrection power-word-stun glibness power-word-heal foresight',
       },
     },
     kits: [
@@ -80,7 +80,7 @@ export const CLASSES_2024: ClassRules[] = [
       ability: 'wis', kind: 'full', word: 'Prepared', cantrips: steps({ 1: 3, 4: 4, 10: 5 }), spells: FULL,
       suggested: {
         cantrips: 'sacred-flame guidance light thaumaturgy spare-the-dying',
-        spells: 'bless cure-wounds guiding-bolt healing-word shield-of-faith spiritual-weapon hold-person lesser-restoration aid spirit-guardians revivify dispel-magic beacon-of-hope guardian-of-faith banishment death-ward flame-strike greater-restoration raise-dead heal blade-barrier heroes-feast fire-storm resurrection holy-aura antimagic-field mass-heal gate',
+        spells: 'bless cure-wounds guiding-bolt healing-word shield-of-faith spiritual-weapon hold-person lesser-restoration aid silence spirit-guardians revivify dispel-magic beacon-of-hope remove-curse guardian-of-faith banishment death-ward freedom-of-movement flame-strike greater-restoration raise-dead heal blade-barrier heroes-feast fire-storm resurrection holy-aura antimagic-field mass-heal gate',
       },
     },
     kits: [
@@ -108,7 +108,7 @@ export const CLASSES_2024: ClassRules[] = [
     casting: {
       ability: 'wis', kind: 'full', word: 'Prepared', cantrips: steps({ 1: 2, 4: 3, 10: 4 }), spells: FULL,
       suggested: {
-        cantrips: 'produce-flame druidcraft guidance starry-wisp',
+        cantrips: 'produce-flame druidcraft guidance starry-wisp shillelagh poison-spray',
         spells: 'cure-wounds faerie-fire thunderwave animal-friendship entangle moonbeam pass-without-trace heat-metal lesser-restoration call-lightning conjure-animals dispel-magic plant-growth ice-storm polymorph freedom-of-movement mass-cure-wounds greater-restoration wall-of-stone heal sunbeam heroes-feast fire-storm regenerate sunburst earthquake shapechange foresight',
       },
     },
@@ -185,7 +185,7 @@ export const CLASSES_2024: ClassRules[] = [
       ability: 'cha', kind: 'half', word: 'Prepared', spells: HALF,
       suggested: {
         cantrips: 'sacred-flame guidance',
-        spells: 'searing-smite heroism bless cure-wounds shield-of-faith command lesser-restoration find-steed magic-weapon revivify dispel-magic daylight banishment death-ward greater-restoration raise-dead',
+        spells: 'searing-smite heroism bless cure-wounds shield-of-faith command lesser-restoration aid find-steed magic-weapon revivify dispel-magic daylight remove-curse banishment death-ward aura-of-life greater-restoration raise-dead',
       },
     },
     kits: [
@@ -267,7 +267,7 @@ export const CLASSES_2024: ClassRules[] = [
     casting: {
       ability: 'cha', kind: 'full', word: 'Prepared', cantrips: steps({ 1: 4, 4: 5, 10: 6 }), spells: [2, 4, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22],
       suggested: {
-        cantrips: 'fire-bolt sorcerous-burst light prestidigitation shocking-grasp mage-hand',
+        cantrips: 'fire-bolt sorcerous-burst light prestidigitation shocking-grasp mage-hand ray-of-frost minor-illusion',
         spells: 'burning-hands shield magic-missile mage-armor chromatic-orb misty-step scorching-ray mirror-image hold-person fireball counterspell haste fly polymorph greater-invisibility dimension-door cone-of-cold hold-monster telekinesis chain-lightning disintegrate sunbeam fire-storm teleport sunburst power-word-stun wish meteor-swarm',
       },
     },
@@ -324,7 +324,7 @@ export const CLASSES_2024: ClassRules[] = [
       ability: 'int', kind: 'full', word: 'Prepared', cantrips: steps({ 1: 3, 4: 4, 10: 5 }), spells: [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 18, 19, 21, 22, 23, 24, 25], book: true,
       suggested: {
         cantrips: 'fire-bolt mage-hand light ray-of-frost prestidigitation',
-        spells: 'mage-armor magic-missile shield sleep detect-magic find-familiar thunderwave feather-fall misty-step scorching-ray web invisibility mirror-image fireball counterspell fly dispel-magic haste polymorph dimension-door ice-storm banishment cone-of-cold wall-of-force telekinesis hold-monster chain-lightning disintegrate globe-of-invulnerability teleport forcecage plane-shift maze sunburst mind-blank wish meteor-swarm time-stop',
+        spells: 'mage-armor magic-missile shield sleep detect-magic find-familiar thunderwave feather-fall misty-step scorching-ray web invisibility mirror-image fireball counterspell fly dispel-magic haste polymorph dimension-door ice-storm banishment cone-of-cold wall-of-force telekinesis hold-monster chain-lightning disintegrate globe-of-invulnerability teleport forcecage plane-shift maze sunburst mind-blank wish meteor-swarm time-stop comprehend-languages identify levitate fear wall-of-fire contingency passwall',
       },
     },
     kits: [

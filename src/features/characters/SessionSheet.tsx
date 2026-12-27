@@ -4,10 +4,10 @@ import { useRuleset } from '@/core/game';
 import { dispatch, useSlice } from '@/core/session';
 import type { Character, CharacterSheetState } from '@/core/types/character';
 import { Portrait } from '@/features/play/parts';
-import type { RollSpec } from '@/rules/types';
+import type { Choices, RollSpec } from '@/rules/types';
 import { Tabs } from '@/ui';
 import { HitButton } from './sheet/Hit';
-import { Attacks, Block, Conditions, EdgeSwitch, Features, Notes, Powers, Proficiencies, Skills, Stats, Story, Things, Traits, Vitals } from './sheet/parts';
+import { Attacks, Block, Conditions, EdgeSwitch, Features, Notes, Powers, Proficiencies, Skills, Stats, skillGroups, Story, Things, Traits, Vitals } from './sheet/parts';
 import { type Edge, SheetContext, type SheetTools } from './sheet/state';
 
 export interface SessionSheetProps {
@@ -35,6 +35,7 @@ function Open({ character, editable, actions, className }: { character: Characte
   const sheet = useMemo(() => ruleset.derive(character.choices), [ruleset, character.choices]);
   const { id, name } = character;
   const patch = useCallback((change: Partial<CharacterSheetState>) => void dispatch({ type: 'characters/sheet', payload: { id, patch: change } }), [id]);
+  const rechoose = useCallback((choices: Choices) => void dispatch({ type: 'characters/patch', payload: { id, patch: { choices } } }), [id]);
   // The table applies what a roll does to the one who rolled, so nothing happens here.
   const roll = useCallback(
     (spec: RollSpec) => {
@@ -44,12 +45,12 @@ function Open({ character, editable, actions, className }: { character: Characte
     },
     [id, name, edge],
   );
-  const tools = useMemo<SheetTools>(() => ({ character, ruleset, sheet, editable, patch, roll, edge, setEdge }), [character, ruleset, sheet, editable, patch, roll, edge]);
+  const tools = useMemo<SheetTools>(() => ({ character, ruleset, sheet, editable, patch, rechoose, roll, edge, setEdge }), [character, ruleset, sheet, editable, patch, rechoose, roll, edge]);
   const things = sheet.inventory.length + character.sheet.inventory.length;
 
   return (
     <SheetContext value={tools}>
-      <article className={`paper plaque grid content-start gap-5 bg-panel p-4.5 shadow-card ${className ?? ''}`}>
+      <article className={`paper plaque grid grid-cols-[minmax(0,1fr)] content-start gap-5 bg-panel p-4.5 shadow-card ${className ?? ''}`}>
         <header className="flex items-center gap-3.5">
           <Portrait character={character} size={64} />
           <div className="min-w-0 flex-1">
@@ -84,11 +85,11 @@ function Open({ character, editable, actions, className }: { character: Characte
               </Block>
             )}
             <Stats />
-            {sheet.skills.length > 0 && (
-              <Block title={sheet.skillsLabel ?? 'Skills'} help={sheet.skillsHelp}>
-                <Skills />
+            {skillGroups(sheet).map(({ title, help, group }) => (
+              <Block key={title} title={title} help={help}>
+                <Skills group={group} />
               </Block>
-            )}
+            ))}
           </>
         )}
         {section === 'powers' && (

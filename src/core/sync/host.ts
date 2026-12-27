@@ -23,7 +23,7 @@ import { canSee, gmOf, playersOf, SPECTATOR } from '../session/visibility';
 import type { AssetId } from '../storage/assets';
 import { freeColor, PERSON_COLORS } from './colors';
 import { diff } from './delta';
-import { inspect, tidy } from './guard';
+import { inspect, mayPassOn, tidy } from './guard';
 import type { Bus } from './net/bus';
 import { realClock, type Clock } from './net/clock';
 import { answerCalls } from './net/contact';
@@ -704,7 +704,7 @@ export class HostBackend extends LocalBackend {
     if (guest.stage !== 'in' || guest.as !== 'player' || !guest.viewer) return;
     if (!isRecord(value) || value.t !== 'event' || !isRecord(value.event)) return;
     const { type, payload, to } = value.event;
-    if (typeof type !== 'string' || type.length > 64) return;
+    if (typeof type !== 'string' || !mayPassOn(type, payload)) return;
     if (
       to !== undefined &&
       to !== 'all' &&

@@ -42,14 +42,18 @@ function Waiting() {
   );
 }
 
+/** The browser remembers a part that did not arrive, so only loading the page again helps. */
+const didNotArrive = (error: Error) => /import(ed|ing) (a )?module|dynamically imported|preload/i.test(error.message);
+
 function PageError({ error, retry }: { error: Error; retry: () => void }) {
+  const missing = didNotArrive(error);
   return (
     <div className="grid h-full place-items-center p-8 text-center">
       <div className="max-w-md">
         <h1 className="font-display text-5xl">This screen did not open</h1>
         <p className="mt-3 text-soft">Your saved characters and boards are safe.</p>
-        <p className="mt-3 rounded-control bg-sunken p-3 text-sm text-soft">{error.message}</p>
-        <button type="button" onClick={retry} className="mt-6 rounded-control bg-accent px-5 py-2.5 font-semibold text-accent-ink">
+        <p className="mt-3 rounded-control bg-sunken p-3 text-sm text-soft">{missing ? 'A part of the app did not arrive. Check your internet connection.' : error.message}</p>
+        <button type="button" onClick={missing ? () => location.reload() : retry} className="mt-6 rounded-control bg-accent px-5 py-2.5 font-semibold text-accent-ink">
           Try again
         </button>
       </div>

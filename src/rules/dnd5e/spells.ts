@@ -37,11 +37,20 @@ function spellTable(text: string, heading?: string): [level: number, id: string]
   if (from < 0) return [];
   const rows: [number, string][] = [];
   for (const line of text.slice(from).split('\n').slice(heading ? 1 : 0)) {
-    if (/^\**Table/.test(line) && rows.length) break;
+    if (/^(\*\*|Table)/.test(line) && rows.length) break;
     const match = line.match(/^\|\s*(\d+)[a-z]*\s*\|([^|]+)\|/);
     if (match) for (const name of match[2].split(',')) rows.push([numberIn(match[1]), idOf(name.trim())]);
   }
   return rows;
+}
+
+/** The bargain with the patron: an invocation in the newer rules, a choice of its own in the older ones. */
+export const hasPact = (hero: Hero, id: string) => hero.cls?.id === 'warlock' && (hero.year === '2024' ? picks(hero.choices, 'invocations').includes(id) : hero.has('warlock-pact-boon') && picked(hero.choices, 'pact') === id);
+
+/** Spells that a patron adds to the list of the warlock in the 2014 rules. */
+function expanded(hero: Hero): string[] {
+  const feature = hero.features.find((entry) => entry.id.endsWith('-expanded-spell-list'));
+  return feature ? spellTable(feature.text).filter(([level]) => level <= hero.reach).map(([, id]) => id).filter((id) => hero.look.get('spells', id)) : [];
 }
 
 /** Spells that need no choice: from the subclass, the people, a feature or an invocation. */
@@ -66,7 +75,8 @@ export function givenSpells(hero: Hero): KnownSpell[] {
     if (hero.has('warlock-contact-patron')) add('contact-other-plane', own, 'Contact Patron');
     if (hero.has('bard-words-of-creation')) for (const id of ['power-word-heal', 'power-word-kill']) add(id, own, 'Words of Creation');
   }
-  for (const id of picks(hero.choices, 'invocations')) {
+  if (hero.year === '2014' && hasPact(hero, 'pact-of-the-chain')) add('find-familiar', own, 'Pact of the Chain');
+  if (hero.has('warlock-eldritch-invocations')) for (const id of picks(hero.choices, 'invocations')) {
     const spell = hero.look.get('invocations', id)?.data?.spell;
     if (typeof spell === 'string') add(spell, own, hero.look.get('invocations', id)?.name ?? '');
   }
@@ -123,8 +133,11 @@ export function spellCount(hero: Hero): number {
   const { casting } = hero;
   if (!casting || !hero.reach) return 0;
   if (casting.prepares) return Math.max(1, hero.mods[casting.ability] + (casting.prepares === 'level' ? hero.level : Math.floor(hero.level / 2)));
-  return at(casting.spells, hero.level);
+  // In the older rules the Magical Secrets of a bard are part of the spells known.
+  return at(casting.spells, hero.level) - (hero.year === '2014' && hero.has('bard-magical-secrets') ? secretsAt(hero.level) : 0);
 }
+
+const secretsAt = (level: number) => (level >= 18 ? 6 : level >= 14 ? 4 : level >= 10 ? 2 : 0);
 
 export const highestSlot = (hero: Hero) => hero.reach;
 
@@ -145,7 +158,8 @@ export function spellFields(hero: Hero): Field[] {
     }
     if (hero.reach) {
       const wide = year === '2024' && hero.has('bard-magical-secrets') ? [...lists, 'cleric', 'druid', 'wizard'] : lists;
-      const options = free(listOf(hero, wide, 1, hero.reach));
+      const listed = listOf(hero, wide, 1, hero.reach);
+      const options = free([...listed, ...expanded(hero).filter((id) => !listed.includes(id))]);
       const suggested = suggest(casting.suggested.spells, options);
       if (casting.book) {
         const size = 6 + 2 * (level - 1);
@@ -179,8 +193,8 @@ export function spellFields(hero: Hero): Field[] {
       fields.push(pick('discoveries', 'Magical Discoveries', options, 2, { help: 'Two spells from the clerics, druids or wizards.', suggested: suggest('spirit-guardians fireball', options) }));
     }
     if (hero.has('college-of-lore-additional-magical-secrets') || (year === '2014' && hero.has('bard-magical-secrets'))) {
-      const count = (level >= 10 ? 2 : 0) + (level >= 14 ? 2 : 0) + (level >= 18 ? 2 : 0) + (hero.has('college-of-lore-additional-magical-secrets') ? 2 : 0);
-      const options = free(listOf(hero, ['bard', 'cleric', 'druid', 'paladin', 'ranger', 'sorcerer', 'warlock', 'wizard'], 0, hero.reach));
+      const count = secretsAt(level) + (hero.has('college-of-lore-additional-magical-secrets') ? 2 : 0);
+      const options = free(listOf(hero, ['bard', 'cleric', 'druid', 'paladin', 'ranger', 'sorcerer', 'warlock', 'wizard'], 0, hero.reach)).filter((id) => ![...picks(choices, 'cantrips'), ...picks(choices, 'spells')].includes(id));
       if (count) fields.push(pick('secrets', 'Magical Secrets', options, count, { help: 'Spells from any class.', suggested: suggest('fireball counterspell spirit-guardians find-steed haste revivify', options) }));
     }
   }
@@ -189,14 +203,14 @@ export function spellFields(hero: Hero): Field[] {
     const options = free(listOf(hero, [list], 0, 0));
     fields.push(pick('style-cantrips', `Two ${list} cantrips`, options, 2, { suggested: suggest(INITIATE[list], options) }));
   }
-  if (picks(choices, 'invocations').includes('pact-of-the-tome') && cls?.id === 'warlock') {
+  if (hasPact(hero, 'pact-of-the-tome')) {
     const every = ['bard', 'cleric', 'druid', 'sorcerer', 'warlock', 'wizard'];
     const chosen = picks(choices, 'cantrips');
     const options = free(listOf(hero, every, 0, 0)).filter((id) => !chosen.includes(id));
-    fields.push(pick('tome-cantrips', 'Cantrips in your Book of Shadows', options, 3, { help: 'From any class.', suggested: suggest('guidance light mending', options), again: 'rest' }));
-    if (year === '2024') {
+    fields.push(pick('tome-cantrips', 'Cantrips in your Book of Shadows', options, 3, { help: 'From any class.', suggested: suggest('guidance light mending', options), ...(year === '2024' ? { again: 'rest' as const } : {}) }));
+    if (year === '2024' || picks(choices, 'invocations').includes('book-of-ancient-secrets')) {
       const rituals = free(listOf(hero, every, 1, 1, (spell) => dataOf(spell, 'rit', false)));
-      fields.push(pick('tome-rituals', 'Rituals in your Book of Shadows', rituals, 2, { help: 'Level 1 spells with the ritual tag, from any class.', suggested: suggest('find-familiar detect-magic', rituals), again: 'rest' }));
+      fields.push(pick('tome-rituals', 'Rituals in your Book of Shadows', rituals, 2, { help: 'Level 1 spells with the ritual tag, from any class.', suggested: suggest('find-familiar detect-magic', rituals), ...(year === '2024' ? { again: 'rest' as const } : {}) }));
     }
   }
   if (dataOf(hero.lineage, 'cantripFrom', '')) {
@@ -236,7 +250,7 @@ export const spellDc = (hero: Hero, ability: Ability) => 8 + hero.bonus + hero.m
 export const spellAttack = (hero: Hero, ability: Ability, name: string): RollSpec => d20Roll(hero.gameId, 'attack', name, castingParts(hero, ability));
 
 /** What a cantrip does at this level. */
-function cantripDice(spell: RuleOption, level: number): string {
+export function cantripDice(spell: RuleOption, level: number): string {
   const up = dataOf<Record<string, string>>(spell, 'up', {});
   let dice = dataOf(spell, 'dr', '');
   for (const step of [5, 11, 17]) if (level >= step && up[`p${step}`]) dice = up[`p${step}`];
@@ -260,7 +274,8 @@ export function spellDamage(hero: Hero, spell: RuleOption, ability: Ability, dic
   if (dataOf(spell, 'mod', false)) parts.push({ label: abilityName(ability), value: hero.mods[ability] });
   if (cantrip && spell.id === 'eldritch-blast' && picks(hero.choices, 'invocations').includes('agonizing-blast')) parts.push({ label: 'Agonizing Blast', value: hero.mods.cha });
   if (cantrip && types.length && ability === 'wis' && (picked(hero.choices, 'strikes') ?? '').endsWith('potent-spellcasting')) parts.push({ label: 'Potent Spellcasting', value: hero.mods.wis });
-  if (hero.has('evoker-empowered-evocation') && types.length && dataOf(spell, 's', '') === 'evocation') parts.push({ label: 'Empowered Evocation', value: hero.mods.int });
+  if (hero.element && types.includes(hero.element) && ability === hero.casting?.ability) parts.push({ label: 'Elemental Affinity', value: hero.mods.cha });
+  if ((hero.has('evoker-empowered-evocation') || hero.has('school-of-evocation-empowered-evocation')) && types.length && dataOf(spell, 's', '') === 'evocation') parts.push({ label: 'Empowered Evocation', value: hero.mods.int });
   // Bless and Guidance roll a die too, but it hurts nobody.
   const kind = dataOf(spell, 'heal', false) ? 'heal' : types.length ? 'damage' : 'bonus';
   return diceRoll(hero.gameId, kind, label, dice, parts, types[0]);

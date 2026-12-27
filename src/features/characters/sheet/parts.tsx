@@ -3,16 +3,17 @@ import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useStat
 import { newId } from '@/core/ids';
 import type { InventoryItem } from '@/core/types/character';
 import { ConditionTags, VitalMeter } from '@/features/play/parts';
-import type { DerivedSheet, Feature, RollSpec, RuleOption } from '@/rules/types';
-import { Button, cx, Disclosure, Explain, IconButton, Markdown, Pips, Popover, Segmented, TextArea, TextInput } from '@/ui';
+import type { DerivedSheet, Feature, RollSpec, RuleOption, Vital } from '@/rules/types';
+import { Button, cx, Disclosure, Explain, IconButton, Markdown, NumberStepper, Pips, Popover, Segmented, TextArea, TextInput } from '@/ui';
 import { keyFacts } from '../creator/facets';
 import { shownValue } from '../model';
-import { isSlot, useSheet } from './state';
+import { AgainButton } from './Again';
+import { isOpen, isSlot, mainVital, useSheet, vitalNow } from './state';
 
 /** A block of the sheet: a quiet heading and room for one small control. */
 export function Block({ title, aside, help, children, className }: { title: ReactNode; aside?: ReactNode; help?: string; children: ReactNode; className?: string }) {
   return (
-    <section className={cx('grid content-start gap-3', className)}>
+    <section className={cx('grid grid-cols-[minmax(0,1fr)] content-start gap-3', className)}>
       <header className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h2 className="font-display text-[1.7rem] leading-none">{title}</h2>
         {aside}
@@ -61,13 +62,25 @@ export function RollButton({ spec, children, main }: { spec: RollSpec; children?
 
 export function Vitals({ compact }: { compact?: boolean }) {
   const { character, sheet, patch, editable } = useSheet();
-  const list = sheet.vitals.filter((vital) => vital.max > 0 && !isSlot(vital));
+  const main = mainVital(sheet);
+  const down = main !== undefined && (main.style === 'damage' ? vitalNow(character, main) >= main.max : vitalNow(character, main) <= 0);
+  // Death saves only matter for somebody who is down.
+  const list = sheet.vitals.filter((vital) => vital.max > 0 && !isSlot(vital) && (!/^death-/.test(vital.id) || down || vitalNow(character, vital) > 0));
   if (!list.length) return null;
+  const set = (vital: Vital) => (editable ? (value: number) => patch({ vitals: { [vital.id]: value } }) : undefined);
   return (
-    <div className="grid gap-4">
-      {list.map((vital) => (
-        <VitalMeter key={vital.id} compact={compact} vital={vital} values={character.sheet.vitals} onChange={editable ? (value) => patch({ vitals: { [vital.id]: value } }) : undefined} />
-      ))}
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      {list.map((vital) =>
+        // Something without a real limit, such as temporary Hit Points, is a number and not a bar.
+        isOpen(vital) ? (
+          <div key={vital.id} className="flex items-center justify-between gap-3">
+            <Explain term={<span className="font-semibold">{vital.label}</span>}>{vital.help}</Explain>
+            {editable ? <NumberStepper compact label={vital.label} value={vitalNow(character, vital)} min={0} max={vital.max} onChange={set(vital)!} /> : <span className="nums font-semibold">{vitalNow(character, vital)}</span>}
+          </div>
+        ) : (
+          <VitalMeter key={vital.id} compact={compact} vital={vital} values={character.sheet.vitals} onChange={set(vital)} />
+        ),
+      )}
     </div>
   );
 }
@@ -146,7 +159,7 @@ export function Traits({ className }: { className?: string }) {
   return (
     <ul className={cx('grid grid-cols-3 gap-2.5', className)}>
       {sheet.traits.map((trait) => (
-        <li key={trait.id} className="grid">
+        <li key={trait.id} className="grid grid-cols-[minmax(0,1fr)]">
           <button
             type="button"
             disabled={!editable}
@@ -155,7 +168,7 @@ export function Traits({ className }: { className?: string }) {
             className="group rounded-card border-2 border-line bg-sunken px-1 py-2.5 text-center transition-colors enabled:hover:border-accent enabled:hover:bg-accent enabled:hover:text-accent-ink"
           >
             <span className="nums block text-[2rem] leading-none font-bold">{shownValue(trait)}</span>
-            <span className="mt-1 block truncate font-medium">{trait.label}</span>
+            <span className={cx('mt-1 block truncate font-medium', trait.label.length > 9 && 'text-sm')}>{trait.label}</span>
             {trait.score !== undefined && trait.shown === undefined && <span className="nums block text-sm text-soft group-enabled:group-hover:text-accent-ink">{trait.score}</span>}
           </button>
         </li>
@@ -190,12 +203,24 @@ export function Attacks() {
   );
 }
 
-export function Skills({ columns }: { columns?: boolean }) {
+/** The skills under their headings: saving throws first where a game has them, then the others. */
+export function skillGroups(sheet: DerivedSheet): { title: string; help?: string; group: string | undefined; count: number }[] {
+  const names = [...new Set(sheet.skills.map((skill) => skill.group))].sort((a, b) => Number(a === undefined) - Number(b === undefined));
+  return names.map((group) => ({
+    title: group ?? sheet.skillsLabel ?? 'Skills',
+    ...(group === undefined && sheet.skillsHelp ? { help: sheet.skillsHelp } : {}),
+    group,
+    count: sheet.skills.filter((skill) => skill.group === group).length,
+  }));
+}
+
+export function Skills({ columns, group }: { columns?: boolean; group?: string }) {
   const { sheet, roll, editable } = useSheet();
-  if (!sheet.skills.length) return null;
+  const skills = sheet.skills.filter((skill) => skill.group === group);
+  if (!skills.length) return null;
   return (
     <ul className={cx(columns && 'sm:columns-2 sm:gap-x-5')}>
-      {sheet.skills.map((skill) => (
+      {skills.map((skill) => (
         <li key={skill.id} className="break-inside-avoid">
           <button type="button" disabled={!editable} onClick={() => void roll(skill.roll)} className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.25 text-left enabled:hover:bg-raised">
             <span
@@ -266,11 +291,11 @@ type PowerGroup = DerivedSheet['powers'][number];
 
 /** Spells, cards or songs. Where only some can be ready at once, the ready ones come first and swap with a click. */
 export function Powers() {
-  const { sheet, character, patch, editable } = useSheet();
+  const { sheet, character, ruleset, patch, rechoose, editable } = useSheet();
   const slots = sheet.vitals.filter((vital) => vital.max > 0 && isSlot(vital));
   if (!sheet.powers.length && !slots.length) return null;
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       {slots.length > 0 && (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-x-6 gap-y-3 rounded-card bg-raised p-4">
           {slots.map((vital) => (
@@ -278,6 +303,7 @@ export function Powers() {
           ))}
         </div>
       )}
+      {editable && <AgainButton character={character} ruleset={ruleset} onSave={rechoose} />}
       {sheet.powers.map((group) => (
         <Group key={group.label} group={group} />
       ))}
