@@ -3,6 +3,7 @@ import {
   CircleGeometry,
   Color,
   CylinderGeometry,
+  Fog,
   Group,
   IcosahedronGeometry,
   InstancedMesh,
@@ -54,6 +55,9 @@ const POTS: [number, number, number][] = [
  */
 export function buildPaintTable(stage: Stage, game: GameMeta): PaintTable {
   const { scene } = stage;
+  // The far end of the table disappears in the dark of the room.
+  const dark = new Color(game.theme.primary).lerp(new Color('#05060a'), 0.9);
+  const fog = new Fog(dark, 10, 22);
   const own: { dispose(): void }[] = [];
   const root = new Group();
   scene.add(root);
@@ -224,6 +228,11 @@ export function buildPaintTable(stage: Stage, game: GameMeta): PaintTable {
       stage.invalidate();
     },
     update(_delta, time) {
+      // A new mood brings its own sky and fog.
+      if (scene.fog !== fog) {
+        scene.fog = fog;
+        scene.background = dark;
+      }
       for (const { mesh, light, seed, size } of flames) {
         const flicker = 0.86 + 0.09 * Math.sin(time * 9.7 + seed) + 0.07 * Math.sin(time * 23.1 + seed * 2.1);
         mesh.scale.set(size * (0.95 + flicker * 0.06), size * (0.75 + flicker * 0.42), size * (0.95 + flicker * 0.06));

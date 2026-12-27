@@ -4,11 +4,13 @@ import { buildFigure, type Figure, type FigureSpec } from '@/figures';
 import { isHumanoid } from '@/figures/humanoid';
 import { moodForGame, Stage, whenSurfacesReady } from '@/three';
 
+export type Framing = 'face' | 'half' | 'body';
+
 export interface PictureOptions {
   width: number;
   height: number;
-  /** 'face' is head and shoulders, 'body' the whole figure. */
-  framing: 'face' | 'body';
+  /** 'face' is head and shoulders, 'half' shows what somebody holds, 'body' is the whole figure. */
+  framing: Framing;
   /** No background, for cutting out or for laying on another picture. */
   transparent?: boolean;
   gameId?: string;
@@ -40,7 +42,7 @@ function open(gameId: string | undefined): Studio {
     studio.stage.setMood(mood);
     return studio;
   }
-  const stage = new Stage({ mood, fov: 22, shadowArea: 3, onDemand: true, background: 'mood', quality: 'high' });
+  const stage = new Stage({ mood, fov: 22, shadowArea: 3, onDemand: true, background: 'transparent', quality: 'high' });
   stage.scene.fog = null;
   const key = new SpotLight('#ffe9cc', 70, 14, 0.5, 0.8, 1.8);
   key.position.set(-2.6, 4.4, 4.4);
@@ -93,7 +95,7 @@ function closeLater() {
 }
 
 /** Puts the camera where the figure, or its face, fills the picture. */
-export function frameFigure(stage: Stage, figure: Figure, holder: Group, framing: 'face' | 'body', aspect: number) {
+export function frameFigure(stage: Stage, figure: Figure, holder: Group, framing: Framing, aspect: number) {
   const { camera } = stage;
   const half = Math.tan(MathUtils.degToRad(camera.fov) / 2);
   const aim = new Vector3();
@@ -112,6 +114,11 @@ export function frameFigure(stage: Stage, figure: Figure, holder: Group, framing
     }
     wide = tall;
     lift = tall * 0.12;
+  } else if (framing === 'half') {
+    aim.set(0, figure.height * 0.68, 0);
+    tall = figure.height * 0.78;
+    wide = figure.height * 0.72;
+    lift = figure.height * 0.12;
   } else {
     aim.set(0, figure.height * 0.5, 0);
     tall = figure.height * 1.1;

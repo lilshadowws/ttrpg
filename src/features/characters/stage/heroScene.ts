@@ -349,7 +349,7 @@ export class HeroScene {
     if (many || !main) {
       aim.set(0, 0.92, 0);
       tall = 2.55;
-      wide = 5.5;
+      wide = 5.9;
       lift = 0.55;
     } else {
       const height = main.height * main.scale;
@@ -368,8 +368,8 @@ export class HeroScene {
         lift = 0.35;
       } else {
         aim.set(0, height * 0.5, 0);
-        tall = height * 1.24;
-        wide = 1.75;
+        tall = height * 1.22;
+        wide = MathUtils.clamp((figure?.radius ?? 0.5) * main.scale * 2.1, 1.05, 1.7);
         lift = 0.42;
       }
       if (this.zoom > 0) {

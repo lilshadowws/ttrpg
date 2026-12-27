@@ -10,6 +10,13 @@ import { EmptyState, LinkButton, Page, PageHeader, Spinner } from '@/ui';
 import { HeroMaker } from './creator/HeroMaker';
 import { draftOf } from './model';
 
+/** Another screen can ask for the hero: `?then=/play/abc?bring=:id`. Only addresses inside the app count. */
+function useThen(): string | undefined {
+  const [search] = useSearchParams();
+  const then = search.get('then');
+  return then?.startsWith('/') && !then.startsWith('//') ? then : undefined;
+}
+
 /** Makes a new hero for the chosen game, or changes a saved one. */
 export default function CharacterCreatorPage() {
   const { id } = useParams();
@@ -27,7 +34,7 @@ export default function CharacterCreatorPage() {
 }
 
 function NewHero({ game }: { game: GameMeta }) {
-  return <HeroMaker game={game} ruleset={useRuleset(game.id)} />;
+  return <HeroMaker game={game} ruleset={useRuleset(game.id)} then={useThen()} />;
 }
 
 function EditHero({ id }: { id: string }) {
@@ -53,6 +60,7 @@ function EditHero({ id }: { id: string }) {
 function Loaded({ character, game }: { character: Character; game: GameMeta }) {
   const ruleset = useRuleset(game.id);
   const [search] = useSearchParams();
+  const then = useThen();
   // Changes from elsewhere while the creator is open do not throw away what is being typed here.
   const [old] = useState(() => {
     const level = Number(search.get('level'));
@@ -64,7 +72,7 @@ function Loaded({ character, game }: { character: Character; game: GameMeta }) {
     if (wanted) return wanted;
     return ruleset.check(old.draft.choices).find((problem) => problem.severity !== 'warning')?.stepId;
   });
-  return <HeroMaker game={game} ruleset={ruleset} old={old} firstPage={first} />;
+  return <HeroMaker game={game} ruleset={ruleset} old={old} firstPage={first} then={then} />;
 }
 
 export function Missing() {
