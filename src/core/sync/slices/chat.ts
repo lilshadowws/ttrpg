@@ -1,0 +1,96 @@
+import type { Id, SessionAction, Slice } from '../../session/types';
+import { ALLOWED, refuse } from '../../session/types';
+
+/** What people say at the table. Works the same at one device and online. */
+export interface ChatMessage {
+  id: Id;
+  at: number;
+  /** The participant who wrote it. */
+  byId: Id;
+  /** The name to show: the person's, or their character's when they speak as one. */
+  name: string;
+  color?: string;
+  text: string;
+  /** 'say' is talk, 'act' describes what someone does, 'story' is narration by the game master. */
+  kind: 'say' | 'act' | 'story';
+  /** Only these participants can read it, next to the writer and the game master. */
+  to?: Id[];
+}
+
+export interface ChatState {
+  messages: ChatMessage[];
+}
+
+export interface ChatActions {
+  'chat/say': { message: ChatMessage };
+  'chat/remove': { id: Id };
+  'chat/clear': Record<string, never>;
+}
+
+declare module '@/core/session/types' {
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
+  interface SessionActions extends ChatActions {}
+  interface SessionSlices {
+    chat: ChatState;
+  }
+}
+
+/** People who join late download the chat, so it has an end. */
+export const CHAT_LIMIT = 300;
+export const MESSAGE_LIMIT = 2_000;
+
+const views = new WeakMap<ChatState, Map<Id, ChatState>>();
+
+export const chatSlice: Slice<ChatState> = {
+  key: 'chat',
+  initial: () => ({ messages: [] }),
+  reduce(slice, action) {
+    const known = action as {
+      [T in keyof ChatActions]: SessionAction<T, ChatActions[T]>;
+    }[keyof ChatActions];
+    switch (known.type) {
+      case 'chat/say': {
+        const { message } = known.payload;
+        if (slice.messages.some((old) => old.id === message.id)) return slice;
+        return { messages: [...slice.messages, message].slice(-CHAT_LIMIT) };
+      }
+      case 'chat/remove': {
+        const messages = slice.messages.filter((message) => message.id !== known.payload.id);
+        return messages.length === slice.messages.length ? slice : { messages };
+      }
+      case 'chat/clear':
+        return slice.messages.length ? { messages: [] } : slice;
+      default:
+        return slice;
+    }
+  },
+  redact(slice, viewer) {
+    const mayRead = (message: ChatMessage) =>
+      !message.to || message.byId === viewer.id || message.to.includes(viewer.id);
+    if (slice.messages.every(mayRead)) return slice;
+    let known = views.get(slice);
+    if (!known) views.set(slice, (known = new Map()));
+    let view = known.get(viewer.id);
+    if (!view) known.set(viewer.id, (view = { messages: slice.messages.filter(mayRead) }));
+    return view;
+  },
+  canPerform(slice, actor, action) {
+    if (action.type === 'chat/say') {
+      const { message } = action.payload as ChatActions['chat/say'];
+      if (typeof message?.text !== 'string' || !message.text.trim())
+        return refuse('Write something first.');
+      if (message.text.length > MESSAGE_LIMIT) return refuse('This message is too long.');
+      if (actor.role === 'gm') return ALLOWED;
+      if (message.byId !== actor.id) return refuse('You can only write as yourself.');
+      if (message.kind === 'story') return refuse('Only the game master narrates.');
+      return ALLOWED;
+    }
+    if (actor.role === 'gm') return ALLOWED;
+    if (action.type === 'chat/remove') {
+      const { id } = action.payload as ChatActions['chat/remove'];
+      if (slice.messages.some((message) => message.id === id && message.byId === actor.id))
+        return ALLOWED;
+    }
+    return refuse('Only the game master can do this.');
+  },
+};

@@ -33,7 +33,7 @@ export function AppLayout({ bare = false }: { bare?: boolean }) {
           </span>
         </header>
       )}
-      <main className="min-h-0 flex-1 overflow-auto">
+      <main className="weave min-h-0 flex-1 overflow-auto">
         <Suspense fallback={<p className="p-8 text-soft">Loading…</p>}>
           <Outlet />
         </Suspense>

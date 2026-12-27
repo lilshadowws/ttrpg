@@ -24,6 +24,7 @@ const LearnPage = lazy(() => import('@/features/learn/LearnPage'));
 const SettingsPage = lazy(() => import('@/features/settings/SettingsPage'));
 const CreditsPage = lazy(() => import('@/features/settings/CreditsPage'));
 const LabPage = lazy(() => import('@/features/lab/LabPage'));
+const UiPage = lazy(() => import('@/features/lab/UiPage'));
 
 export const router = createHashRouter([
   {
@@ -57,6 +58,7 @@ export const router = createHashRouter([
       { path: '/boards/:id', element: <BoardEditorPage /> },
       { path: '/play/:id', element: <SessionPage /> },
       { path: '/lab', element: <LabPage /> },
+      { path: '/lab/ui', element: <UiPage /> },
     ],
   },
 ]);
