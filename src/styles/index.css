@@ -230,6 +230,16 @@
   dialog {
     margin: auto;
   }
+  /* They open on top of the page but inherit from where they stand in it, so start from scratch. */
+  dialog,
+  [popover] {
+    pointer-events: auto;
+    cursor: auto;
+    font-size: 1rem;
+    font-weight: 400;
+    text-align: start;
+    white-space: normal;
+  }
   dialog::backdrop {
     background: rgb(0 0 0 / 0.55);
   }
