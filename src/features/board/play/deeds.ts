@@ -1,9 +1,9 @@
 /** What a figure can do on the board: its attacks, spells with an area, and saves against those of others. */
 
 import type { SessionState } from '@/core/session';
-import type { DerivedSheet, Entity, EntityAction, RollSpec, Ruleset } from '@/rules/types';
+import type { DerivedSheet, Entity, EntityAction, RollSpec, RollType, Ruleset } from '@/rules/types';
 import { characterOf } from '../encounter/people';
-import type { AreaShape, Id, Token } from '../model/types';
+import type { AreaShape, Token } from '../model/types';
 import { reachOfText } from './words';
 
 export interface Deed {
@@ -13,7 +13,9 @@ export interface Deed {
   text: string;
   attack?: RollSpec;
   damage: RollSpec[];
-  save?: { trait: string; target: number };
+  /** Gives health back instead of taking it. */
+  heals?: boolean;
+  save?: { trait: string; target: number; half?: boolean };
   area?: { shape: AreaShape; cells: number; width?: number; anchored: boolean };
   /** How far it reaches, in feet. */
   reach?: number;
@@ -59,7 +61,8 @@ export function deedsOfEntity(entity: Entity, cellFeet = 5): Deed[] {
       text: action.text,
       ...(action.attack ? { attack: action.attack } : {}),
       damage: action.damage ?? [],
-      ...(action.save ? { save: action.save } : {}),
+      ...(action.damage?.length && action.damage.every(isHealing) ? { heals: true } : {}),
+      ...(action.save ? { save: { ...action.save, half: /\bhalf\b/i.test(action.text) } } : {}),
       ...(area ? { area } : {}),
       ...(reach ? { reach } : {}),
       style: styleOf(reach, action.damage?.[0], action.name),
@@ -70,9 +73,67 @@ export function deedsOfEntity(entity: Entity, cellFeet = 5): Deed[] {
   });
 }
 
+const isHealing = (spec: RollSpec) => spec.rollType === 'heal' || /\bheal/i.test(spec.label);
+const isHarm = (spec: RollSpec) => spec.rollType.includes('damage') || spec.damageType !== undefined;
+
+const AREAS: Record<string, { shape: AreaShape; anchored: boolean }> = {
+  sphere: { shape: 'circle', anchored: false },
+  radius: { shape: 'circle', anchored: false },
+  cylinder: { shape: 'circle', anchored: false },
+  emanation: { shape: 'circle', anchored: true },
+  cone: { shape: 'cone', anchored: true },
+  cube: { shape: 'square', anchored: false },
+  line: { shape: 'line', anchored: true },
+};
+
+/** Finds the shape in the words of a spell: "20-foot-radius Sphere", "a 60-foot Cone", "a Line 100 feet long and 5 feet wide". */
+export function areaOfText(text: string, cellFeet = 5): Deed['area'] | undefined {
+  const cells = (feet: string) => Math.max(1, Math.round(Number(feet) / cellFeet));
+  const long = /line[^.]{0,20}?(\d+)[ -]f(?:ee|oo)t[ -]long(?:[^.]{0,20}?(\d+)[ -]f(?:ee|oo)t[ -]wide)?/i.exec(text) ?? /(\d+)[ -]f(?:ee|oo)t[ -]long(?:[^.]{0,20}?(\d+)[ -]f(?:ee|oo)t[ -]wide)?[^.]{0,8}line/i.exec(text);
+  if (long) return { shape: 'line', cells: cells(long[1]), width: long[2] ? cells(long[2]) : 1, anchored: true };
+  const found = /(\d+)[ -]f(?:ee|oo)t[ -](?:radius[ -,]*(?:\d+[ -]f(?:ee|oo)t[ -]high[ -,]*)?)?(sphere|cylinder|emanation|cone|cube|line|radius)/i.exec(text);
+  if (!found) return undefined;
+  const { shape, anchored } = AREAS[found[2].toLowerCase()];
+  return { shape, cells: cells(found[1]), anchored, ...(shape === 'line' ? { width: 1 } : {}) };
+}
+
+/** Spells, cards and songs that come with rolls. */
+function powersOf(sheet: DerivedSheet, ruleset: Ruleset): Deed[] {
+  const { ranges, feetPerSquare } = ruleset.play.grid;
+  const out: Deed[] = [];
+  for (const group of sheet.powers) {
+    if (!group.rolls) continue;
+    const options = ruleset.collections[group.collection] ?? [];
+    for (const id of group.ids) {
+      const rolls = group.rolls[id];
+      const option = options.find((one) => one.id === id);
+      if (!rolls?.length || !option) continue;
+      const text = option.text ?? option.summary;
+      const attack = rolls.find((spec) => !isHarm(spec) && !isHealing(spec));
+      const damage = rolls.filter((spec) => isHarm(spec) || isHealing(spec));
+      const said = option.facets.range ?? option.data?.range;
+      const reach = reachOfText(typeof said === 'string' ? said : typeof said === 'number' ? `${said} ft` : text.slice(0, 160), ranges);
+      const area = areaOfText(text, feetPerSquare);
+      out.push({
+        id: `${group.collection}/${id}`,
+        name: option.name,
+        kind: 'action',
+        text,
+        ...(attack ? { attack } : {}),
+        damage,
+        ...(damage.length && damage.every(isHealing) ? { heals: true } : {}),
+        ...(area ? { area } : {}),
+        ...(reach ? { reach: reach.normal, ...(reach.long ? { far: reach.long } : {}) } : {}),
+        style: 'magic',
+      });
+    }
+  }
+  return out;
+}
+
 export function deedsOfSheet(sheet: DerivedSheet, ruleset: Ruleset): Deed[] {
   const { ranges } = ruleset.play.grid;
-  return sheet.attacks.map((attack) => {
+  const attacks = sheet.attacks.map((attack): Deed => {
     const reach = reachOfText(attack.range, ranges);
     return {
       id: attack.id,
@@ -86,6 +147,8 @@ export function deedsOfSheet(sheet: DerivedSheet, ruleset: Ruleset): Deed[] {
       style: styleOf(reach?.normal, attack.damage, attack.name),
     };
   });
+  const known = new Set(attacks.map((deed) => deed.name));
+  return [...attacks, ...powersOf(sheet, ruleset).filter((deed) => !known.has(deed.name))];
 }
 
 /** The creature behind a figure: homebrew travels with it, everything else is looked up. */
@@ -115,36 +178,38 @@ export function deedsOf(session: SessionState, token: Token, ruleset: Ruleset): 
 const words = (text: string) => text.toLowerCase().replace(/[^a-z ]/g, '').trim();
 
 /** The roll a figure makes to get away from something. Null when its numbers are not known here. */
-export function saveSpec(session: SessionState, token: Token, trait: string, target: number, ruleset: Ruleset): RollSpec | null {
+export function saveSpec(session: SessionState, token: Token, save: { trait: string; target: number; label?: string; rollType?: string }, ruleset: Ruleset): RollSpec | null {
+  const { trait, target } = save;
   const wanted = words(trait);
   const matches = (entry: { id: string; label: string; short?: string }) => {
     const names = [entry.id, entry.label, entry.short ?? ''].map(words).filter(Boolean);
     return names.some((name) => name === wanted || (wanted.length > 2 && name.length > 2 && (name.startsWith(wanted) || wanted.startsWith(name))));
   };
   const type =
+    ruleset.rollTypes.find((one) => one.id === save.rollType) ??
     ruleset.rollTypes.find((one) => one.id === 'save') ??
     ruleset.rollTypes.find((one) => one.id === 'reaction') ??
     ruleset.rollTypes.find((one) => one.compare === 'total-at-least') ??
     ruleset.rollTypes[0];
+  const label = `${token.name}, ${save.label ?? trait}`;
   const character = characterOf(session, token);
   if (character) {
     const sheet = sheetOf(character.character.choices, ruleset);
+    const own = sheet.traits.find(matches);
+    // Where you roll under your own trait, nobody else sets a target.
+    if (type?.compare === 'at-most') return own ? { ...own.roll, label, rollType: type.id } : null;
     // Fifth edition lists saves among the skills, with proficiency worked in.
     const special = sheet.skills.find((skill) => /save/i.test(`${skill.id} ${skill.label}`) && (matches({ id: skill.trait, label: skill.trait }) || words(skill.label).includes(wanted)));
-    const known = special ?? sheet.traits.find(matches);
-    if (!known) return null;
-    const base = known.roll;
-    return special || !type
-      ? { ...base, label: `${token.name}, ${trait}`, target: { label: base.target?.label ?? 'Target', value: target } }
-      : make(ruleset, type, `${token.name}, ${trait}`, known.modifier, trait, target);
+    if (special) return { ...special.roll, label, target: { label: special.roll.target?.label ?? 'Target', value: target } };
+    return own && type ? make(ruleset, type, label, own.modifier, trait, target) : null;
   }
   const entity = entityOf(token, ruleset);
-  if (!entity || !type) return null;
+  if (!entity || !type || type.compare === 'at-most') return null;
   const listed = entity.stats.find((stat) => /save|saving/i.test(`${stat.id} ${stat.label}`));
   const special = listed && new RegExp(`${wanted.slice(0, 3)}[a-z]*\\s*([+−-]\\s*\\d+)`, 'i').exec(listed.value);
   const own = entity.traits.find(matches);
   const modifier = special ? Number(special[1].replace('−', '-').replace(/\s/g, '')) : (own?.modifier ?? 0);
-  return make(ruleset, type, `${token.name}, ${trait}`, modifier, trait, target);
+  return make(ruleset, type, label, modifier, trait, target);
 }
 
 function make(ruleset: Ruleset, type: Ruleset['rollTypes'][number], label: string, modifier: number, trait: string, target: number): RollSpec {
@@ -179,4 +244,33 @@ export function deedOfRoll(deeds: readonly Deed[], label: string | undefined, no
   return damage ? { deed: damage, part: 'damage' } : null;
 }
 
-export type { Id };
+/* ------------------------------------------------------------------- rolls */
+
+export function rollTypeOf(spec: RollSpec, ruleset: Ruleset): RollType | undefined {
+  return ruleset.rollTypes.find((type) => type.id === spec.rollType);
+}
+
+/**
+ * An attack against somebody in particular. Stat blocks can carry a stand-in number to beat, so it is taken out
+ * and the real one put in where it is known. Games where you roll under your own trait keep their number.
+ */
+export function against(spec: RollSpec, defence: { label: string; value: number } | undefined, ruleset: Ruleset): RollSpec {
+  if (rollTypeOf(spec, ruleset)?.compare === 'at-most') return spec;
+  const { target: _standIn, ...plain } = spec;
+  return defence ? { ...plain, target: defence } : plain;
+}
+
+/** What a critical hit does to a damage roll. */
+export function critical(spec: RollSpec, gameId: string): RollSpec {
+  const label = `${spec.label} (critical)`;
+  if (gameId === 'daggerheart') {
+    // The highest the dice could show comes on top.
+    const bonus = spec.dice.reduce((sum, die) => sum + (die.sign === -1 ? 0 : (die.keep?.count ?? die.count) * die.sides), 0);
+    const parts = [...(spec.parts ?? (spec.modifier ? [{ label: 'Bonus', value: spec.modifier }] : [])), { label: 'Critical', value: bonus }];
+    return { ...spec, label, modifier: spec.modifier + bonus, parts, notation: `${spec.notation}+${bonus}` };
+  }
+  if (gameId === 'twilight-sword') return spec;
+  const dice = spec.dice.map((die) => ({ ...die, count: die.count * 2 }));
+  const notation = `${dice.map((die) => `${die.count}d${die.sides}`).join('+')}${spec.modifier ? (spec.modifier > 0 ? `+${spec.modifier}` : spec.modifier) : ''}`;
+  return { ...spec, label, dice, notation };
+}

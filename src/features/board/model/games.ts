@@ -25,6 +25,10 @@ export interface BoardProfile {
   marks: readonly ('action' | 'bonus' | 'reaction')[];
   /** Dash, dodge and disengage are things you can do on a turn. */
   maneuvers: boolean;
+  /** Everything one attack does counts as a single hit, measured against thresholds. */
+  oneHit?: boolean;
+  /** What the target of a hit may roll to get out of its way. */
+  evades?: readonly { label: string; trait: string; rollType: string }[];
   /** Foes at 0 are gone; heroes at 0 are down. */
   rules: Partial<TableRules>;
 }
@@ -49,6 +53,7 @@ const PROFILES: Record<string, BoardProfile> = {
     gridVisible: false,
     movement: 'bands',
     freeMove: { feet: 30, label: 'Close', beyond: 'Moving farther than Close takes an Agility roll.' },
+    oneHit: true,
     opportunityAttacks: false,
     deathSaves: false,
     concentration: false,
@@ -66,6 +71,10 @@ const PROFILES: Record<string, BoardProfile> = {
     concentration: false,
     marks: ['action'],
     maneuvers: false,
+    evades: [
+      { label: 'Dodge', trait: 'agility', rollType: 'dodge' },
+      { label: 'Parry', trait: 'strength', rollType: 'parry' },
+    ],
     rules: { diagonals: 'true', limitMoves: false, turnLock: true, foeHealth: 'bar' },
   },
 };

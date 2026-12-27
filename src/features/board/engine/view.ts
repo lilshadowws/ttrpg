@@ -107,7 +107,7 @@ export class BoardView {
   /** Runs after every frame. */
   onFrame: ((delta: number, time: number) => void) | null = null;
 
-  constructor(stage: Stage, holder: HTMLElement) {
+  constructor(stage: Stage) {
     this.stage = stage;
     this.look = new BoardLook();
     this.rig = new CameraRig(stage.camera);
@@ -144,7 +144,8 @@ export class BoardView {
       stage.addGlow(lamp, 0.55);
     }
     this.rig.ground = (x, z) => this.ground?.field.at(x, z) ?? 0;
-    holder.append(this.labels.element);
+    // Right above the picture, and under everything that React lays over it.
+    stage.canvas.after(this.labels.element);
     this.stops.push(stage.onFrame((delta, time) => this.frame(delta, time)));
   }
 

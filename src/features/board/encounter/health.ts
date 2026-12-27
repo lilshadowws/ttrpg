@@ -8,13 +8,24 @@ export function vitalOf(stats: TokenStats, id: string): TokenVital | undefined {
   return stats.vitals.find((vital) => vital.id === id);
 }
 
+const HEALTH = ['hp', 'hit-points', 'hearts', 'wounds', 'health'];
+
+/** What wounds are counted in: Hit Points, Hearts, whatever the game calls it. */
+export function healthVital(stats: TokenStats): TokenVital | undefined {
+  for (const id of HEALTH) {
+    const vital = vitalOf(stats, id);
+    if (vital) return vital;
+  }
+  return undefined;
+}
+
 export function valueOf(values: Values, vital: TokenVital): number {
   return values[vital.id] ?? vital.start;
 }
 
 /** What is left, from 0 to 1, whichever way the game counts. Null without hit points. */
 export function healthLeft(stats: TokenStats, values: Values): number | null {
-  const hp = vitalOf(stats, 'hp');
+  const hp = healthVital(stats);
   if (!hp || hp.max <= 0) return null;
   const value = valueOf(values, hp);
   const left = hp.style === 'damage' ? hp.max - value : value;
@@ -63,7 +74,7 @@ const has = (list: readonly string[] | undefined, type: string | undefined) =>
   type !== undefined && (list?.some((entry) => entry.toLowerCase().includes(type.toLowerCase())) ?? false);
 
 export function applyHit(stats: TokenStats, values: Values, hit: Hit): HitResult {
-  const hp = vitalOf(stats, 'hp');
+  const hp = healthVital(stats);
   const because: string[] = [];
   const vitals: Record<string, number> = {};
   if (!hp) return { vitals, lost: 0, falls: false, because };
@@ -143,9 +154,9 @@ export function applyHeal(
   stats: TokenStats,
   values: Values,
   amount: number,
-  vitalId = 'hp',
+  vitalId?: string,
 ): { vitals: Record<string, number>; gained: number } {
-  const vital = vitalOf(stats, vitalId);
+  const vital = vitalId ? vitalOf(stats, vitalId) : healthVital(stats);
   if (!vital || amount <= 0) return { vitals: {}, gained: 0 };
   const now = valueOf(values, vital);
   const next = vital.style === 'damage' ? Math.max(0, now - amount) : Math.min(Math.max(vital.max, now), now + amount);

@@ -2,13 +2,12 @@
 
 import type { SessionState, Viewer } from '@/core/session';
 import type { Condition } from '@/rules/types';
-import { healthLeft } from '../encounter/health';
+import { healthLeft, healthVital } from '../encounter/health';
 import { characterOf, conditionsOf, turnsOf, valuesOf, activeEntry } from '../encounter/people';
-import { viewNow } from '../encounter/redact';
 import type { FigureView } from '../engine/figures';
 import type { LabelInfo } from '../engine/labels';
 import type { Picture } from '../engine/view';
-import type { EncounterState, Id, Scene, Token } from '../model/types';
+import type { Id, Scene, Token } from '../model/types';
 import { HEALTH_PARTS, HEALTH_WORDS } from './words';
 
 export interface Looks {
@@ -18,6 +17,10 @@ export interface Looks {
   targets: readonly Id[];
   hovered: Id | null;
   conditions: readonly Condition[];
+  /** Something to say beside the name, such as the distance. */
+  note?: (token: Token) => string | undefined;
+  /** Cells in view at this moment. Null when nothing is veiled. */
+  watched: Uint8Array | null;
 }
 
 const dressed = new WeakMap<Token, { appearance: unknown; color: string; copy: Token }>();
@@ -43,9 +46,9 @@ export function healthShown(session: SessionState, token: Token): { part: number
   }
   const values = valuesOf(session, token);
   const part = healthLeft(token.stats, values);
-  const hp = token.stats.vitals.find((vital) => vital.id === 'hp');
+  const hp = healthVital(token.stats);
   if (part === null || !hp) return { part: null };
-  const value = values.hp ?? hp.start;
+  const value = values[hp.id] ?? hp.start;
   return { part, words: hp.style === 'damage' ? `${hp.max - value} of ${hp.max}` : `${value}/${hp.max}` };
 }
 
@@ -66,8 +69,8 @@ function labelOf(session: SessionState, token: Token, looks: Looks, active: bool
   if (chosen) info.strong = true;
   if (health.part !== null && (chosen || wounded) && token.status !== 'dead') info.bar = health.part;
   if (chosen && health.words) info.health = health.words;
-  if (token.status === 'dead') info.note = 'defeated';
-  else if (token.status === 'down') info.note = 'down';
+  const note = token.status === 'dead' ? 'defeated' : token.status === 'down' ? 'down' : looks.note?.(token);
+  if (note && named) info.note = note;
   if ((token.lift ?? 0) >= 0.5) info.lift = Math.round((token.lift ?? 0) * 5);
   if (marks.length) info.marks = marks;
   if (!named && !marks.length && info.bar === undefined && !info.hidden) return null;
@@ -90,15 +93,13 @@ export function figureViews(session: SessionState, scene: Scene, looks: Looks): 
   });
 }
 
-export function pictureOf(session: SessionState, encounter: EncounterState, scene: Scene, viewer: Viewer, looks: Looks): Picture {
-  const isGm = viewer.role === 'gm';
+export function pictureOf(session: SessionState, scene: Scene, viewer: Viewer, looks: Looks): Picture {
   return {
     scene,
     figures: figureViews(session, scene, looks),
-    // The game master sees where the party can look at this moment.
-    watched: scene.fog.enabled ? viewNow(scene, encounter.rules, isGm ? { id: '', role: 'spectator' } : viewer, session) : null,
+    watched: looks.watched,
     uncovered: scene.fog.enabled ? scene.fog.seen : null,
-    covered: !isGm,
+    covered: viewer.role !== 'gm',
     drafting: false,
   };
 }

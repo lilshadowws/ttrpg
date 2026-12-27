@@ -69,7 +69,7 @@ const haloShape = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
 const HALO_FRAGMENT = /* glsl */ `
 varying vec2 vAt;
 uniform vec3 tone;
-uniform float time, chosen, turn, hover, inner;
+uniform float time, chosen, turn, hover, inner, aimed;
 void main() {
   float r = length( vAt );
   float a = atan( vAt.x, vAt.y );
@@ -84,8 +84,14 @@ void main() {
   float beat = fract( time * 0.45 );
   float wave = 1.0 - smoothstep( 0.0, 0.05 + w, abs( r - inner - beat * ( 0.98 - inner ) ) );
   shine += turn * ( wave * ( 1.0 - beat ) * 1.6 + exp( - max( 0.0, r - inner ) * 9.0 ) * 0.85 * step( inner * 0.98, r ) );
-  if ( shine < 0.004 || r > 1.0 ) discard;
-  gl_FragColor = vec4( tone * shine, clamp( shine * 0.4, 0.0, 0.85 ) );
+  /* Aimed at: four red brackets that close in. */
+  float quarter = abs( fract( a / 1.5707963 + 0.5 ) - 0.5 );
+  float grip = inner * ( 1.24 + 0.05 * sin( time * 4.0 ) );
+  float hook = ( 1.0 - smoothstep( 0.03, 0.03 + w * 1.5, abs( r - grip ) ) ) * smoothstep( 0.2, 0.23, quarter );
+  hook = max( hook, ( 1.0 - smoothstep( 0.02, 0.03, 0.5 - quarter ) ) * smoothstep( grip - 0.14, grip - 0.14 + w, r ) * ( 1.0 - smoothstep( grip, grip + w, r ) ) );
+  float red = aimed * hook * 2.4;
+  if ( shine + red < 0.004 || r > 1.0 ) discard;
+  gl_FragColor = vec4( tone * shine + vec3( 1.0, 0.16, 0.1 ) * red, clamp( ( shine + red ) * 0.4, 0.0, 0.9 ) );
 }`;
 
 /* ------------------------------------------------------------------- nodes */
@@ -134,6 +140,8 @@ export class FigureLayer {
   private building = false;
   private disposed = false;
   selected = new Set<Id>();
+  /** Figures that somebody aims at, or that a card is about. */
+  targets = new Set<Id>();
   hovered: Id | null = null;
   /** Seen straight from above, figures lie down on their bases, so that you see them and not only their hats. */
   flat = false;
@@ -224,7 +232,7 @@ export class FigureLayer {
         polygonOffset: true,
         polygonOffsetFactor: -6,
         polygonOffsetUnits: -6,
-        uniforms: { tone: { value: new Color('#ffffff') }, time: { value: 0 }, chosen: { value: 0 }, turn: { value: 0 }, hover: { value: 0 }, inner: { value: 0.68 } },
+        uniforms: { tone: { value: new Color('#ffffff') }, time: { value: 0 }, chosen: { value: 0 }, turn: { value: 0 }, hover: { value: 0 }, aimed: { value: 0 }, inner: { value: 0.68 } },
         vertexShader: 'varying vec2 vAt; void main() { vAt = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
         fragmentShader: HALO_FRAGMENT,
       }),
@@ -486,8 +494,10 @@ export class FigureLayer {
       uniforms.time.value = time;
       uniforms.chosen.value = chosen ? 1 : 0;
       uniforms.hover.value = hover && !chosen ? 1 : 0;
+      const aimed = this.targets.has(node.id);
+      uniforms.aimed.value = aimed ? 1 : 0;
       uniforms.turn.value = node.view.active ? 1 : 0;
-      node.halo.visible = chosen || hover || node.view.active === true;
+      node.halo.visible = chosen || hover || aimed || node.view.active === true;
       node.figure?.update(delta, time);
       const top = node.fallen ? 0.45 : node.height + 0.16;
       this.labels.place(node.id, node.x, node.y + node.lift + top, node.z, node.fade > 0.25 && !node.gone);

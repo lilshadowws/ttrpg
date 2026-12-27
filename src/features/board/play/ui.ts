@@ -2,19 +2,23 @@
 
 import { create } from 'zustand';
 import type { RollSpec } from '@/rules/types';
-import type { AreaLook, AreaShape, Id, MoveMode } from '../model/types';
+import type { AreaLook, AreaShape, Id, MoveMode, Point } from '../model/types';
 
 export type Tool = 'move' | 'measure' | 'area' | 'draw' | 'erase' | 'point' | 'fog' | 'place' | 'build';
 
 /** How a hit is taken by one figure. */
 export type Share = 'full' | 'half' | 'none' | 'double';
 
+/** A roll that can take somebody out of harm's way. */
 export interface Save {
-  /** Name of the save or reaction as the game says it: "Dexterity save". */
+  /** Name of the roll as the game says it: "Dexterity save", "Dodge". */
   label: string;
   /** What the figure adds up, by its trait. */
   trait: string;
   target: number;
+  rollType?: string;
+  /** What is left of the harm when it goes well. */
+  good: Share;
 }
 
 export interface HitRow {
@@ -30,24 +34,33 @@ export interface HitRow {
   missed?: boolean;
 }
 
+/** One kind of harm in a hit: "2d6 fire". */
+export interface HarmPart {
+  id: string;
+  spec?: RollSpec;
+  /** Null until it is rolled or typed. */
+  amount: number | null;
+  type?: string;
+  breakdown?: string;
+  /** Left out for alternatives, such as a sword in one hand or two. */
+  on: boolean;
+}
+
 /** Dice that have an effect on several figures at once, on their way to being applied. */
 export interface Resolve {
   id: string;
   title: string;
   kind: 'damage' | 'heal';
   from?: Id;
-  style: 'melee' | 'ranged' | 'magic';
-  /** Damage that can still be rolled, one button for each. */
-  specs: RollSpec[];
-  /** Null until it is rolled or typed. */
-  amount: number | null;
-  type?: string;
-  breakdown?: string;
-  save?: Save;
+  parts: HarmPart[];
+  /** Rolls against it, one of them for each figure. */
+  saves: Save[];
   rows: HitRow[];
+  critical: boolean;
+  /** Goes through armour. */
+  direct: boolean;
   /** Dice are on the table for it at this moment. */
   rolling?: boolean;
-  critical?: boolean;
 }
 
 /** A shape that is being laid on the board. */
@@ -63,8 +76,10 @@ export interface AreaDraft {
   from?: Id;
   /** Starts at the figure and turns towards the pointer. */
   anchored: boolean;
+  /** Where it was laid down. Follows the pointer until then. */
+  at?: Point & { facing: number };
   /** What happens to those inside. */
-  action?: { title: string; specs: RollSpec[]; save?: Save; style: Resolve['style'] };
+  deedId?: string;
   /** Difficult ground, as a rule of the effect. */
   difficult?: boolean;
 }
@@ -72,8 +87,10 @@ export interface AreaDraft {
 /** An attack that waits for somebody to be pointed out. */
 export interface Aim {
   from: Id;
-  actionId: string;
+  deedId: string;
   name: string;
+  /** Already rolled, on the sheet or with real dice. */
+  rolled?: { total: number; verdict?: 'hit' | 'miss' | 'crit' };
 }
 
 export interface PenSettings {
@@ -94,7 +111,7 @@ export interface MenuAt {
   x: number;
   y: number;
   /** Place on the board. */
-  at: { x: number; z: number };
+  at: Point;
   token?: Id;
   prop?: Id;
   pin?: Id;
@@ -108,6 +125,8 @@ interface BoardUi {
   selected: readonly Id[];
   targets: readonly Id[];
   mode: MoveMode | null;
+  /** Advantage or disadvantage on the next attack. */
+  edge: -1 | 0 | 1;
   aim: Aim | null;
   menu: MenuAt | null;
   resolve: Resolve | null;
@@ -120,6 +139,11 @@ interface BoardUi {
   cinema: boolean;
   /** The creature whose page lies open. */
   page: Id | null;
+  /** The pin whose note lies open. */
+  pin: Id | null;
+  names: 'all' | 'some' | 'none';
+  /** The camera goes to whoever acts. */
+  follow: boolean;
 }
 
 const FIRST: BoardUi = {
@@ -128,6 +152,7 @@ const FIRST: BoardUi = {
   selected: [],
   targets: [],
   mode: null,
+  edge: 0,
   aim: null,
   menu: null,
   resolve: null,
@@ -137,6 +162,9 @@ const FIRST: BoardUi = {
   placing: null,
   cinema: false,
   page: null,
+  pin: null,
+  names: 'some',
+  follow: true,
 };
 
 export const useBoardUi = create<BoardUi>(() => FIRST);
@@ -146,8 +174,14 @@ export const setBoardUi = useBoardUi.setState;
 
 /** Back to a clean slate, when the table, the scene or the person changes. */
 export function resetBoardUi(keep: Partial<BoardUi> = {}) {
-  const { area, pen, fog, cinema } = boardUi();
-  setBoardUi({ ...FIRST, area, pen, fog, cinema, ...keep });
+  const { area, pen, fog, cinema, names, follow } = boardUi();
+  setBoardUi({ ...FIRST, area: freeArea(area), pen, fog, cinema, names, follow, ...keep });
+}
+
+/** The same shape, but no longer somebody's spell. */
+function freeArea(area: AreaDraft): AreaDraft {
+  const { at: _at, deedId, from: _from, ...rest } = area;
+  return { ...rest, anchored: false, ...(deedId ? { name: 'Area' } : {}) };
 }
 
 export function pickTool(tool: Tool) {
@@ -155,21 +189,34 @@ export function pickTool(tool: Tool) {
     tool: ui.tool === tool && tool !== 'move' ? 'move' : tool,
     menu: null,
     aim: null,
+    pin: null,
     placing: tool === 'place' ? ui.placing : null,
-    ...(tool === 'area' ? {} : { area: ui.area.action ? { ...ui.area, action: undefined, from: undefined, anchored: false } : ui.area }),
+    area: freeArea(ui.area),
   }));
+}
+
+/** Changes the shape that is being laid. */
+export function shapeArea(patch: Partial<AreaDraft>) {
+  setBoardUi((ui) => ({ area: { ...ui.area, ...patch } }));
 }
 
 export function select(ids: readonly Id[]) {
   setBoardUi((ui) => ({
     selected: ids,
+    targets: ui.targets.filter((id) => !ids.includes(id)),
     menu: null,
+    pin: null,
     mode: null,
     aim: ids.length === 1 && ui.aim?.from === ids[0] ? ui.aim : null,
-    page: ui.page && ids.includes(ui.page) ? ui.page : null,
+    page: ui.page && ids.length === 1 ? ids[0] : null,
   }));
 }
 
 export function toggle(list: readonly Id[], id: Id): Id[] {
   return list.includes(id) ? list.filter((one) => one !== id) : [...list, id];
+}
+
+/** Changes the open card, if it is still the same one. */
+export function changeResolve(id: string, change: (resolve: Resolve) => Partial<Resolve>) {
+  setBoardUi((ui) => (ui.resolve?.id === id ? { resolve: { ...ui.resolve, ...change(ui.resolve) } } : {}));
 }

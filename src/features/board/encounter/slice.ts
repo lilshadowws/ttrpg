@@ -449,6 +449,7 @@ function canPerform(slice: EncounterState, actor: Viewer, action: SessionAction,
       if (!verdict.ok) return verdict;
       const token = scene.tokens[known.payload.id];
       if (token.status !== 'up') return refuse(`${token.name} is down and can't move.`);
+      if (token.locked) return refuse(`The game master keeps ${token.name} in place.`);
       const turns = turnsOf(state);
       const active = activeEntry(turns);
       if (slice.rules.turnLock && turns.running && turns.mode === 'initiative' && active?.tokenId !== token.id)

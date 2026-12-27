@@ -20,6 +20,7 @@ import {
   Vector3,
 } from 'three';
 import { seeded } from '@/core/random';
+import { healthVital } from '../encounter/health';
 import type { AreaEffect, AreaLook, Beat, Token } from '../model/types';
 import type { CameraRig } from './camera';
 import type { HeightField } from './field';
@@ -336,7 +337,8 @@ export class Effects {
         this.burst(target, color, strong ? 50 : 26, isMagic(beat.type));
         if (beat.amount !== undefined) this.labels.float(beat.amount > 0 ? `−${beat.amount}` : 'No harm', beat.amount > 0 ? (strong ? 'crit' : 'harm') : 'miss', target.x, target.y + 0.45, target.z);
         const token = tokens[to];
-        if (token && beat.amount && token.stats.vitals.some((vital) => vital.id === 'hp' && beat.amount! >= vital.max * 0.4)) this.rig.knock(0.7);
+        const hp = token && healthVital(token.stats);
+        if (hp && beat.amount && beat.amount >= hp.max * 0.4) this.rig.knock(0.7);
       });
     } else if (beat.kind === 'heal') {
       this.ring(target, '#7dff9a', 0.9);
