@@ -1,7 +1,7 @@
 name: Relay probe
 on:
   push:
-    paths: [.github/workflows/probe.yml, tests/e2e/browserProbe.spec.ts]
+    paths: [.github/workflows/probe.yml, tests/e2e/probe.mjs]
 permissions:
   contents: read
 jobs:
@@ -12,6 +12,5 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run e2e -- browserProbe
+      - run: npm ci --ignore-scripts
+      - run: node tests/e2e/probe.mjs
