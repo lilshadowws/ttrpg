@@ -34,6 +34,9 @@ interface Stand {
   figure: Figure | null;
   height: number;
   scale: number;
+  /** How far up and out it reaches with all it holds, and the seconds until that is measured again. */
+  reach: { top: number; radius: number };
+  measure: number[];
   grow: number;
   at: Vector3;
   hero: StageHero;
@@ -98,7 +101,7 @@ export class HeroScene {
         place.add(turn);
         place.position.copy(at);
         this.stage.scene.add(place);
-        stand = { id: hero.id, key: '', poseless: '', species: '', ticket: 0, busy: false, waiting: null, place, turn, figure: null, height: 1.6, scale: 1, grow: 0, at, hero };
+        stand = { id: hero.id, key: '', poseless: '', species: '', ticket: 0, busy: false, waiting: null, place, turn, figure: null, height: 1.6, scale: 1, reach: { top: 1.6, radius: 0.5 }, measure: [], grow: 0, at, hero };
       }
       stand.at = at;
       stand.hero = hero;
@@ -162,6 +165,7 @@ export class HeroScene {
     const poseless = JSON.stringify({ ...hero.spec, params: { ...params, pose: '' } });
     if (stand.figure && poseless === stand.poseless && isHumanoid(stand.figure) && params.pose) {
       (stand.figure as HumanoidFigure).setPose(params.pose as HumanoidFigure['look']['pose']);
+      stand.measure = [0.7, 1.4];
       stand.key = key;
       return;
     }
@@ -180,6 +184,7 @@ export class HeroScene {
       stand.figure = figure;
       stand.height = figure.height;
       stand.scale = shownScale(figure.height);
+      stand.reach = { top: figure.height, radius: figure.radius };
       figure.group.scale.multiplyScalar(stand.scale);
       stand.turn.add(figure.group);
       stand.key = key;
@@ -187,7 +192,10 @@ export class HeroScene {
       stand.species = params.species ?? hero.spec.builder;
       if (fresh || other) stand.grow = 0;
       figure.play('idle', { loop: true });
-      if (isHumanoid(figure) && !fresh) figure.settle();
+      if (isHumanoid(figure)) {
+        if (!fresh) figure.settle();
+        stand.measure = fresh ? [0.05, 1.2] : [0.05];
+      }
       this.onReady?.();
       this.stage.invalidate();
     } catch (error) {
@@ -326,6 +334,16 @@ export class HeroScene {
       stand.turn.position.y = 0.14 * (1 - pop);
       stand.turn.rotation.y = many ? -stand.at.x * 0.13 + Math.sin(time * 0.4 + stand.at.x) * 0.05 : this.angle;
       stand.figure?.update(delta, time);
+      // The camera makes room for what is held up, once the arms have arrived there.
+      if (stand.measure.length) {
+        stand.measure = stand.measure.map((wait) => wait - delta);
+        if (stand.measure[0]! <= 0 && stand.figure && isHumanoid(stand.figure)) {
+          stand.measure.shift();
+          const { top, radius } = stand.figure.reach();
+          const own = stand.figure.group.scale.y / stand.scale;
+          stand.reach = { top: top * own, radius: radius * own };
+        }
+      }
     }
 
     this.moveCamera(camera, delta, many);
@@ -367,9 +385,10 @@ export class HeroScene {
         wide = height * 0.75;
         lift = 0.35;
       } else {
-        aim.set(0, height * 0.5, 0);
-        tall = height * 1.22;
-        wide = MathUtils.clamp((figure?.radius ?? 0.5) * main.scale * 2.1, 1.05, 1.7);
+        const top = MathUtils.clamp(main.reach.top * main.scale, height, height * 1.5);
+        aim.set(0, top * 0.5, 0);
+        tall = top * 1.16;
+        wide = MathUtils.clamp(main.reach.radius * main.scale * 2.05, 1.05, 2);
         lift = 0.42;
       }
       if (this.zoom > 0) {

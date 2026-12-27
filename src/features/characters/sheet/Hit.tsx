@@ -2,7 +2,7 @@ import { HeartPulse, Swords } from 'lucide-react';
 import { useState } from 'react';
 import type { DamageHit } from '@/rules/types';
 import { Button, Checkbox, Field, NumberStepper, Popover, Segmented, toast } from '@/ui';
-import { statsOf, useSheet, vitalNow } from './state';
+import { mainVital, statsOf, useSheet, vitalNow } from './state';
 
 /** "I was hit for 9": says what that means in this game before anything changes. */
 export function HitButton() {
@@ -12,7 +12,7 @@ export function HitButton() {
   const [adjust, setAdjust] = useState<'full' | 'half' | 'double'>('full');
   const armour = sheet.vitals.find((vital) => /^armou?r/.test(vital.id));
   const [useArmour, setUseArmour] = useState(false);
-  const main = sheet.vitals.find((vital) => /^(hp|hit-?points|hearts|health)$/.test(vital.id)) ?? sheet.vitals[0];
+  const main = mainVital(sheet);
   if (!main) return null;
 
   const vitals = Object.fromEntries(sheet.vitals.map((vital) => [vital.id, vitalNow(character, vital)]));
