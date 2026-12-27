@@ -1,3 +1,4 @@
+import { adventuresFor } from '../adventures';
 import { GAMES } from '../games';
 import { OWN, SRD_521 } from '../licences';
 import { mergePacks } from '../shared/packs';
@@ -24,6 +25,7 @@ import { type PlainMonster, readMonster } from './monsters';
 import { conditionOf, magicItemOption, pageOption, type PlainMagicItem, type PlainPage, type PlainSpell, type PlainThing, spellOption } from './options';
 import { ALIGNMENTS, backgroundOptions, LANGUAGES_2024, LINEAGES_2024, type PlainSpecies, speciesOptions } from './people-2024';
 import { rows } from './raw';
+import { storyBinding } from './story';
 import { NAMES, tablesFor } from './tables';
 
 const GAME = 'dnd5e-2024';
@@ -82,6 +84,7 @@ function build(): RulesetData {
     guide: guide('2024', GAME),
     tables: tablesFor(GAME),
     names: NAMES,
+    adventures: adventuresFor(storyBinding('2024', GAME)),
   };
 }
 

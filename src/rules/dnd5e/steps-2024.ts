@@ -1,4 +1,4 @@
-import type { CreationStep, Field, PickField } from '../types';
+import type { CreationStep, Field, PickField, RuleOption } from '../types';
 import { dataOf, ids, picked, picks } from '../shared/creation';
 import { spec, group } from '../shared/roll';
 import { ABILITIES, type Ability, ABILITY_IDS, abilityName, POINT_COST, SKILLS, STANDARD_ARRAY } from './core';
@@ -289,12 +289,18 @@ export function abilityField(hero: Hero): Field {
 const extraPick = (hero: Hero, id: string, label: string, collection: string, help: string): PickField =>
   choose(id, label, collection, ids(hero.look.all(collection)), 99, { min: 0, optional: true, layout: 'list', help });
 
+/** A set with a weapon that this hero never learned to use is no good advice. */
+const usable = (hero: Hero, kit: RuleOption) => readItems(dataOf(kit, 'items', '')).every(([id]) => {
+  const weapon = hero.look.get('weapons', id);
+  return !weapon || trainedWith(hero, weapon);
+});
+
 export function equipmentFields(hero: Hero): Field[] {
   const { cls, past, look } = hero;
   const fields: Field[] = [];
   if (cls) {
     const kits = look.all('kits').filter((kit) => kit.parent === cls.id);
-    fields.push(choose('kit', 'What you start with', 'kits', ids(kits), 1, { layout: 'cards', help: 'Take a ready set. With gold only, choose your things below.', suggested: ids(kits.filter((kit) => dataOf(kit, 'items', ''))) }));
+    fields.push(choose('kit', 'What you start with', 'kits', ids(kits), 1, { layout: 'cards', help: 'Take a ready set. With gold only, choose your things below.', suggested: ids(kits.filter((kit) => dataOf(kit, 'items', '') && usable(hero, kit))) }));
   }
   if (past && dataOf(past, 'otherGold', 0)) fields.push(choose('background-kit', 'From your past', 'kits', ['background-things', 'background-gold'], 1, { layout: 'cards', suggested: ['background-things'] }));
   fields.push(
