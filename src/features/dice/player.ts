@@ -14,6 +14,8 @@ export interface RollScreen {
 const screens: RollScreen[] = [];
 const waiting: { result: RollResult; done: () => void }[] = [];
 const seen = new Map<string, Promise<void>>();
+/** Rolls that wait for their throw or are being thrown now. */
+const open = new Set<string>();
 let busy = false;
 
 /** A place that can show rolls. Returns a way to take it away again. */
@@ -29,11 +31,17 @@ export function addRollScreen(screen: RollScreen): () => void {
 
 /** Shows a roll once. Asking again for the same roll waits for the same throw. */
 export function playRoll(result: RollResult): Promise<void> {
+  return seen.get(result.id) ?? replayRoll(result);
+}
+
+/** Shows a roll, also when it was shown before. */
+export function replayRoll(result: RollResult): Promise<void> {
   const known = seen.get(result.id);
-  if (known) return known;
+  if (known && open.has(result.id)) return known;
+  open.add(result.id);
   const promise = new Promise<void>((done) => waiting.push({ result, done }));
   seen.set(result.id, promise);
-  if (seen.size > 400) seen.delete(seen.keys().next().value!);
+  if (seen.size > 600) seen.delete(seen.keys().next().value!);
   void work();
   return promise;
 }
@@ -60,6 +68,7 @@ async function work() {
       } catch (error) {
         console.error('A roll could not be shown', error);
       } finally {
+        open.delete(next.result.id);
         next.done();
       }
     }
