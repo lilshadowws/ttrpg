@@ -299,7 +299,7 @@ export function Workshop({ gameId, seat }: { gameId: string | null; seat: string
       <Panel ref={bottom} padded={false} className="cloth absolute right-[24.5rem] bottom-4 left-[11.75rem] z-10 min-[1700px]:left-[19.5rem] mx-auto grid max-w-[44rem] gap-3 bg-panel/92 p-3 shadow-pop max-lg:relative max-lg:inset-auto max-lg:order-2 max-lg:m-3 max-lg:mb-0">
         {part === 'dice' && <ScopePicker look={look} scopes={scopes} value={scope ? scope.id : 'all'} onChange={setScopeId} />}
         <div className="flex items-center gap-2">
-          <p className="mr-auto pl-1 text-sm text-soft">{doc.builtIn ? 'Comes with the app. Your changes make a copy.' : inUse ? 'In use. Every change is saved.' : 'Every change is saved.'}</p>
+          <p className="mr-auto pl-1 text-sm text-soft max-sm:hidden">{doc.builtIn ? 'Comes with the app. Your changes make a copy.' : inUse ? 'In use. Every change is saved.' : 'Every change is saved.'}</p>
           <Button icon={Dices} onClick={() => void throwDice()}>
             Throw
           </Button>
