@@ -1,5 +1,7 @@
+import { registerIntentResolver } from '../../session/engine';
 import type { Id, SessionAction, Slice } from '../../session/types';
 import { ALLOWED, refuse } from '../../session/types';
+import { cleanColor, cleanName } from '../protocol';
 
 /** What people say at the table. Works the same at one device and online. */
 export interface ChatMessage {
@@ -94,3 +96,30 @@ export const chatSlice: Slice<ChatState> = {
     return refuse('Only the game master can do this.');
   },
 };
+
+/**
+ * The authority writes the message down itself: with its own clock, because the clocks of the players differ, and
+ * without anything that does not belong there. A whisper to people who have left is refused. It must never become
+ * something that everyone can read.
+ */
+registerIntentResolver('chat/say', (action, state) => {
+  const { message } = action.payload as ChatActions['chat/say'];
+  const writer = state.participants[message.byId];
+  if (!writer) return refuse('You are not at this table.');
+  const whisper = message.to !== undefined;
+  const to = Array.isArray(message.to)
+    ? [...new Set(message.to)].filter((id) => id !== writer.id && state.participants[id])
+    : [];
+  if (whisper && to.length === 0) return refuse('This person is no longer at the table.');
+  const clean: ChatMessage = {
+    id: String(message.id || action.id).slice(0, 64),
+    at: action.at,
+    byId: writer.id,
+    name: cleanName(message.name, writer.name),
+    color: cleanColor(message.color, writer.color),
+    text: message.text.trim(),
+    kind: message.kind === 'act' || message.kind === 'story' ? message.kind : 'say',
+    ...(whisper && { to }),
+  };
+  return { type: 'chat/say', payload: { message: clean } };
+});

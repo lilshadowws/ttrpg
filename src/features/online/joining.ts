@@ -144,7 +144,12 @@ function sitDown(stay: Stay, connection: GuestConnection, backend: ClientBackend
   if (stay.visit.as === 'player') setPref('game', state.gameId);
   setBackend(backend);
   assets.setRemote(connection.fetchFile);
-  stay.stops.push(() => assets.setRemote(null), followTablePacks(backend));
+  stay.stops.push(
+    () => assets.setRemote(null),
+    followTablePacks(backend, async (id) =>
+      (await assets.has(id)) ? assets.get(id) : connection.fetchFile(id),
+    ),
+  );
   if (stay.visit.as === 'player') {
     const copies = keepHomeCopies(
       backend,

@@ -21,6 +21,7 @@ import type {
 import { canSee, gmOf, SPECTATOR } from '../session/visibility';
 import type { AssetId } from '../storage/assets';
 import { diff } from './delta';
+import { inspect, tidy } from './guard';
 import type { Bus } from './net/bus';
 import { realClock, type Clock } from './net/clock';
 import { answerCalls } from './net/contact';
@@ -478,7 +479,13 @@ export class HostBackend extends LocalBackend {
     if (handled.length > REMEMBERED) handled.shift();
     let result: DispatchResult;
     try {
-      result = await super.dispatch({ id, type, payload, actorId: viewer.id, at: Date.now() });
+      result = await super.dispatch({
+        id,
+        type,
+        payload: tidy(type, payload, this.getState()),
+        actorId: viewer.id,
+        at: Date.now(),
+      });
     } catch (error) {
       console.error(`"${type}" from ${guest.name} failed`, error);
       result = { ok: false, reason: 'The table could not do that.' };
@@ -490,7 +497,7 @@ export class HostBackend extends LocalBackend {
     }
   }
 
-  private judge(guest: Guest, type: string, payload: unknown): Verdict {
+  private judge(guest: Guest, type: string, payload: Record<string, unknown>): Verdict {
     if (guest.as === 'spectator') return { ok: false, reason: 'A shared screen can only watch.' };
     if (!guest.actions.take(this.clock.now()))
       return { ok: false, reason: 'That was too fast. Try again.' };
@@ -499,7 +506,7 @@ export class HostBackend extends LocalBackend {
     }
     if (JSON.stringify(payload).length > ACTION_LIMIT)
       return { ok: false, reason: 'This is too large to send.' };
-    return { ok: true };
+    return inspect(type, payload, this.getState());
   }
 
   private finish(guest: Guest, id: Id): void {

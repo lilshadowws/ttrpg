@@ -1,5 +1,13 @@
 import { registerIntentResolver, sliceOf } from '../../session/engine';
-import type { Id, SessionAction, Slice, Verdict, Viewer, Visibility } from '../../session/types';
+import type {
+  Id,
+  SessionAction,
+  SessionState,
+  Slice,
+  Verdict,
+  Viewer,
+  Visibility,
+} from '../../session/types';
 import { ALLOWED, refuse } from '../../session/types';
 import { canSee } from '../../session/visibility';
 import type { AssetId } from '../../storage/assets';
@@ -37,6 +45,8 @@ export interface RoomState {
   handouts: Record<Id, Handout>;
   /** The handout that is held up right now. `turn` counts up, so the same one can be shown twice. */
   showing: { id: Id; turn: number } | null;
+  /** Who would like to say or do something, by participant, with the time they raised their hand. */
+  hands: Record<Id, number>;
 }
 
 export interface RoomActions {
@@ -49,6 +59,8 @@ export interface RoomActions {
   'room/removeHandout': { id: Id };
   /** Puts a handout in front of everyone who may see it. null puts it away. */
   'room/show': { id: Id | null };
+  /** Raises or lowers a hand. Without an id it is the hand of whoever does it. */
+  'room/hand': { up: boolean; id?: Id };
 }
 
 declare module '@/core/session/types' {
@@ -71,8 +83,9 @@ export const roomSlice: Slice<RoomState> = {
     packs: {},
     handouts: {},
     showing: null,
+    hands: {},
   }),
-  reduce(slice, action) {
+  reduce(slice, action, state) {
     const known = action as {
       [T in keyof RoomActions]: SessionAction<T, RoomActions[T]>;
     }[keyof RoomActions];
@@ -118,8 +131,14 @@ export const roomSlice: Slice<RoomState> = {
         if (!slice.handouts[id]) return slice;
         return { ...slice, showing: { id, turn: (slice.showing?.turn ?? 0) + 1 } };
       }
+      case 'room/hand': {
+        const { up, id = action.actorId } = known.payload;
+        if (!up) return lower(slice, id);
+        if (slice.hands?.[id] || !state.participants[id]) return slice;
+        return { ...slice, hands: { ...slice.hands, [id]: action.at } };
+      }
       default:
-        return slice;
+        return lower(slice, whoHadTheirWish(action, state));
     }
   },
   redact(slice, viewer) {
@@ -145,6 +164,10 @@ export const roomSlice: Slice<RoomState> = {
       return mayTake(id, actor, slice, sliceOf(state, 'characters')[id]?.ownerId);
     }
     if (actor.role === 'gm') return ALLOWED;
+    if (action.type === 'room/hand') {
+      const { id = actor.id } = action.payload as RoomActions['room/hand'];
+      return id === actor.id ? ALLOWED : refuse('You can only raise your own hand.');
+    }
     if (action.type === 'room/sharePack') {
       const { pack } = action.payload as RoomActions['room/sharePack'];
       const known = slice.packs[pack.id];
@@ -157,6 +180,21 @@ export const roomSlice: Slice<RoomState> = {
     return refuse('Only the game master decides this.');
   },
 };
+
+function lower(slice: RoomState, id: Id | null | undefined): RoomState {
+  // Tables that were saved before hands existed have none.
+  if (!id || !slice.hands?.[id]) return slice;
+  const { [id]: _lowered, ...hands } = slice.hands;
+  return { ...slice, hands };
+}
+
+/** Whoever gets the spotlight, or leaves, no longer needs a raised hand. */
+function whoHadTheirWish(action: SessionAction, state: SessionState): Id | null | undefined {
+  const { id } = action.payload as { id?: Id | null };
+  if (action.type === 'session/removeParticipant') return id;
+  if (action.type !== 'turns/focus') return null;
+  return sliceOf(state, 'turns').order.find((entry) => entry.id === id)?.playerId;
+}
 
 function mayTake(
   id: Id,

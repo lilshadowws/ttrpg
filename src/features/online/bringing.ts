@@ -1,6 +1,7 @@
 import { getBackend, refuse, type Verdict } from '@/core/session';
 import { sliceOf } from '@/core/session/engine';
 import type { SessionBackend } from '@/core/session/types';
+import { putAsset } from '@/core/storage';
 import type { Character } from '@/core/types/character';
 
 /** How a character gets to the table, and who plays it. Works the same at one device and online. */
@@ -24,11 +25,25 @@ async function makeMain(
   });
 }
 
+/** Pictures travel on their own, so that a change to the character stays small. */
+async function withPictureAside(character: Character): Promise<Character> {
+  if (!character.portrait?.startsWith('data:')) return character;
+  try {
+    const blob = await (await fetch(character.portrait)).blob();
+    return { ...character, portrait: await putAsset(blob) };
+  } catch (error) {
+    console.error('The picture of this character could not be read', error);
+    const { portrait: _unreadable, ...rest } = character;
+    return rest;
+  }
+}
+
 /** Brings a character from the library of this device to the open table, for this person or for someone beside them. */
-export async function bringCharacter(character: Character, ownerId?: string): Promise<Verdict> {
+export async function bringCharacter(saved: Character, ownerId?: string): Promise<Verdict> {
   const backend = getBackend();
   if (!backend) return refuse('You are not at a table.');
   const owner = ownerId ?? backend.getViewer().id;
+  const character = await withPictureAside(saved);
   if (backend.kind === 'client') {
     try {
       const { sharePacksFor } = await import('./packs');
