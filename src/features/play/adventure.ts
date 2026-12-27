@@ -1,5 +1,6 @@
-import { dispatch, useSlice, type SessionState } from '@/core/session';
+import { dispatch, getSession, together, useSlice, type SessionState } from '@/core/session';
 import { sliceOf } from '@/core/session/engine';
+import { addFoes, findBoards, putOnTable } from '@/features/board';
 import type { Adventure, Ruleset, Scene } from '@/rules/types';
 
 /** Where the table is in a ready adventure. Only the game master's device knows it. */
@@ -7,6 +8,8 @@ export interface Running {
   id: string;
   scene: string;
   done: string[];
+  /** The board that was put on the table for a scene, by the id of the scene. */
+  boards?: Record<string, string>;
 }
 
 const KEY = 'adventure';
@@ -18,20 +21,49 @@ export function useRunning(): Running | null {
   return isRunning(value) ? value : null;
 }
 
-const save = (running: Running | null) => void dispatch({ type: 'gm/extra', payload: { key: KEY, value: running } });
+const save = (running: Running | null) => dispatch({ type: 'gm/extra', payload: { key: KEY, value: running } });
 
 /** Where every adventure begins. */
 export const firstStep = (adventure: Adventure): Running => ({ id: adventure.id, scene: adventure.scenes[0]?.id ?? '', done: [] });
 
-export const startAdventure = (adventure: Adventure) => save(firstStep(adventure));
+export const startAdventure = (adventure: Adventure) => void save(firstStep(adventure));
 
-export const stopAdventure = () => save(null);
+export const stopAdventure = () => void save(null);
 
 /** Goes to another scene. The one before it counts as played. */
 export function goToScene(running: Running, scene: string) {
   if (scene === running.scene) return;
-  save({ ...running, scene, done: [...new Set([...running.done, running.scene])].filter((id) => id !== scene) });
+  void save({ ...running, scene, done: [...new Set([...running.done, running.scene])].filter((id) => id !== scene) });
 }
+
+/**
+ * Puts a fitting board on the table for a scene, with its foes where only the game master sees them. The second time
+ * it brings back the same board, as it was left.
+ */
+export async function setTheScene(running: Running, scene: Scene, ruleset: Ruleset, heroes: number): Promise<string | null> {
+  const encounter = sliceOf(getSession()!, 'encounter');
+  const before = running.boards?.[scene.id];
+  if (before && encounter.scenes[before]) {
+    await dispatch({ type: 'encounter/showScene', payload: { id: before } });
+    return encounter.scenes[before].name;
+  }
+  const [best] = await findBoards(ruleset.meta.id, scene.boardTags, 1);
+  if (!best) return null;
+  await together(async () => {
+    const id = await putOnTable(best.make(), { ruleset });
+    if (!id) return;
+    if (scene.foes.length) await placeFoes(scene, ruleset, heroes);
+    await save({ ...running, boards: { ...running.boards, [scene.id]: id } });
+  });
+  return best.name;
+}
+
+/** Everyone who stands in the way in this scene, hidden from the players at first. */
+export const placeFoes = (scene: Scene, ruleset: Ruleset, heroes: number) =>
+  addFoes(
+    scene.foes.map((foe) => ({ entity: foe.entity, count: foeCount(foe, heroes) })),
+    { hidden: true, ruleset },
+  );
 
 export const adventureOf = (ruleset: Ruleset, running: Running | null) => ruleset.adventures?.find((one) => one.id === running?.id);
 

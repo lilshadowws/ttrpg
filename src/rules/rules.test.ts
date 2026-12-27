@@ -205,6 +205,49 @@ describe.each(SETS)('$name', ({ id, load }) => {
     }
   });
 
+  it('has adventures that can be played from beginning to end', async () => {
+    const rules = await load();
+    const sheet = rules.derive(rules.quickBuild(picker(3)));
+    const known = new Set([...sheet.traits, ...sheet.skills].map((entry) => entry.id));
+    const foes = new Map(rules.entities.map((entity) => [entity.id, entity]));
+    for (const adventure of rules.adventures ?? []) {
+      const where = `${id}: ${adventure.id}`;
+      expect(JSON.stringify(adventure), where).not.toMatch(/[{][a-z]+[}]|undefined|TODO|—/);
+      const scenes = new Set(adventure.scenes.map((scene) => scene.id));
+      expect(scenes.size, where).toBe(adventure.scenes.length);
+      const reached = new Set([adventure.scenes[0].id]);
+      for (const scene of adventure.scenes) {
+        // Scenes stand in the order in which they are reached, so nobody gets stuck.
+        expect(reached.has(scene.id), `${where}: ${scene.id} is never reached`).toBe(true);
+        for (const { scene: next } of scene.next) {
+          expect(scenes.has(next), `${where}: ${next}`).toBe(true);
+          reached.add(next);
+        }
+        for (const check of scene.checks) {
+          checkSpec(check.roll, `${where}: ${check.label}`);
+          expect(rules.rollTypes.map((type) => type.id), `${where}: ${check.label}`).toContain(check.roll.rollType);
+          if (check.trait) expect(known.has(check.trait), `${where}: ${check.label} needs ${check.trait}`).toBe(true);
+          expect(check.success && check.failure && check.when, `${where}: ${check.label}`).toBeTruthy();
+        }
+        const group = scene.foes.flatMap((foe) => {
+          const entity = foes.get(foe.entity);
+          expect(entity, `${where}: ${foe.entity}`).toBeDefined();
+          return entity ? Array.from({ length: foe.count + (foe.perHero ? Math.round(4 / foe.perHero) : 0) }, () => entity) : [];
+        });
+        if (group.length && rules.encounter) {
+          const rating = rules.encounter([1, 2, 3, 4].map(() => ({ level: adventure.level })), group);
+          expect(rating.ratio, `${where}: ${scene.id} is ${rating.label}, ${rating.points} of ${rating.budget}`).toBeGreaterThan(0.2);
+          expect(rating.ratio, `${where}: ${scene.id} is ${rating.label}, ${rating.points} of ${rating.budget}`).toBeLessThan(1.7);
+        }
+      }
+      expect(new Set(adventure.heroes.map((hero) => hero.id)).size, where).toBe(adventure.heroes.length);
+      for (const hero of adventure.heroes) {
+        expect(rules.check(hero.choices).filter((problem) => problem.severity !== 'warning'), `${where}: ${hero.id}`).toEqual([]);
+        checkSheet(rules, hero.choices, `${where}: ${hero.id}`);
+      }
+    }
+  });
+
   it('knows what a hit does', async () => {
     const rules = await load();
     for (const entity of rules.entities.slice(0, 40)) {

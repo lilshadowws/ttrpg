@@ -1,3 +1,4 @@
+import { adventuresFor } from '../adventures';
 import { GAMES } from '../games';
 import { OWN, TWILIGHT_SWORD } from '../licences';
 import { mergePacks } from '../shared/packs';
@@ -12,6 +13,7 @@ import { option } from './make';
 import { ANIMALS, KIN, ORIGINS, WAYS } from './people';
 import { readPlaces } from './places';
 import { ABILITIES, ROLL_TYPES } from './rolls';
+import { STORY } from './story';
 import { NAMES, TABLES } from './tables';
 
 const meta = GAMES.find((game) => game.id === 'twilight-sword')!;
@@ -69,6 +71,7 @@ export const TWILIGHT_SWORD_DATA: RulesetData = {
   guide: GUIDE,
   tables: TABLES,
   names: NAMES,
+  adventures: adventuresFor(STORY),
 };
 
 export default function load(packs: ContentPack[]) {

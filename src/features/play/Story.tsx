@@ -1,13 +1,14 @@
-import { Check, Dices, MapPin, MoreHorizontal, NotebookPen, Play, ScrollText, Swords, X } from 'lucide-react';
+import { Check, Dices, LibraryBig, MapPin, MapPlus, MoreHorizontal, NotebookPen, Play, ScrollText, Swords, X } from 'lucide-react';
 import { useState } from 'react';
 import { requestSpec } from '@/core/dice';
 import { newId } from '@/core/ids';
 import { dispatch, useSession } from '@/core/session';
 import { sliceOf } from '@/core/session/engine';
 import type { Character } from '@/core/types/character';
+import { openBoardPicker, useHasBoard } from '@/features/board';
 import type { Adventure, Scene } from '@/rules/types';
 import { Badge, Button, confirm, Dialog, Disclosure, Markdown, Menu, toast, type MenuItem } from '@/ui';
-import { adventureOf, foeCount, goToScene, heroCount, SCENE_KIND, startAdventure, stopAdventure, useRunning, type Running } from './adventure';
+import { adventureOf, foeCount, goToScene, heroCount, placeFoes, SCENE_KIND, setTheScene, startAdventure, stopAdventure, useRunning, type Running } from './adventure';
 import { useTable } from './context';
 import { addToNotes } from './journal';
 import { Notes } from './Notes';
@@ -186,6 +187,8 @@ function Chapter({ adventure, running }: { adventure: Adventure; running: Runnin
       {first && adventure.opening && <Aloud title="Before the first scene" text={adventure.opening} onShare={read} />}
       <Aloud title="Read aloud" text={scene.readAloud} onShare={read} />
 
+      <Place scene={scene} running={running} />
+
       <Markdown small className="mt-4">
         {scene.notes}
       </Markdown>
@@ -232,6 +235,40 @@ function Chapter({ adventure, running }: { adventure: Adventure; running: Runnin
       </div>
       {cover && <Cover adventure={adventure} running onClose={() => setCover(false)} />}
     </section>
+  );
+}
+
+/** Where the scene happens: one press puts a fitting board and everyone in it on the table. */
+function Place({ scene, running }: { scene: Scene; running: Running }) {
+  const { ruleset } = useTable();
+  const session = useSession()!;
+  const encounter = sliceOf(session, 'encounter');
+  const [busy, setBusy] = useState(false);
+  const mine = running.boards?.[scene.id];
+  const made = mine ? encounter.scenes[mine] : undefined;
+  if (made && encounter.activeId === made.id) return null;
+  const set = async () => {
+    setBusy(true);
+    try {
+      const name = await setTheScene(running, scene, ruleset, heroCount(session));
+      if (name) toast({ text: `${name} is on the table.${!made && scene.foes.length ? ' Only you see who waits there.' : ''}`, tone: 'good' });
+    } catch (error) {
+      toast({ text: error instanceof Error ? error.message : 'The board could not be set up.', tone: 'bad' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-4 flex flex-wrap gap-2">
+      <Button variant="primary" icon={MapPlus} disabled={busy} onClick={() => void set()}>
+        {busy ? 'Setting up' : made ? 'Back to its board' : 'Set up the board'}
+      </Button>
+      {!made && (
+        <Button icon={LibraryBig} onClick={() => openBoardPicker({ tags: scene.boardTags })}>
+          Choose one
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -290,11 +327,23 @@ function Foes({ scene }: { scene: Scene }) {
   const { ruleset } = useTable();
   const session = useSession()!;
   const heroes = heroCount(session);
+  const board = useHasBoard();
+  const place = async () => {
+    const placed = await placeFoes(scene, ruleset, heroes);
+    toast(placed.length ? { text: 'They are on the board. Only you see them.', tone: 'good' } : { text: 'There is no room for them on this board.', tone: 'bad' });
+  };
   return (
     <div className="mt-5">
-      <h4 className="flex items-center gap-2 font-semibold">
-        <Swords size={17} /> Who stands in the way
-      </h4>
+      <div className="flex items-center gap-2">
+        <h4 className="flex flex-1 items-center gap-2 font-semibold">
+          <Swords size={17} /> Who stands in the way
+        </h4>
+        {board && (
+          <Button size="sm" onClick={() => void place()}>
+            Put on the board
+          </Button>
+        )}
+      </div>
       <ul className="mt-2 grid gap-1.5">
         {scene.foes.map((foe) => {
           const entity = ruleset.entities.find((one) => one.id === foe.entity);

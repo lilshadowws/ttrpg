@@ -29,6 +29,8 @@ export class HeightField {
   readonly floor: number;
   /** Level of the liquid over each cell, or -Infinity. */
   readonly liquid: Float32Array;
+  /** Highest ground on the board. */
+  readonly top: number;
   readonly board: Board;
 
   constructor(board: Board) {
@@ -45,6 +47,7 @@ export class HeightField {
     const laid = new Uint8Array(n);
     const bumps = new Float32Array(n);
     let lowest = Infinity;
+    let highest = -Infinity;
     let hollow = false;
     for (let i = 0; i < n; i++) {
       const terrain = terrainByCode(ground[i]);
@@ -62,7 +65,9 @@ export class HeightField {
       laid[i] = terrain.laid ? 1 : 0;
       bumps[i] = groundLayer(terrain).bumps ?? 0;
       lowest = Math.min(lowest, own[i]);
+      highest = Math.max(highest, base);
     }
+    this.top = highest === -Infinity ? 0 : highest;
     this.floor = (lowest === Infinity ? 0 : lowest) - (hollow ? 1.8 : 0.95);
 
     const joined = (a: number, b: number) =>
@@ -173,6 +178,13 @@ export class HeightField {
       if (propCovers(deck.prop, deck.def, p, 0.05)) y = Math.max(y, deck.top);
     }
     return y;
+  }
+
+  /** What the pointer meets first at a place: the ground, or the water over it. */
+  cover(x: number, z: number): number {
+    const cx = Math.min(this.width - 1, Math.max(0, Math.floor(x)));
+    const cz = Math.min(this.depth - 1, Math.max(0, Math.floor(z)));
+    return Math.max(this.at(x, z), this.liquid[cz * this.width + cx]);
   }
 
   /** Level height of a cell, without slopes. */

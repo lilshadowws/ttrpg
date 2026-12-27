@@ -1,0 +1,32 @@
+/** Every prop on a board, built from rules and a seed. One model serves all copies of the same kind and version. */
+
+import { modelOf, type Kit, type Model } from './kit';
+import { nature } from './nature';
+
+export type { Flame, Kit, Model, Part } from './kit';
+export { propMaterial, type PropMaterial } from './materials';
+
+export interface PropModel {
+  /** How many different ones there are. Default 1. */
+  versions?: number;
+  /** Darkens the foot up to this height. Default 0.4. */
+  shadeTo?: number;
+  draw: (k: Kit) => void;
+}
+
+const MODELS: Record<string, PropModel> = { ...nature };
+
+const FALLBACK: PropModel = {
+  draw: (k) => k.box('plank', 0.55, 0.5, 0.55, 0, 0, 0),
+};
+
+export const hasPropModel = (kind: string) => kind in MODELS;
+
+/** Models look alike for the same kind, version and state, so they are made once. */
+export function propModel(kind: string, seed: number, state?: string): { key: string; model: Model } {
+  const def = MODELS[kind] ?? FALLBACK;
+  const versions = def.versions ?? 1;
+  const version = versions > 1 ? Math.abs(Math.floor(seed)) % versions : 0;
+  const key = `prop|${kind}|${version}|${state ?? ''}`;
+  return { key, model: modelOf(key, version * 131 + 7, def.draw, { state, shadeTo: def.shadeTo ?? 0.4 }) };
+}

@@ -1,4 +1,4 @@
-import { BedDouble, BookOpenText, Crown, MapPlus, MonitorUp, NotebookPen, ScrollText, UserPlus, UsersRound, UserRound } from 'lucide-react';
+import { BedDouble, BookOpenText, Crown, Map as MapIcon, MapPlus, MonitorUp, NotebookPen, ScrollText, UserPlus, UsersRound, UserRound } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useActiveGameId, useRuleset } from '@/core/game';
 import { loadDice, prepareDice } from '@/core/dice';
@@ -7,6 +7,7 @@ import { sliceOf } from '@/core/session/engine';
 import { onSessionTab, openSessionTab, useSessionTab, useShellSlot, type ShellPart } from '@/core/shell';
 import { usePref } from '@/core/storage';
 import type { Character } from '@/core/types/character';
+import { BoardStage, EncounterPanel, openBoardPicker, useHasBoard } from '@/features/board';
 import { TableScene, type TableFigure } from '@/features/home/TableScene';
 import { hostOnline, openSecondWindow, PickCharacter } from '@/features/online';
 import { moodForGame } from '@/three';
@@ -140,7 +141,12 @@ export function Table() {
 
 /** The board, or the bare table with the party on it while there is no board. */
 function Middle() {
-  return <BareTable />;
+  if (!useHasBoard()) return <BareTable />;
+  return (
+    <Suspense fallback={<Spinner label="Setting up the board" className="absolute inset-0 m-auto h-fit w-fit" />}>
+      <BoardStage />
+    </Suspense>
+  );
 }
 
 function BareTable() {
@@ -160,7 +166,7 @@ function BareTable() {
             {isGm ? 'Put a board on it, or play without one and let everyone imagine the place.' : 'The game master has not put a board on it yet.'}
           </p>
           {isGm && (
-            <Button variant="primary" size="lg" className="mt-5" icon={MapPlus} disabled>
+            <Button variant="primary" size="lg" className="mt-5" icon={MapPlus} onClick={() => openBoardPicker()}>
               Put a board on the table
             </Button>
           )}
@@ -175,6 +181,7 @@ const SHEET: ShellPart = { id: 'sheet', label: 'Sheet', icon: UserRound, compone
 const LOG: ShellPart = { id: 'log', label: 'Log', icon: ScrollText, component: LogPanel };
 const NOTES: ShellPart = { id: NOTES_TAB, label: 'Notes', icon: NotebookPen, component: JournalPanel, useCount: useNewPages };
 const RULES: ShellPart = { id: 'rules', label: 'Rules', icon: BookOpenText, component: RulesPanel };
+const BOARD: ShellPart = { id: 'board', label: 'Board', icon: MapIcon, component: EncounterPanel };
 const SECRET: ShellPart = { id: 'gm', label: 'Secret', icon: Crown, component: GmPanel };
 
 function SheetPanel() {
@@ -219,7 +226,7 @@ function SidePanel() {
   const slots = useShellSlot('session');
   // Online there is a chat, and it holds the log too.
   const chat = slots.some((slot) => slot.id === 'chat');
-  const own = [PARTY, SHEET, ...(chat ? [] : [LOG]), NOTES, RULES, ...(isGm ? [SECRET] : [])];
+  const own = [PARTY, SHEET, ...(chat ? [] : [LOG]), NOTES, RULES, ...(isGm ? [BOARD, SECRET] : [])];
   const panels = [...own, ...slots];
   const open = panels.find((panel) => panel.id === tab) ?? panels[0]!;
   const Content = open.component;

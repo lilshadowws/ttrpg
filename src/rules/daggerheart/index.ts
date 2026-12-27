@@ -1,12 +1,15 @@
 import type { ContentPack, RulesetData } from '../types';
 import { OWN } from '../licences';
+import { adventuresFor } from '../adventures';
 import { GAMES } from '../games';
 import { mergePacks } from '../shared/packs';
 import { createDaggerheart } from './engine';
+import { OWN_FOES } from './foes';
 import { GUIDE } from './guide';
 import { ANCESTRIES, CLASSES, COMMUNITIES, DOMAINS, SUBCLASSES, TRANSFORMATIONS } from './names';
 import { ADVANCEMENTS, CONDITIONS, DAMAGE_TYPES, DIE_OPTIONS, EXPERIENCE_SLOTS, PLAY, RANGE_OPTIONS, TRAIT_OPTIONS } from './play';
 import { ROLL_TYPES } from './rolls';
+import { STORY } from './story';
 
 const meta = GAMES.find((game) => game.id === 'daggerheart')!;
 
@@ -48,12 +51,13 @@ export const DAGGERHEART_DATA: RulesetData = {
     dice: DIE_OPTIONS,
     'damage-types': DAMAGE_TYPES,
   },
-  entities: [],
+  entities: OWN_FOES,
   environments: [],
   conditions: CONDITIONS,
   rollTypes: ROLL_TYPES,
   play: PLAY,
   guide: GUIDE,
+  adventures: adventuresFor(STORY),
   needsPack: true,
 };
 
