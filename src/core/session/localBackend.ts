@@ -34,6 +34,9 @@ export class LocalBackend implements SessionBackend {
   private viewer: Viewer;
   private readonly persist: boolean;
   private past: SessionState[] = [];
+  /** How many `together` calls are running, and whether their starting point is saved. */
+  private joined = 0;
+  private marked = false;
   private listeners = new Set<() => void>();
   private eventListeners = new Set<(event: SessionEvent) => void>();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -76,10 +79,21 @@ export class LocalBackend implements SessionBackend {
   async dispatch(input: ActionInput): Promise<DispatchResult> {
     const { state, verdict } = applyAction(this.state, completeAction(input, this.viewer.id));
     if (state !== this.state) {
-      this.past = [...this.past.slice(1 - UNDO_LIMIT), this.state];
+      if (!this.joined || !this.marked) this.past = [...this.past.slice(1 - UNDO_LIMIT), this.state];
+      this.marked = this.joined > 0;
       this.setState(state);
     }
     return verdict;
+  }
+
+  /** Everything that changes while `run` works is one step for undo. */
+  async together<T>(run: () => Promise<T>): Promise<T> {
+    if (this.joined++ === 0) this.marked = false;
+    try {
+      return await run();
+    } finally {
+      if (--this.joined === 0) this.marked = false;
+    }
   }
 
   /** Replaces the state and tells everyone. The host uses it for changes that come from outside. */

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { Suspense, use, useMemo } from 'react';
 import type { IconType } from 'react-icons';
 import { GiGraduateCap, GiMeeple, GiRollingDices, GiRoundTable, GiTreasureMap } from 'react-icons/gi';
 import { Link } from 'react-router';
@@ -10,6 +10,7 @@ import type { Character } from '@/core/types/character';
 import type { GameMeta } from '@/rules/types';
 import { moodForGame } from '@/three';
 import { ago, LinkButton, Page, PageHeader, SectionTitle } from '@/ui';
+import { sampleParty } from './samples';
 import { TableScene, type TableFigure } from './TableScene';
 
 export default function HomePage() {
@@ -28,6 +29,15 @@ export default function HomePage() {
 }
 
 type SavedBoard = StoredDoc & { thumbnail?: string };
+
+const samples = new Map<string, Promise<TableFigure[]>>();
+
+/** The own heroes on the table, or an example party while there are none. */
+function Party({ game, own }: { game: GameMeta; own: TableFigure[] }) {
+  if (!own.length && !samples.has(game.id)) samples.set(game.id, sampleParty(game.id).catch(() => []));
+  const figures = own.length ? own : use(samples.get(game.id)!);
+  return <TableScene game={game} figures={figures} mood={moodForGame(game.id)} className="!absolute inset-0 animate-[fade_0.8s_both]" />;
+}
 
 function GameHome({ game }: { game: GameMeta }) {
   const characters = useCollection<Character>('characters');
@@ -49,7 +59,11 @@ function GameHome({ game }: { game: GameMeta }) {
   return (
     <>
       <section className="relative h-[min(62vh,40rem)] min-h-104">
-        {ready && <TableScene game={game} figures={figures} mood={moodForGame(game.id)} className="!absolute inset-0 animate-[fade_0.8s_both]" />}
+        {ready && (
+          <Suspense>
+            <Party game={game} own={figures} />
+          </Suspense>
+        )}
         <div className="absolute inset-0 bg-linear-to-r from-table via-table/55 via-35% to-transparent to-65%" />
         <div className="absolute inset-x-0 bottom-0 h-28 bg-linear-to-t from-table to-transparent" />
         <div className="relative flex h-full max-w-3xl flex-col justify-end px-5 pb-10 md:px-10">

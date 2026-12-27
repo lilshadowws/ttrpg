@@ -65,6 +65,24 @@ export async function dispatch(action: KnownAction): Promise<DispatchResult> {
   return backend.dispatch(action);
 }
 
+/**
+ * Several changes that belong together, such as a rest for the whole party. They are one step for undo.
+ * Resolves to a function that takes them back, or null where this device can't undo. The function returns false
+ * when other things have happened since.
+ */
+export async function together(run: () => Promise<unknown>): Promise<(() => boolean) | null> {
+  const at = backend;
+  if (!at?.together || !at.undo) {
+    await run();
+    return null;
+  }
+  const before = at.getState().rev;
+  await at.together(run);
+  const after = at.getState().rev;
+  if (after === before) return null;
+  return () => backend === at && at.getState().rev === after && at.undo!();
+}
+
 /** Would this be allowed now? For disabling buttons. */
 export function allowed(action: KnownAction): Verdict {
   if (!backend) return refuse('No session is open.');

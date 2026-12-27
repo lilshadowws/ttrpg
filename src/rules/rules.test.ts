@@ -8,6 +8,8 @@ const ARCHETYPES = new Set(
   'humanoid giant skeleton ghost winged-humanoid quadruped hoofed dragon dinosaur serpent worm avian insect spider crab aquatic tentacled ooze cube plant tree elemental construct swarm centaur orb object'.split(' '),
 );
 
+const REFRESH = new Set(['rest', 'short rest', 'long rest', 'scene', 'session', 'day', 'dawn']);
+
 const picker = (seed: number) => {
   const random = seeded(seed);
   return (n: number) => Math.floor(random() * n);
@@ -57,6 +59,24 @@ function checkSheet(rules: Ruleset, choices: Choices, where: string) {
   for (const power of sheet.powers) {
     const all = known(power.collection);
     for (const id of power.ids) expect(all.has(id), `${where}: ${id} in ${power.collection}`).toBe(true);
+    for (const [id, rolls] of Object.entries(power.rolls ?? {})) for (const spec of rolls) checkSpec(spec, `${where}: ${id}`);
+  }
+  // A rest has to know what it gives back, so the words have to be the ones that rests use.
+  for (const vital of sheet.vitals) if (vital.recovers) expect(REFRESH.has(vital.recovers), `${where}: ${vital.id} recovers after "${vital.recovers}"`).toBe(true);
+  for (const feature of sheet.features) {
+    if (feature.uses) expect(REFRESH.has(feature.uses.per), `${where}: ${feature.id} per "${feature.uses.per}"`).toBe(true);
+    if (feature.roll) checkSpec(feature.roll, `${where}: ${feature.id}`);
+  }
+  const vitals = new Set(sheet.vitals.map((vital) => vital.id));
+  for (const [rest, { moves }] of Object.entries(sheet.restMoves ?? {})) {
+    expect(rules.play.rests.some((entry) => entry.id === rest), `${where}: rest ${rest}`).toBe(true);
+    for (const move of moves) {
+      for (const { vital, amount } of move.gives) {
+        expect(vitals.has(vital), `${where}: ${move.id} gives ${vital}`).toBe(true);
+        if (typeof amount === 'object') checkSpec(amount, `${where}: ${move.id}`);
+      }
+      if (move.cost) expect(vitals.has(move.cost.vital), `${where}: ${move.id} costs ${move.cost.vital}`).toBe(true);
+    }
   }
   return sheet;
 }
@@ -93,6 +113,32 @@ describe.each(SETS)('$name', ({ id, load }) => {
       }
     }
     for (const def of rules.collectionDefs) if (!rules.needsPack) expect(rules.collections[def.id]?.length, def.id).toBeGreaterThan(0);
+  });
+
+  it('explains itself without gaps', async () => {
+    const rules = await load();
+    for (const rest of rules.play.rests) for (const word of rest.restores) expect(REFRESH.has(word), `${rest.id}: ${word}`).toBe(true);
+    expect(new Set((rules.tables ?? []).map((table) => table.id)).size).toBe(rules.tables?.length ?? 0);
+    for (const table of rules.tables ?? []) {
+      checkSpec(table.roll, table.id);
+      // Every result of the dice has exactly one row.
+      const lowest = table.roll.dice.reduce((sum, dice) => sum + dice.count, 0);
+      const highest = table.roll.dice.reduce((sum, dice) => sum + dice.count * dice.sides, 0);
+      let next = lowest;
+      for (const row of table.rows) {
+        expect(row.from, `${table.id}: ${row.text}`).toBe(next);
+        expect(row.text.trim(), table.id).not.toBe('');
+        next = row.to + 1;
+      }
+      expect(next, `${table.id}: last row`).toBe(highest + 1);
+    }
+    for (const list of rules.names ?? []) {
+      expect(list.first.length, list.id).toBeGreaterThan(9);
+      expect(new Set(list.first).size, list.id).toBe(list.first.length);
+    }
+    // Words of the interface are plain: no long dashes.
+    const written = JSON.stringify([rules.play, rules.guide, rules.conditions, rules.tables ?? [], rules.meta]);
+    expect(written).not.toMatch(/—|undefined|\bTODO\b/);
   });
 
   it('has creatures that can stand on a board and fight', async () => {

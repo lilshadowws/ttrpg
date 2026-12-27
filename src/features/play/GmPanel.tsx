@@ -1,19 +1,25 @@
 import { EyeOff, Hourglass } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { requestRoll } from '@/core/dice';
-import { dispatch, useSession, useSlice } from '@/core/session';
+import { useSession } from '@/core/session';
 import { sliceOf } from '@/core/session/engine';
-import { Button, Checkbox, Disclosure, Markdown, Segmented, TextArea, TextInput } from '@/ui';
+import { usePref } from '@/core/storage';
+import { Button, Checkbox, EmptyState, Markdown, Segmented, TextInput, type Choice } from '@/ui';
 import { useTable } from './context';
 import { ClockDialog } from './Counters';
+import { Ideas } from './Ideas';
 import { PanelTitle, Portrait } from './parts';
+import { Story } from './Story';
 
-/** The game master's side of the screen: notes, secret rolls and everyone's numbers. Players never receive any of it. */
+/** The game master's side of the screen: the story, ideas, secret rolls and everyone's numbers. Players never receive any of it. */
 export function GmPanel() {
   const { ruleset } = useTable();
   const [clock, setClock] = useState(false);
+  const [saved, setPart] = usePref<Part>('play.gmPart', 'story');
+  const parts = PARTS.filter(({ value }) => value !== 'ideas' || ruleset.tables?.length || ruleset.names?.length);
+  const part = parts.some(({ value }) => value === saved) ? saved : 'story';
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-5">
       <PanelTitle
         action={
           <Button size="sm" icon={Hourglass} onClick={() => setClock(true)}>
@@ -24,23 +30,31 @@ export function GmPanel() {
         {ruleset.meta.gameMasterTitle}
       </PanelTitle>
       <SecretRoll />
-      <Notes />
-      <AtAGlance />
-      {ruleset.guide.gameMasterTips.length > 0 && (
-        <Disclosure title="Tips for running the game">
-          <ul className="grid list-disc gap-2 pl-4 marker:text-faint">
-            {ruleset.guide.gameMasterTips.map((tip) => (
-              <li key={tip}>
-                <Markdown small>{tip}</Markdown>
-              </li>
-            ))}
-          </ul>
-        </Disclosure>
+      <Segmented full size="sm" label="Part of the screen" value={part} onChange={setPart} options={parts} />
+      {part === 'story' && <Story />}
+      {part === 'ideas' && <Ideas />}
+      {part === 'heroes' && <AtAGlance />}
+      {part === 'tips' && (
+        <ul className="grid list-disc gap-3 pl-5 marker:text-faint">
+          {ruleset.guide.gameMasterTips.map((tip) => (
+            <li key={tip}>
+              <Markdown small>{tip}</Markdown>
+            </li>
+          ))}
+        </ul>
       )}
       {clock && <ClockDialog onClose={() => setClock(false)} />}
     </div>
   );
 }
+
+type Part = 'story' | 'ideas' | 'heroes' | 'tips';
+const PARTS: readonly Choice<Part>[] = [
+  { value: 'story', label: 'Story' },
+  { value: 'ideas', label: 'Ideas' },
+  { value: 'heroes', label: 'Heroes' },
+  { value: 'tips', label: 'Tips' },
+];
 
 function SecretRoll() {
   const { ruleset } = useTable();
@@ -83,45 +97,17 @@ function SecretRoll() {
   );
 }
 
-/** Saves a moment after typing stops, so that every letter is not a change of its own. */
-function Notes() {
-  const saved = useSlice('gm')?.notes ?? '';
-  const [text, setText] = useState(saved);
-  const latest = useRef({ text, saved });
-  useEffect(() => {
-    latest.current = { text, saved };
-  });
-  useEffect(() => {
-    if (text === saved) return;
-    const timer = setTimeout(() => void dispatch({ type: 'gm/notes', payload: { notes: text } }), 700);
-    return () => clearTimeout(timer);
-  }, [text, saved]);
-  useEffect(
-    () => () => {
-      const { text, saved } = latest.current;
-      if (text !== saved) void dispatch({ type: 'gm/notes', payload: { notes: text } });
-    },
-    [],
-  );
-  return (
-    <section>
-      <h3 className="font-display text-xl">Notes</h3>
-      <TextArea aria-label="Your notes" className="mt-2" rows={9} value={text} onChange={(event) => setText(event.target.value)} placeholder="What the players don't know yet: who lies, what waits behind the door, how it could end." />
-    </section>
-  );
-}
-
 /** The numbers a game master asks for all the time, without asking. */
 function AtAGlance() {
   const { ruleset, openCharacter } = useTable();
   const session = useSession()!;
   const heroes = Object.values(sliceOf(session, 'characters'));
   const [show, setShow] = useState<'stats' | 'traits'>('stats');
-  if (!heroes.length) return null;
+  if (!heroes.length) return <EmptyState title="No heroes yet">Their numbers show up here when they sit down at the table.</EmptyState>;
   return (
     <section>
       <div className="flex items-center justify-between gap-2">
-        <h3 className="font-display text-xl">The heroes' numbers</h3>
+        <h3 className="font-display text-xl">Their numbers</h3>
         <Segmented
           size="sm"
           label="Which numbers"
@@ -139,7 +125,7 @@ function AtAGlance() {
           const numbers =
             show === 'stats'
               ? sheet.stats.slice(0, 6).map((stat) => [stat.label, stat.value] as const)
-              : sheet.traits.map((trait) => [trait.short, trait.modifier < 0 ? `−${-trait.modifier}` : `+${trait.modifier}`] as const);
+              : sheet.traits.map((trait) => [trait.short, trait.shown ?? (trait.modifier < 0 ? `−${-trait.modifier}` : `+${trait.modifier}`)] as const);
           return (
             <li key={character.id}>
               <button type="button" onClick={() => openCharacter(character.id)} className="flex w-full items-center gap-3 rounded-control bg-raised p-2.5 text-left hover:bg-line">

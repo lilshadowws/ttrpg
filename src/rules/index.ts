@@ -6,6 +6,7 @@ type Loader = () => Promise<{ default: (packs: ContentPack[]) => Ruleset }>;
 /** One lazily loaded part of the app for each game. */
 const LOADERS: Record<string, Loader> = {
   daggerheart: () => import('./daggerheart'),
+  'twilight-sword': () => import('./twilight-sword'),
   freeform: () => import('./freeform'),
 };
 

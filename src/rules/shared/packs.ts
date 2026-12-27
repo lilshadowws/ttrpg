@@ -4,11 +4,14 @@ import type {
   Entity,
   Environment,
   ModelArchetype,
+  NameList,
+  RollTable,
   RuleOption,
   Ruleset,
   RulesetData,
   Size,
 } from '../types';
+import { group, spec } from './roll';
 import { dataOnly, type BuiltRuleset } from './ruleset';
 
 /* ----------------------------------------------------------------- adding packs */
@@ -88,6 +91,9 @@ export function mergePacks(data: RulesetData, packs: readonly ContentPack[]): Ru
         (pack.environments ?? []).map((place) => ({ ...place, gameId: data.meta.id, source: from(place.source) })),
       ),
       conditions: mergeById(next.conditions, pack.conditions ?? []),
+      ...(pack.tables?.length ? { tables: mergeById(next.tables ?? [], pack.tables) } : {}),
+      ...(pack.names?.length ? { names: mergeById(next.names ?? [], pack.names) } : {}),
+      ...(pack.adventures?.length ? { adventures: mergeById(next.adventures ?? [], pack.adventures) } : {}),
     };
   }
   const complete = mine.some((pack) => pack.complete);
@@ -284,6 +290,36 @@ function readEnvironment(raw: unknown, gameId: string, packId: string): Environm
   };
 }
 
+/** A list of ideas. The rows may be plain sentences: then the die has as many sides as there are rows. */
+function readTable(raw: unknown, gameId: string): RollTable | null {
+  if (!isObject(raw)) return null;
+  const name = str(raw.name).trim();
+  const rows = list(raw.rows).flatMap((row, index) => {
+    if (typeof row === 'string') return [{ from: index + 1, to: index + 1, text: row }];
+    return isObject(row) && str(row.text) ? [{ ...row, from: num(row.from, index + 1), to: num(row.to, num(row.from, index + 1)), text: str(row.text) }] : [];
+  });
+  if (!name || !rows.length) return null;
+  const highest = Math.max(...rows.map((row) => row.to));
+  const known = isObject(raw.roll) && Array.isArray(raw.roll.dice) ? (raw.roll as unknown as RollTable['roll']) : undefined;
+  return {
+    id: str(raw.id).trim() || slug(name),
+    name,
+    help: str(raw.help),
+    group: str(raw.group, 'Your own'),
+    roll: known ?? spec({ label: name, gameId, rollType: 'table', dice: [group(1, Math.max(2, highest))] }),
+    rows,
+  };
+}
+
+function readNames(raw: unknown): NameList | null {
+  if (!isObject(raw)) return null;
+  const label = str(raw.label).trim();
+  const first = strings(raw.first);
+  if (!label || !first.length) return null;
+  const last = strings(raw.last);
+  return { id: str(raw.id).trim() || slug(label), label, first, ...(last.length ? { last } : {}), ...(Array.isArray(raw.for) ? { for: strings(raw.for) } : {}) };
+}
+
 /**
  * Reads a pack file. Small gaps are filled in, so that someone can write a pack by hand with just names
  * and texts. `errors` are in plain words and name the entry.
@@ -333,6 +369,8 @@ export function validatePack(json: unknown): { pack?: ContentPack; errors: strin
         }
       : null,
   );
+  const tables = readAll(raw.tables, 'List', (entry) => readTable(entry, gameId));
+  const names = readAll(raw.names, 'Names', readNames);
   const licence = isObject(raw.licence)
     ? {
         name: str(raw.licence.name, 'Your own content'),
@@ -359,6 +397,9 @@ export function validatePack(json: unknown): { pack?: ContentPack; errors: strin
       entities,
       ...(environments.length ? { environments } : {}),
       ...(conditions.length ? { conditions } : {}),
+      ...(tables.length ? { tables } : {}),
+      ...(names.length ? { names } : {}),
+      ...(Array.isArray(raw.adventures) && raw.adventures.length ? { adventures: raw.adventures.filter(isObject) as unknown as ContentPack['adventures'] } : {}),
       ...(licence ? { licence } : {}),
       ...(sources ? { sources } : {}),
       ...(raw.complete === true ? { complete: true } : {}),
