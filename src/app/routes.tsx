@@ -23,6 +23,7 @@ const CompendiumPage = lazy(() => import('@/features/compendium/CompendiumPage')
 const LearnPage = lazy(() => import('@/features/learn/LearnPage'));
 const SettingsPage = lazy(() => import('@/features/settings/SettingsPage'));
 const CreditsPage = lazy(() => import('@/features/settings/CreditsPage'));
+const LabPage = lazy(() => import('@/features/lab/LabPage'));
 
 export const router = createHashRouter([
   {
@@ -55,6 +56,7 @@ export const router = createHashRouter([
     children: [
       { path: '/boards/:id', element: <BoardEditorPage /> },
       { path: '/play/:id', element: <SessionPage /> },
+      { path: '/lab', element: <LabPage /> },
     ],
   },
 ]);

@@ -7,3 +7,4 @@
  */
 import '@/core/session/slices';
 import '@/figures/builders';
+import '@/features/dice/setup';
