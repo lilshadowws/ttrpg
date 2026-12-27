@@ -6,6 +6,7 @@ import { carvedHead, plinth, robe } from './dungeon';
 import type { PropModel } from './index';
 import { shade, type Kit, type Tint, type V3 } from './kit';
 import type { PropMaterial } from './materials';
+import { skull } from './perils';
 
 const TAU = Math.PI * 2;
 const PALE = '#e6e0d5';
@@ -88,8 +89,8 @@ export const sacred: Record<string, PropModel> = {
       k.box('stone', 1.2, 0.12, 0.72, 0, 0, 0, { color: c });
       for (const s of [-1, 1]) {
         k.box('stone', 0.24, 0.42, 0.5, s * 0.36, 0.12, 0, { color: shade(c, 0.85), taper: 1.16 });
-        k.ball('bone', [0.075, 0.08, 0.085], s * 0.36, 0.36, 0.28, { sides: 10 }).box('bone', 0.075, 0.05, 0.05, s * 0.36, 0.25, 0.3);
-        for (const e of [-1, 1]) k.ball('glow', 0.016, s * 0.36 + e * 0.028, 0.365, 0.355, { color: '#ff2a1a', sides: 6 });
+        skull(k, s * 0.36, 0.23, 0.28, 0.17, 0, '#d8ccb0');
+        for (const e of [-1, 1]) k.ball('glow', 0.011, s * 0.36 + e * 0.034, 0.325, 0.37, { color: '#ff2a1a', sides: 6 });
         for (const z of [-1, 1]) k.tube('bone', [[s * 0.54, 0.6, z * 0.28], [s * 0.66, 0.72, z * 0.3], [s * 0.62, 0.92, z * 0.27]], [0.04, 0.03, 0.005], '#cfc3a8', { sides: 7 });
       }
       k.box('obsidian', 1.2, 0.12, 0.72, 0, 0.54, 0, { color: [2.4, 2.2, 2.4], bevel: 0.02 });
@@ -157,7 +158,7 @@ export const sacred: Record<string, PropModel> = {
       k.lathe('bronze', [[0.3, 0.72], [0.36, 0.7], [0.375, 0.73], [0.36, 0.79], [0.29, 0.92], [0.245, 1.15], [0.225, 1.36], [0.17, 1.5], [0.06, 1.55], [0, 1.56]], 0, 0, 0, { sides: 28 });
       k.add('bronze', lathe([[0.05, 1.48], [0.2, 1.36], [0.225, 1.15], [0.27, 0.92], [0.33, 0.78], [0.33, 0.71]].reverse() as [number, number][], 24, 0.7), '#5a4030');
       for (const [y, r] of [[0.83, 0.345], [1.38, 0.225], [1.12, 0.254]]) k.hoop('gold', r, 0.012, 0, y, 0, { sides: 26 });
-      k.ring(8, 0.262, () => k.gem('gold', 0.026, 0.09, 0, 1.0, 0.018, { sides: 4 }));
+      k.ring(8, 0.262, () => k.gem('gold', 0.026, 0.09, 0, 0.98, 0, { sides: 4 }));
       k.rod('iron', [0, 1.45, 0], [0, 0.74, 0], 0.016).ball('iron', 0.07, 0, 0.7, 0, { sides: 11 });
       k.rod('cloth', [0, 0.65, 0], [0.02, 0.2, 0.03], 0.012, 0.014, '#d6c08e', 6);
     },
@@ -245,11 +246,10 @@ export const graves: Record<string, PropModel> = {
   'open-grave': {
     shadeTo: 0,
     draw: (k) => {
-      k.box('paint', 0.5, 0.006, 1.14, 0, 0, 0.02, { color: '#0a0705', bevel: 0 });
       // The walls of the hole are painted on, darker towards the middle.
-      for (let i = 1; i < 4; i++) {
-        const t = i / 4;
-        k.box('dirt', 0.5 * t + 0.02, 0.0015, 1.14 - 0.5 * (1 - t), 0, 0.012 - i * 0.0016, 0.02, { color: shade(WHITE, 0.03 + 0.08 * t * t), bevel: 0 });
+      for (let i = 0; i < 5; i++) {
+        const t = 1 - i / 5;
+        k.in([0, 0.002 + i * 0.0016, 0.02], () => k.lathe('dirt', [[1, 0], [0, 0.0001]], 0, 0, 0, { sides: 28, color: shade(WHITE, 0.3 * t ** 2.2 + 0.01) }), 0, [0.29 * (0.5 + t * 0.5), 1, 0.62 * (0.66 + t * 0.34)]);
       }
       for (let i = 0; i < 34; i++) {
         const a = (i / 34) * TAU;
