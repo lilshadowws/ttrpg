@@ -120,6 +120,22 @@ def write(year, name, rows):
     print(f'{year}/{name}: {len(rows)} rows, {os.path.getsize(f"{folder}/{name}.json") // 1024} KB')
 
 
+def title(name):
+    """The rules sort by the thing itself: "Clothes, Fine". On a sheet it reads better the right way round."""
+    name = name.replace("'", '’').strip()
+    match = re.match(r'^([^,(]+), ([^,(]+?)( \(.*\))?$', name)
+    if not match:
+        return name
+    thing, kind, more = match[1], match[2], match[3] or ''
+    if kind.startswith('+'):
+        return f'{thing} {kind}{more}'
+    if kind.startswith('Level') or kind == 'Cantrip':
+        return f'{thing} ({kind.lower()}){more}'
+    if kind.islower():
+        return f'{kind[0].upper()}{kind[1:]} {thing.lower()}{more}'
+    return f'{kind} {thing}{more}'
+
+
 def tidy(row):
     """Leaves out what is empty."""
     return {key: value for key, value in row.items() if value not in (None, '', [], {}, False)}
@@ -160,13 +176,13 @@ def classes_2024():
         at = LEVELS.get((owner, name)) or sorted(set(levels.get(row['pk'], [])))
         if SKIP_FEATURES.match(name) or not at:
             continue
-        features[owner].append({'id': f'{owner}-{slug(name)}', 'n': name, 'l': at, 't': clean(row['desc'])})
+        features[owner].append({'id': f'{owner}-{slug(name)}', 'n': title(name), 'l': at, 't': clean(row['desc'])})
     rows = []
     for row in open5e('2024', 'CharacterClass'):
         id = row['pk'].split('_')[1]
         parent = row['subclass_of']
         listed = sorted(features[id], key=lambda feature: (feature['l'][0], feature['n']))
-        rows.append(tidy({'id': id, 'n': row['name'], 'of': parent and parent.split('_')[1], 'f': listed}))
+        rows.append(tidy({'id': id, 'n': title(row['name']), 'of': parent and parent.split('_')[1], 'f': listed}))
     return rows, options
 
 
@@ -319,7 +335,7 @@ def monsters(year):
         rows.append(tidy({
             'id': monster['index'],
             'n': name,
-            's': monster['size'].split(' or ')[-1].lower(),
+            's': 'medium' if 'medium' in monster['size'].lower() else monster['size'].split(' or ')[-1].lower(),
             't': monster['type'].lower(),
             'st': monster.get('subtype'),
             'al': monster['alignment'],
@@ -366,7 +382,7 @@ def equipment(year):
         text = item.get('description') or item.get('desc') or ''
         row = {
             'id': item['index'],
-            'n': item['name'].replace("'", '’'),
+            'n': title(item['name']),
             'k': None,
             'cost': coins(item.get('cost')),
             'lb': item.get('weight'),
@@ -436,7 +452,7 @@ def magic_items(year):
         text = headings(re.sub(r'\s*•\s*', '\n- ', text))
         rows.append(tidy({
             'id': item['index'],
-            'n': item['name'].replace("'", '’'),
+            'n': title(item['name']),
             'k': item['equipment_category']['name'].replace("'", '’'),
             'ra': item['rarity']['name'],
             'at': item.get('attunement', 'requires attunement' in first.lower()),
@@ -474,6 +490,13 @@ def feats(year):
     return rows
 
 
+def properties(year):
+    rows = [{'id': row['index'], 'n': row['name'], 'k': 'property', 't': clean(row.get('description') or row.get('desc'))} for row in bits(year, 'Weapon-Properties')]
+    if year == '2024':
+        rows += [{'id': row['index'], 'n': row['name'], 'k': 'mastery', 't': clean(row.get('description') or row.get('desc'))} for row in bits(year, 'Weapon-Mastery-Properties')]
+    return rows
+
+
 def species_2024():
     traits = collections.defaultdict(list)
     for trait in open5e('2024', 'SpeciesTrait'):
@@ -497,6 +520,7 @@ if __name__ == '__main__':
         write(year, 'rules', rules(year))
         write(year, 'conditions', conditions(year))
         write(year, 'feats', feats(year))
+        write(year, 'properties', properties(year))
     rows, options = classes_2024()
     write('2024', 'classes', rows)
     write('2024', 'options', [{'id': slug(name), 'n': name.replace("'", '’'), 'of': owner, 't': clean(text)} for owner, listed in options.items() for name, text in option_list(listed, '2024')])
