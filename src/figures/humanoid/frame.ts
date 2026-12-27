@@ -65,16 +65,16 @@ export function measure(look: HumanoidLook): Frame {
   const b = look.body;
   const H = clamp(look.heightCm, 45, 420) / UNIT_CM;
   // Small people have large heads for their size, giants small ones. This keeps faces readable.
-  const headH = 0.196 * H ** 0.62 * (1 + 0.16 * clamp(b.headSize, -1, 1));
+  const headH = 0.206 * H ** 0.62 * (1 + 0.16 * clamp(b.headSize, -1, 1));
   const B = H - headH;
   const bulk = 1 + 0.3 * clamp(b.build, -1, 1) + 0.12 * b.muscle;
   // Limbs of short people don't shrink as fast as their height, or they would look like sticks.
   const T = 0.945 * (B / 0.945) ** 0.86;
   const thick = T * bulk;
 
-  const hipY = B * (0.5 + 0.045 * b.legs);
+  const hipY = B * (0.525 + 0.045 * b.legs);
   const pelvisY = hipY + 0.02 * B;
-  const shoulderY = B * (0.885 - 0.012 * b.neck);
+  const shoulderY = B * (0.912 - 0.014 * b.neck);
   const chestY = lerp(pelvisY, shoulderY, 0.62);
   const waistY = lerp(pelvisY, shoulderY, 0.3);
   const neckY = shoulderY + 0.015 * B;
@@ -82,13 +82,13 @@ export function measure(look: HumanoidLook): Frame {
 
   const hipW = T * (0.098 + 0.02 * b.hips + 0.022 * b.build);
   const waistW = T * (0.088 + 0.03 * b.build + 0.02 * b.belly);
-  const chestW = T * (0.118 + 0.026 * b.shoulders + 0.026 * b.build + 0.016 * b.muscle);
-  const shoulderW = T * (0.142 + 0.034 * b.shoulders + 0.018 * b.build + 0.02 * b.muscle);
+  const chestW = T * (0.112 + 0.024 * b.shoulders + 0.026 * b.build + 0.014 * b.muscle);
+  const shoulderW = T * (0.13 + 0.032 * b.shoulders + 0.018 * b.build + 0.018 * b.muscle);
 
   const armLen = B * (0.4 + 0.055 * b.arms);
   const armAngle = 0.62;
   const armDir: V3 = [Math.sin(armAngle), -Math.cos(armAngle), 0];
-  const shoulder: V3 = [shoulderW, shoulderY - 0.025 * B, 0];
+  const shoulder: V3 = [shoulderW, shoulderY - 0.042 * B, 0];
   const reach = (t: number): V3 => [
     shoulder[0] + armDir[0] * armLen * t,
     shoulder[1] + armDir[1] * armLen * t,
@@ -97,7 +97,7 @@ export function measure(look: HumanoidLook): Frame {
   const handSize = T * 0.05 * (1 + 0.28 * b.hands);
   const footSize = T * 0.062 * (1 + 0.3 * b.feet);
 
-  const legX = Math.max(hipW * 0.62, T * 0.05 * bulk);
+  const legX = Math.max(hipW * 0.66, T * 0.054 * bulk);
   const skullR: V3 = [headH * 0.43, headH * 0.5, headH * 0.47];
   // Where the knee, heel and toes sit. Hooves and bird legs stand on their toes.
   let knee: V3 = [legX * 1.12, hipY * 0.53, 0.006 * T];
@@ -152,14 +152,14 @@ export function measure(look: HumanoidLook): Frame {
     chestW,
     depth: 0.74 + 0.05 * b.build,
     rThigh: thick * (0.06 + 0.008 * b.hips + 0.006 * b.muscle),
-    rKnee: thick * 0.041,
-    rCalf: thick * (0.043 + 0.005 * b.muscle),
-    rAnkle: thick * 0.029,
-    rUpper: thick * (0.036 + 0.01 * b.muscle),
-    rElbow: thick * 0.03,
-    rFore: thick * (0.033 + 0.007 * b.muscle),
+    rKnee: thick * 0.039,
+    rCalf: thick * (0.039 + 0.006 * b.muscle),
+    rAnkle: thick * 0.026,
+    rUpper: thick * (0.034 + 0.01 * b.muscle),
+    rElbow: thick * 0.031,
+    rFore: thick * (0.032 + 0.006 * b.muscle),
     rWrist: thick * 0.024,
-    rNeck: T * (0.043 + 0.012 * b.muscle + 0.008 * b.build),
+    rNeck: T * (0.038 + 0.013 * b.muscle + 0.008 * b.build),
     handSize,
     footSize,
     armAngle,

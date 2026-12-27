@@ -11,7 +11,7 @@ export {
   setFigureDetail,
 } from './material';
 export { geometryOf, makeMesh, posed, type SculptMesh } from './mesh';
-export { type DrapeData, drape } from './drape';
+export { type DrapeData, drape, probe } from './drape';
 export * from './solids';
 
 const byte = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255)));

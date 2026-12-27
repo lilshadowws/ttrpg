@@ -17,7 +17,7 @@ import { choosePack } from './PackNotice';
 export default function SettingsPage() {
   return (
     <Page className="!max-w-4xl">
-      <PageHeader title="Settings">These count for this device only. There is no account and nothing is sent anywhere.</PageHeader>
+      <PageHeader title="Settings">These count for this device only. There is no account, and your things stay in this browser.</PageHeader>
       <div className="mt-8 grid gap-6">
         <Look />
         <Things />

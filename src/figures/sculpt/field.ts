@@ -19,6 +19,8 @@ export const TEXTURES: readonly Texture[] = [
   'metal',
   'wood',
   'hair',
+  'fine-scales',
+  'down',
 ];
 
 const BALL = 0;

@@ -44,6 +44,8 @@ export interface DialogProps {
   /** A sheet of paper, or a piece of the cloth for things that are mostly pictures or 3D. */
   tone?: 'paper' | 'cloth';
   className?: string;
+  /** Without the heading, near the top of the screen. The title is only read aloud. */
+  plain?: boolean;
 }
 
 const DIALOG_SIZE = { sm: 'max-w-md', md: 'max-w-2xl', lg: 'max-w-5xl', full: 'max-w-[min(1600px,96vw)] h-[92vh]' };
@@ -53,30 +55,33 @@ export function Dialog(props: DialogProps) {
   return props.open ? <OpenDialog {...props} /> : null;
 }
 
-function OpenDialog({ onClose, title, description, children, actions, size = 'md', tone = 'paper', className }: DialogProps) {
+function OpenDialog({ onClose, title, description, children, actions, size = 'md', tone = 'paper', className, plain }: DialogProps) {
   const modal = useModal(onClose);
   const id = useId();
   return (
     <dialog
       {...modal}
-      aria-labelledby={id}
+      {...(plain ? { 'aria-label': String(title) } : { 'aria-labelledby': id })}
       className={cx(
         tone,
-        'm-auto max-h-[92vh] w-[calc(100vw-2rem)] animate-rise overflow-visible bg-transparent p-0 text-ink backdrop:animate-fade',
+        plain ? 'mx-auto mt-[11vh] mb-auto' : 'm-auto',
+        'max-h-[92vh] w-[calc(100vw-2rem)] animate-rise overflow-visible bg-transparent p-0 text-ink backdrop:animate-fade',
         DIALOG_SIZE[size],
       )}
     >
-      <div className={cx('flex max-h-[92vh] flex-col rounded-panel bg-panel shadow-pop', size === 'full' && 'h-full')}>
-        <header className="flex items-start gap-4 px-7 pt-6 pb-4">
-          <div className="min-w-0 flex-1">
-            <h2 id={id} className="font-display text-4xl">
-              {title}
-            </h2>
-            {description && <p className="mt-1.5 text-soft">{description}</p>}
-          </div>
-          <IconButton icon={X} label="Close" onClick={onClose} className="-mt-1 -mr-3" />
-        </header>
-        {children && <div className={cx('min-h-0 flex-1 overflow-y-auto px-7 pb-6', className)}>{children}</div>}
+      <div className={cx('flex flex-col rounded-panel bg-panel shadow-pop', plain ? 'max-h-[78vh]' : 'max-h-[92vh]', size === 'full' && 'h-full')}>
+        {!plain && (
+          <header className="flex items-start gap-4 px-7 pt-6 pb-4">
+            <div className="min-w-0 flex-1">
+              <h2 id={id} className="font-display text-4xl">
+                {title}
+              </h2>
+              {description && <p className="mt-1.5 text-soft">{description}</p>}
+            </div>
+            <IconButton icon={X} label="Close" onClick={onClose} className="-mt-1 -mr-3" />
+          </header>
+        )}
+        {children && <div className={cx('min-h-0 flex-1', !plain && 'overflow-y-auto px-7 pb-6', plain && 'flex flex-col', className)}>{children}</div>}
         {actions && <footer className="flex flex-wrap justify-end gap-2 border-t border-line px-7 py-4">{actions}</footer>}
       </div>
     </dialog>

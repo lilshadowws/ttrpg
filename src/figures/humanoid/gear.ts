@@ -20,7 +20,8 @@ import {
 } from '../sculpt';
 import { gripPoint, type HandPose } from './body';
 import type { Frame } from './frame';
-import { cloth, girth, hide, mixHex, shade, steel } from './outfit';
+import { mixHex, shade } from './color';
+import { cloth, girth, hide, steel } from './outfit';
 import type { BackItem, HeldItem, HumanoidLook } from './types';
 
 /** How a thing is carried. The poses use it to decide where the arms go. */
@@ -1354,10 +1355,12 @@ export function gear(look: HumanoidLook, f: Frame, fine: boolean): Gear {
   const solids: Solid[] = [];
   const T = f.T;
   // Long poles end at the ground when the forearm is level.
-  const reach = Math.max(0.3, (f.elbow[1] * 1.02 + 0.02 * T) / T);
+  const reach = Math.max(0.3, (f.elbow[1] * 0.965) / T);
+  // A bow goes in the left hand, so that the right one can draw it.
+  const bow = g.main === 'bow';
   for (const [side, kind] of [
-    ['R', g.main],
-    ['L', g.off],
+    [bow ? 'L' : 'R', g.main],
+    [bow ? 'R' : 'L', g.off],
   ] as const) {
     if (kind === 'none') continue;
     const carry = CARRY[kind];
@@ -1373,7 +1376,11 @@ export function gear(look: HumanoidLook, f: Frame, fine: boolean): Gear {
     }
   }
   back(look, f, fine, solids);
-  return { solids, right: handFor(g.main), left: g.main === 'lute' ? 'grip' : handFor(g.off) };
+  const main = handFor(g.main);
+  const off = g.main === 'lute' ? 'grip' : handFor(g.off);
+  // The free hand helps with big weapons, so it needs to close.
+  const helps = g.off === 'none' && (CARRY[g.main] === 'heavy' || CARRY[g.main] === 'crossbow');
+  return { solids, right: bow ? off : main, left: bow ? main : helps ? 'grip' : off };
 }
 
 function back(look: HumanoidLook, f: Frame, fine: boolean, solids: Solid[]) {

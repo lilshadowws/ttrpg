@@ -35,13 +35,13 @@ const ring = (count: number, a: number, b: number, shift = 0): Outline =>
     return [Math.cos(t) * a, -Math.sin(t) * b] as const;
   });
 
-const SHAPES: Record<TrayShapeId, () => Outline> = {
-  rectangle: () => rounded([[-9, 6.4], [9, 6.4], [9, -6.4], [-9, -6.4]], 1.5),
-  square: () => rounded([[-7.2, 7.2], [7.2, 7.2], [7.2, -7.2], [-7.2, -7.2]], 1.5),
+const SHAPES: Record<TrayShapeId, (fine: boolean) => Outline> = {
+  rectangle: (fine) => rounded([[-9, 6.4], [9, 6.4], [9, -6.4], [-9, -6.4]], 1.5, fine ? 12 : 5),
+  square: (fine) => rounded([[-7.2, 7.2], [7.2, 7.2], [7.2, -7.2], [-7.2, -7.2]], 1.5, fine ? 12 : 5),
   octagon: () => ring(8, 9, 7.6, 0.5),
   hexagon: () => ring(6, 9.6, 8.2),
-  round: () => ring(44, 7.9, 7.9),
-  oval: () => ring(52, 9.8, 6.7),
+  round: (fine) => ring(fine ? 132 : 44, 7.9, 7.9),
+  oval: (fine) => ring(fine ? 156 : 52, 9.8, 6.7),
   coffin: () => [[-10, 2.7], [-4.6, 6.3], [10, 3.7], [10, -3.7], [-4.6, -6.3], [-10, -2.7]],
   shield: () => [
     [0, 8.2], [2.6, 7], [4.9, 5.2], [6.6, 2.9], [7.5, 0.3], [7.7, -2.8], [7.7, -6.4],
@@ -49,8 +49,9 @@ const SHAPES: Record<TrayShapeId, () => Outline> = {
   ],
 };
 
-export function trayOutline(shape: TrayShapeId, size: number): Outline {
-  return (SHAPES[shape] ?? SHAPES.rectangle)().map(([x, z]) => [x * size, z * size] as const);
+/** `fine` gives round shapes more corners, for drawing. The physics is happy with fewer. */
+export function trayOutline(shape: TrayShapeId, size: number, fine = false): Outline {
+  return (SHAPES[shape] ?? SHAPES.rectangle)(fine).map(([x, z]) => [x * size, z * size] as const);
 }
 
 export const rimHeight = (design: Pick<TrayDesign, 'rimHeight'>): number => 1 + design.rimHeight * 1.6;
