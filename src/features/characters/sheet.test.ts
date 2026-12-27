@@ -53,7 +53,9 @@ describe('a hero on the board', () => {
     const fighter = characterToCombatant(hero, rules[gameId]!);
     expect(fighter.hp?.max).toBeGreaterThan(0);
     expect(fighter.hp?.left).toBe(fighter.hp?.max);
-    expect(fighter.defence?.value).toBeGreaterThan(0);
+    // In Cairn nobody rolls to hit. Armor comes off the damage instead.
+    if (gameId === 'cairn') expect(fighter.defence).toBeUndefined();
+    else expect(fighter.defence?.value).toBeGreaterThan(0);
     expect(fighter.speedFeet).toBeGreaterThan(0);
     expect(fighter.attacks.every((attack) => attack.attack || attack.damage)).toBe(true);
     // It travels to other devices as plain data.
