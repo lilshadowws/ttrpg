@@ -20,10 +20,17 @@ export function missingHeroes(session: SessionState, scene: Scene): Character[] 
     .filter((character) => !present.has(character.id));
 }
 
-/** Figures for heroes who are not in the scene yet, at the marked start. */
-export function heroesFor(scene: Scene, heroes: readonly Character[], ruleset: Ruleset): Token[] {
+/**
+ * Figures for heroes who are not in the scene yet, at the marked start. `before` has the figures they had elsewhere:
+ * their light and their size come along.
+ */
+export function heroesFor(scene: Scene, heroes: readonly Character[], ruleset: Ruleset, before: ReadonlyMap<string, Token> = new Map()): Token[] {
   const spots = startSpots(scene, heroes.length);
-  return heroes.slice(0, spots.length).map((hero, i) => tokenFromCharacter(hero, sheetOf(hero.choices, ruleset), spots[i], { facing: Math.PI }));
+  return heroes.slice(0, spots.length).map((hero, i) => {
+    const token = tokenFromCharacter(hero, sheetOf(hero.choices, ruleset), spots[i], { facing: Math.PI });
+    const { light, aura, controllers, status, deathSaves, concentration, timers } = before.get(hero.id) ?? {};
+    return { ...token, ...(light ? { light } : {}), ...(aura ? { aura } : {}), ...(controllers ? { controllers } : {}), ...(status ? { status } : {}), ...(deathSaves ? { deathSaves } : {}), ...(concentration ? { concentration } : {}), ...(timers ? { timers } : {}) };
+  });
 }
 
 export async function bringHeroes(session: SessionState, scene: Scene, ruleset: Ruleset) {

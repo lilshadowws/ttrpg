@@ -1,6 +1,5 @@
 /** Draws a board as a flat map: for previews, for printing at the size of real miniatures, and for the small map. */
 
-import { daylight } from '../model/sight';
 import { OPENINGS, propDefOr, WALLS, type PropDef } from '../model/catalog';
 import { edgeEnds, hexCentre, HEX_RADIUS, parseEdge } from '../model/grid';
 import { propLight } from '../model/props';
@@ -587,20 +586,25 @@ function drawProp(ctx: Ctx, prop: Prop, scale: number, plain: boolean) {
 
 /* ------------------------------------------------------------------- light */
 
-const NIGHTS = { night: '#1b2350', underground: '#17131f', dusk: '#7a5a86', dawn: '#c9a7a0', day: '' } as const;
+const NIGHTS = {
+  night: { color: '#46559c', strength: 0.95, glow: 0.5 },
+  underground: { color: '#574c5e', strength: 0.92, glow: 0.5 },
+  dusk: { color: '#c79ac0', strength: 0.75, glow: 0.3 },
+  dawn: { color: '#ffd9c0', strength: 0.7, glow: 0.2 },
+  day: null,
+} as const;
 
-/** Lays the dark over the map and cuts the lights out of it. */
+/** Lays the dark over the map and cuts the lights out of it. Nothing of it falls beside the board. */
 function darkness(ctx: Ctx, board: Board, scale: number) {
-  const color = NIGHTS[board.ambience.time];
-  if (!color) return;
-  const strength = daylight(board) === 2 ? 0.35 : board.ambience.time === 'night' ? 0.62 : 0.7;
+  const night = NIGHTS[board.ambience.time];
+  if (!night) return;
   const { width, height } = ctx.canvas;
-  const veil = document.createElement('canvas');
-  veil.width = Math.max(1, Math.round(width / 4));
-  veil.height = Math.max(1, Math.round(height / 4));
-  const pen = veil.getContext('2d')!;
-  pen.fillStyle = css(rgb(color), strength);
-  pen.fillRect(0, 0, veil.width, veil.height);
+  const layer = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(width / 4));
+    canvas.height = Math.max(1, Math.round(height / 4));
+    return canvas.getContext('2d')!;
+  };
   const k = scale / 4;
   const lamps: { x: number; z: number; color: string; dim: number }[] = [];
   for (const light of Object.values(board.lights)) if (light.on) lamps.push(light);
@@ -608,29 +612,28 @@ function darkness(ctx: Ctx, board: Board, scale: number) {
     const light = propLight(prop);
     if (light) lamps.push({ x: prop.x, z: prop.z, color: light.color, dim: light.dim });
   }
-  pen.globalCompositeOperation = 'destination-out';
-  for (const lamp of lamps) {
-    const r = lamp.dim * k * 1.05;
-    const glow = pen.createRadialGradient(lamp.x * k, lamp.z * k, 0, lamp.x * k, lamp.z * k, r);
-    glow.addColorStop(0, 'rgba(0,0,0,0.95)');
-    glow.addColorStop(0.5, 'rgba(0,0,0,0.6)');
-    glow.addColorStop(1, 'rgba(0,0,0,0)');
+  const spot = (pen: Ctx, x: number, z: number, r: number, stops: readonly (readonly [number, string])[]) => {
+    const glow = pen.createRadialGradient(x, z, 0, x, z, r);
+    for (const [at, color] of stops) glow.addColorStop(at, color);
     pen.fillStyle = glow;
-    pen.fillRect(lamp.x * k - r, lamp.z * k - r, r * 2, r * 2);
-  }
+    pen.fillRect(x - r, z - r, r * 2, r * 2);
+  };
+  const veil = layer();
+  veil.fillStyle = css(rgb(night.color), night.strength);
+  veil.fillRect(0, 0, veil.canvas.width, veil.canvas.height);
+  veil.globalCompositeOperation = 'destination-out';
+  for (const lamp of lamps) spot(veil, lamp.x * k, lamp.z * k, lamp.dim * k * 1.05, [[0, 'rgba(0,0,0,0.95)'], [0.5, 'rgba(0,0,0,0.6)'], [1, 'rgba(0,0,0,0)']]);
+  const shine = layer();
+  shine.globalCompositeOperation = 'lighter';
+  for (const lamp of lamps) spot(shine, lamp.x * k, lamp.z * k, lamp.dim * k * 0.75, [[0, css(rgb(lamp.color), night.glow)], [1, css(rgb(lamp.color), 0)]]);
   ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = true;
-  ctx.globalCompositeOperation = 'source-atop';
-  ctx.drawImage(veil, 0, 0, width, height);
-  ctx.globalCompositeOperation = 'lighter';
-  for (const lamp of lamps) {
-    const r = lamp.dim * scale * 0.7;
-    const glow = ctx.createRadialGradient(lamp.x * scale, lamp.z * scale, 0, lamp.x * scale, lamp.z * scale, r);
-    glow.addColorStop(0, css(rgb(lamp.color), 0.34));
-    glow.addColorStop(1, css(rgb(lamp.color), 0));
-    ctx.fillStyle = glow;
-    ctx.globalAlpha = 0.8;
-    ctx.fillRect(lamp.x * scale - r, lamp.z * scale - r, r * 2, r * 2);
+  for (const [pen, how] of [[veil, 'multiply'], [shine, 'lighter']] as const) {
+    pen.globalCompositeOperation = 'destination-in';
+    pen.drawImage(ctx.canvas, 0, 0, pen.canvas.width, pen.canvas.height);
+    ctx.globalCompositeOperation = how;
+    ctx.drawImage(pen.canvas, 0, 0, width, height);
   }
   ctx.restore();
 }

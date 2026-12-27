@@ -111,7 +111,7 @@ export const PLACES: Preset[] = [
       for (const [x, z] of [[6.4, 2.2], [21.6, 2.2], [5.2, 9.6], [22.8, 9.6], [5.2, 16], [22.8, 16]] as const) s.hang('banner', x, z);
       s.each('armour-stand', [[6, 3.2], [22, 3.2]]).put('statue', 6, 17).put('statue', 22, 17);
       s.put('desk', 2.2, 6).put('bookshelf', 1.4, 8.4, { rot: E }).put('chest', 4, 10, { rot: W }).put('candles', 2.2, 6, { y: 0.7 }).put('bed', 25.6, 6.2).put('wardrobe', 26.6, 8.8, { rot: W }).put('rug', 24.8, 9);
-      s.each('torch', []).hang('torch', 12, 18.4).hang('torch', 16, 18.4);
+      s.hang('torch', 12, 18.4).hang('torch', 16, 18.4);
       s.start([14, 19.5], [13, 19.5], [15, 19.5], [12.5, 20.4], [15.5, 20.4]);
     },
   },
