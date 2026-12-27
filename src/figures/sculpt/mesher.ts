@@ -32,6 +32,10 @@ export interface LayerMesh {
   index: number[];
   /** Baked occlusion per vertex. 1 is fully open. */
   ao?: number[];
+  /** For real skin: the place on the neutral body, two muscles with their share, and how far the point moves in a blink. */
+  canon?: number[];
+  muscle?: number[];
+  blink?: number[];
 }
 
 export const emptyMesh = (): LayerMesh => ({
@@ -545,4 +549,54 @@ export function bakeOcclusion(part: LayerMesh, layers: readonly Field[], reach: 
     ao[i] = Math.max(0, 1 - dark * 1.15);
   }
   part.ao = ao;
+}
+
+/** Tucks a mesh in under the shapes it should lie beneath: points that stick out by less than `reach` go just below. */
+export function tuckUnder(part: LayerMesh, others: readonly Field[], reach: number, below: number) {
+  const list = new Int32Array(Math.max(1, ...others.map((F) => F.count)));
+  const e = reach * 0.2;
+  for (let i = 0; i < part.position.length; i += 3) {
+    for (const F of others) {
+      const x = part.position[i]!;
+      const y = part.position[i + 1]!;
+      const z = part.position[i + 2]!;
+      const n = gather(F, x, y, z, reach * 2, list);
+      if (n === 0) continue;
+      const d = evaluate(F, list, n, x, y, z);
+      if (d > reach || d < -below) continue;
+      const gx = evaluate(F, list, n, x + e, y, z) - d;
+      const gy = evaluate(F, list, n, x, y + e, z) - d;
+      const gz = evaluate(F, list, n, x, y, z + e) - d;
+      const l = Math.hypot(gx, gy, gz);
+      if (l < 1e-9) continue;
+      // Right at the edge of the reach nothing moves, so the skin runs smoothly under the hem.
+      const t = d <= 0 ? 1 : 1 - (d / reach) ** 2;
+      const move = (-(d + below) / l) * t;
+      part.position[i] = x + gx * move;
+      part.position[i + 1] = y + gy * move;
+      part.position[i + 2] = z + gz * move;
+    }
+  }
+}
+
+/** Mixes painted shapes, such as stripes and runes, into the colours of a finished mesh. */
+export function paintOnto(part: LayerMesh, F: Field, skip: (surf: number) => boolean) {
+  const list = new Int32Array(Math.max(1, F.count));
+  for (let i = 0; i < part.position.length / 3; i++) {
+    if (skip(part.surf[i * 4 + 3]!)) continue;
+    const x = part.position[i * 3]!;
+    const y = part.position[i * 3 + 1]!;
+    const z = part.position[i * 3 + 2]!;
+    const n = gather(F, x, y, z, 0.03, list);
+    for (let k = 0; k < n; k++) {
+      const s = list[k]!;
+      if (F.op[s] !== PAINT) continue;
+      const t = Math.min(1, Math.max(0, 0.5 - distance(F, s, x, y, z) / Math.max(blendOf(F, s), 1e-4)));
+      const w = t * t * (3 - 2 * t);
+      if (w <= 0) continue;
+      for (let c = 0; c < 3; c++) part.color[i * 3 + c]! += (lookAt(F, s, c) - part.color[i * 3 + c]!) * w;
+      part.surf[i * 4] = Math.round(part.surf[i * 4]! + (lookAt(F, s, 3) * 255 - part.surf[i * 4]!) * w);
+      part.surf[i * 4 + 2] = Math.round(part.surf[i * 4 + 2]! + (lookAt(F, s, 5) * 255 - part.surf[i * 4 + 2]!) * w);
+    }
+  }
 }

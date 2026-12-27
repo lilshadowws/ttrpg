@@ -12,7 +12,11 @@ import {
 import { add3, arms, feet, hands, legs, mix3, torso, traps } from './body';
 import { bits, parts, shell, tail, wings } from './extras';
 import { clamp, type Frame, lerp, measure, skeleton } from './frame';
-import { type Carry, CARRY, gear } from './gear';
+import { type Carry, CARRY, gear, handFor } from './gear';
+import type { BodyData } from './real/data';
+import { fitBody } from './real/fit';
+import { weightsOf } from './real/shape';
+import { skinMesh } from './real/skin';
 import { type FaceMap, head, type Tones } from './head';
 import { hair } from './hair';
 import { mixHex, shade } from './color';
@@ -27,6 +31,8 @@ export interface Recipe {
   frame: Frame;
   /** Where the painted face goes, or nothing for helmets and faceless heads. */
   face?: { map: FaceMap; drape: DrapeData };
+  /** Real eyeballs, left and right, when the head is a real one. */
+  eyes?: { at: V3; r: number }[];
   carry: { main: Carry; off: Carry };
   /** Bones that swing by themselves, from root to tip. */
   chains: { tail: string[]; cape: string[]; wings: string[] };
@@ -562,9 +568,14 @@ function markings(look: HumanoidLook, f: Frame, t: Tones, fine: boolean): Shape[
   return out;
 }
 
-export function humanoidRecipe(look: HumanoidLook, detail: Detail): Recipe {
+/** With `body` the figure has real anatomy under its clothes. Without it everything is sculpted from simple shapes. */
+export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyData): Recipe {
   const fine = detail === 'preview';
-  const f = measure(look);
+  const realHead = body !== undefined && look.head.shape === 'human';
+  const realHands = body !== undefined && (realHead || ['shade', 'mushroom', 'ape', 'cow', 'wolf', 'rat', 'skull', 'insect'].includes(look.head.shape));
+  const realLegs = body !== undefined && look.extras.legs === 'human';
+  const fit = body && fitBody(body, look, weightsOf(look), { left: look.gear.main === 'lute' ? 'cradle' : handFor(look.gear.off), right: handFor(look.gear.main) });
+  const f = fit?.frame ?? measure(look);
   const T = f.T;
   const t = tones(look);
   const beastLegs = look.extras.legs;
@@ -583,11 +594,11 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail): Recipe {
   const { cover } = clothes;
 
   // Skin under the clothes is only modelled where it can be seen.
-  if (!cover.torso) shapes.push(...torso(f, t.skin), ...traps(f, t.skin));
-  if (cover.arms < 0.88) shapes.push(...arms(f, t.skin, { from: cover.arms, to: 0.96 }));
-  if (cover.legs < 0.95)
+  if (!body && !cover.torso) shapes.push(...torso(f, t.skin), ...traps(f, t.skin));
+  if (!body && cover.arms < 0.88) shapes.push(...arms(f, t.skin, { from: cover.arms, to: 0.96 }));
+  if (!realLegs && cover.legs < 0.95)
     shapes.push(...legs(f, t.skin, { from: cover.legs, to: 1, shape: beastLegs }));
-  if (!cover.feet) {
+  if (!realLegs && !cover.feet) {
     const furry = beastLegs === 'hooves';
     const foot = feet(f, t.skin, furry ? { ...t.claw, rough: 0.3 } : t.claw, beastLegs, fine);
     shapes.push(...foot.shapes);
@@ -651,10 +662,12 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail): Recipe {
     puff: glove ? 0.003 * T : 0,
     fine,
   });
-  shapes.push(...hand.shapes);
-  solids.push(...hand.solids);
+  if (!realHands) {
+    shapes.push(...hand.shapes);
+    solids.push(...hand.solids);
+  }
 
-  const top = head(bare, f, t, fine);
+  const top = head(bare, f, t, fine, realHead && fit ? { lip: fit.lip } : undefined);
   shapes.push(...top.shapes);
   solids.push(...top.solids);
   const under = coversHair(look.outfit.hat);
@@ -742,11 +755,38 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail): Recipe {
       sleeve: cell * 1.1,
     },
     weld: 0.055 * T,
+    ...(body && fit
+      ? {
+          skin: (boneIndex: (name: string) => number) =>
+            skinMesh(
+              body,
+              fit,
+              look,
+              {
+                skin: t.skin,
+                cloth: { color: shade(look.outfit.second, -0.05), rough: 0.9, tex: 'cloth' },
+                ...(glove ? { gloves: glove } : {}),
+                glovePuff: 0.0035 * T,
+                head: realHead,
+                hands: realHands,
+                legs: realLegs,
+                bareTorso: !cover.torso,
+                bareHips: cover.legs < 0.3,
+              },
+              f,
+              fine,
+              fit.blink,
+              boneIndex,
+            ),
+          loose: ['hair', 'beard', 'knot', 'spade'],
+          tuck: { reach: 0.016 * T, below: 0.004 * T },
+        }
+      : {}),
   };
 
   const map = top.face;
   let face: Recipe['face'];
-  if (!map.none && !cap.hidesFace) {
+  if (!map.none && !cap.hidesFace && !realHead) {
     const n = fine ? 44 : 16;
     face = {
       map,
@@ -774,6 +814,7 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail): Recipe {
       off: look.gear.main === 'lute' ? 'empty' : CARRY[look.gear.off],
     },
     chains: { tail: chain('tail'), cape: chain('cape'), wings: chain('wing') },
+    ...(realHead && fit && !cap.hidesFace ? { eyes: fit.eyes } : {}),
     height: f.H,
     radius: clamp(Math.max(f.shoulder[0] * 1.5, 0.22 * T), 0.16, 1.2),
   };

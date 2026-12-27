@@ -21,6 +21,7 @@ export const TEXTURES: readonly Texture[] = [
   'hair',
   'fine-scales',
   'down',
+  'skin',
 ];
 
 const BALL = 0;

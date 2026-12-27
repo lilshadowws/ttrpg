@@ -32,7 +32,9 @@ export type Texture =
   | 'hair'
   /** Scales and feathers for people. The plain ones are sized for big beasts. */
   | 'fine-scales'
-  | 'down';
+  | 'down'
+  /** Real skin with pores. Light goes a little way into it. */
+  | 'skin';
 
 export interface Look {
   /** Any CSS hex colour, such as '#c08a5a'. */
@@ -144,6 +146,27 @@ export interface SculptInput {
   weld?: number;
   /** Drop triangles buried inside another layer. Default true. */
   cull?: boolean;
+  /** A finished mesh, such as real skin, that lies under the shapes. Needs the numbers of the bones. */
+  skin?: (boneIndex: (name: string) => number) => SkinSheet;
+  /** Layers that lie on the skin without hiding it, such as hair. */
+  loose?: readonly string[];
+  /** How far skin may stick out of clothes before it counts as bare, and how far below it is tucked. */
+  tuck?: { reach: number; below: number };
+}
+
+/** Plain lists, as the mesher makes them. */
+export interface SkinSheet {
+  position: number[];
+  normal: number[];
+  color: number[];
+  surf: number[];
+  skinIndex: number[];
+  skinWeight: number[];
+  index: number[];
+  ao?: number[];
+  canon?: number[];
+  muscle?: number[];
+  blink?: number[];
 }
 
 /** Everything a mesh needs, as typed arrays that can move between threads. */
@@ -158,6 +181,10 @@ export interface SculptData {
   skinIndex: Uint16Array;
   skinWeight: Float32Array;
   index: Uint32Array;
+  /** Only with real skin, see `LayerMesh`. Decimetres; number and share; share of the blink. */
+  canon?: Float32Array;
+  muscle?: Uint8Array;
+  blink?: Float32Array;
   min: V3;
   max: V3;
 }

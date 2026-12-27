@@ -21,8 +21,11 @@ import {
 } from '../sculpt';
 import type { Figure, FigureBuilder, FigureOptions, FigureSpec } from '../types';
 import { Rig } from './animate';
-import { type FaceTextures, paintFace } from './face';
+import { type FaceTextures, paintFace, paintRealFace } from './face';
+import { type EyeFlash, makeEye } from './real/eyes';
+import { addSkin, type SkinUniforms } from './real/skinMaterial';
 import { type Detail, humanoidRecipe, type Recipe } from './recipe';
+import { loadBody } from './real/data';
 import { completeLook } from './species';
 import type { HumanoidLook } from './types';
 
@@ -68,8 +71,8 @@ function getWorker(): Worker | null {
   return worker;
 }
 
-function sculptHere(look: HumanoidLook, detail: Detail): Built {
-  const { input, ...rest } = humanoidRecipe(look, detail);
+async function sculptHere(look: HumanoidLook, detail: Detail): Promise<Built> {
+  const { input, ...rest } = humanoidRecipe(look, detail, await loadBody().catch(() => undefined));
   return { data: sculpt(input), rest };
 }
 
@@ -260,6 +263,26 @@ export async function buildHumanoid(
     : undefined;
 
   const material = createFigureMaterial();
+  let skin: SkinUniforms | undefined;
+  let made: FaceTextures | undefined;
+  if (data.canon) {
+    made = rest.eyes ? paintRealFace(look, detail === 'preview' ? 1024 : 256) : undefined;
+    const roots = new Color(look.hair.color);
+    skin = {
+      uBlink: { value: 0 },
+      uMuscle: { value: new Float32Array(24) },
+      uShake: { value: new Float32Array(72) },
+      uFace: { value: made?.color ?? null },
+      uFaceFine: { value: made?.gloss ?? null },
+      uHasFace: { value: made ? 1 : 0 },
+      uAge: { value: look.face.age },
+      uCanon: { value: rest.frame.headH / 2.33 },
+      uRoots: { value: roots },
+      uScalp: { value: 0 },
+      uShadow: { value: look.hair.beard === 'none' ? 0 : 0.8 },
+    };
+    addSkin(material, skin);
+  }
   const sculpture = makeMesh(data, material);
   const group = new Group();
   const inner = new Group();
@@ -322,6 +345,20 @@ export async function buildHumanoid(
       for (const t of textures) t.offset.set(closed ? 0.5 : 0, 0);
     };
     own.push(g, skin, ...textures);
+  }
+
+  if (made) own.push(made);
+  const eyes = (rest.eyes ?? []).map(({ at, r }, i) => {
+    const eye = makeEye(look, i as 0 | 1, material.figure as unknown as EyeFlash);
+    eye.position.set(at[0] - headAt[0], at[1] - headAt[1], at[2] - headAt[2]);
+    eye.scale.setScalar(r);
+    sculpture.bones.head!.add(eye);
+    own.push(eye.material);
+    return eye;
+  });
+  if (skin && eyes.length) {
+    const { uBlink } = skin;
+    blink = (closed) => (uBlink.value = closed ? 1 : 0);
   }
 
   const T = scale;

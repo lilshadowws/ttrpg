@@ -57,6 +57,15 @@ const smooth = (a: number, b: number, v: number) => {
 
 /** Half width, front and back depth of the trunk at a height. */
 export function girth(f: Frame, y: number): { x: number; front: number; back: number } {
+  if (f.trunk) {
+    const rows = f.trunk;
+    let i = 1;
+    while (i < rows.length - 1 && rows[i]![0] < y) i++;
+    const a = rows[i - 1]!;
+    const b = rows[i]!;
+    const t = clamp((y - a[0]) / (b[0] - a[0]));
+    return { x: lerp(a[1], b[1], t), front: lerp(a[2], b[2], t), back: lerp(a[3], b[3], t) };
+  }
   const belly =
     f.belly > 0.02
       ? f.waistW * (0.2 + 0.36 * f.belly) + f.waistW * (0.86 + 0.42 * f.belly) * 0.92

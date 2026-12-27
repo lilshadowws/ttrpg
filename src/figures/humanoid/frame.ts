@@ -55,6 +55,8 @@ export interface Frame {
   footSize: number;
   /** The angle of the arms away from the body in the rest pose. */
   armAngle: number;
+  /** The trunk as measured on a real body, from the hips up: height, half width, front, back. */
+  trunk?: [y: number, x: number, front: number, back: number][];
 }
 
 const UNIT_CM = 152.4;

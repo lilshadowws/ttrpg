@@ -53,7 +53,8 @@ export interface Tones {
 
 const mirrorX = (p: V3): V3 => [-p[0], p[1], p[2]];
 
-export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean): HeadParts {
+/** `real` leaves out what the anatomical head already has, and says where its lower lip is. */
+export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean, real?: { lip: V3 }): HeadParts {
   const h = look.head;
   const [cx, cy, cz] = f.skull;
   const [rx, ry, rz] = f.skullR;
@@ -188,7 +189,7 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean): Hea
     blend: 0,
   } as Shape);
 
-  switch (h.shape) {
+  switch (real ? 'real' : h.shape) {
     case 'human':
     case 'shade':
     case 'insect': {
@@ -616,13 +617,13 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean): Hea
     }
   }
 
-  ears(h.ears, h.earSize, look, f, t, shapes, p);
+  if (!real || !['round', 'big-round', 'pointed', 'long', 'huge'].includes(h.ears)) ears(h.ears, h.earSize, look, f, t, shapes, p);
   horns(look, f, t, solids, shapes, p, fine);
   if (h.teeth === 'tusks' || h.teeth === 'big-tusks') {
     const big = h.teeth === 'big-tusks' ? 1.6 : 1;
     const z = h.shape === 'human' ? 0.8 : 1.0;
     for (const m of [1, -1]) {
-      const a = p(m * 0.2, -0.62, z);
+      const a: V3 = real ? [m * real.lip[0], real.lip[1], real.lip[2]] : p(m * 0.2, -0.62, z);
       solids.push({
         ...t.claw,
         color: '#f1e6cb',

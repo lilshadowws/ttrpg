@@ -1,3 +1,4 @@
+import { mixHex } from './color';
 import { CanvasTexture, SRGBColorSpace, type Texture } from 'three';
 import { seeded } from '@/core/random';
 import type { FaceMap } from './head';
@@ -677,4 +678,86 @@ function scars(ctx: Ctx, look: HumanoidLook, m: FaceMap, er: number) {
     cut(0.42, m.noseY + 0.08, 0.7, m.noseY - 0.18);
     cut(0.7, m.noseY + 0.06, 0.44, m.noseY - 0.2);
   }
+}
+
+/** Where the features of the neutral anatomical head lie, on a square of two decimetres around (0, 7.15). */
+export const REAL_FACE: FaceMap = { cx: 0, cy: 7.15, half: 1, z: [0, 0], eyeX: 0.33, eyeY: 0.13, eyeR: 0.12, noseY: -0.23, mouthY: -0.54, mouthW: 0.27, ballEyes: true, paintMouth: false };
+
+/** Make-up, war paint, freckles and scars for real skin, and what shines or stands out: lips and scars. */
+export function paintRealFace(look: HumanoidLook, size: number): FaceTextures | undefined {
+  if (typeof document === 'undefined') return undefined;
+  const make = (draw: (ctx: Ctx) => void): CanvasTexture => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.translate(size / 2, size / 2);
+      ctx.scale(size / 2, -size / 2);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      draw(ctx);
+    }
+    const t = new CanvasTexture(canvas);
+    t.anisotropy = 8;
+    t.premultiplyAlpha = true;
+    return t;
+  };
+  const soft = (ctx: Ctx, px: number, draw: () => void) => {
+    ctx.save();
+    ctx.filter = `blur(${(px * size) / 1024}px)`;
+    draw();
+    ctx.restore();
+  };
+  const upper = (ctx: Ctx) => {
+    ctx.beginPath();
+    ctx.moveTo(-0.25, -0.54);
+    ctx.quadraticCurveTo(-0.14, -0.465, -0.062, -0.43);
+    ctx.quadraticCurveTo(-0.03, -0.425, 0, -0.447);
+    ctx.quadraticCurveTo(0.03, -0.425, 0.062, -0.43);
+    ctx.quadraticCurveTo(0.14, -0.465, 0.25, -0.54);
+    ctx.quadraticCurveTo(0, -0.56, -0.25, -0.54);
+    ctx.fill();
+  };
+  const lower = (ctx: Ctx) => {
+    ctx.beginPath();
+    ctx.moveTo(-0.24, -0.543);
+    ctx.quadraticCurveTo(-0.15, -0.645, 0, -0.655);
+    ctx.quadraticCurveTo(0.15, -0.645, 0.24, -0.543);
+    ctx.quadraticCurveTo(0, -0.53, -0.24, -0.543);
+    ctx.fill();
+  };
+  const f = look.face;
+  const human = look.skin.texture === 'skin';
+  const color = make((ctx) => {
+    if (human) {
+      const own = mixHex(look.skin.color, '#a4383c', 0.42);
+      soft(ctx, 9, () => {
+        ctx.fillStyle = f.lips ? alpha(f.lips, 0.82) : alpha(own, 0.62);
+        upper(ctx);
+        lower(ctx);
+      });
+      soft(ctx, 3, () => {
+        ctx.strokeStyle = 'rgb(50 12 14 / 0.6)';
+        ctx.lineWidth = 0.007;
+        ctx.beginPath();
+        ctx.moveTo(-0.24, -0.54);
+        ctx.quadraticCurveTo(0, -0.548, 0.24, -0.54);
+        ctx.stroke();
+      });
+    }
+    skinDetails(ctx, { ...look, face: { ...f, age: 0 }, hair: { ...look.hair, beard: 'none' } }, REAL_FACE);
+    soft(ctx, 2, () => {
+      warPaint(ctx, look, REAL_FACE, REAL_FACE.eyeR);
+      scars(ctx, look, REAL_FACE, REAL_FACE.eyeR);
+    });
+  });
+  color.colorSpace = SRGBColorSpace;
+  const gloss = make((ctx) => {
+    soft(ctx, 10, () => {
+      ctx.fillStyle = f.lips ? 'rgb(255 0 0 / 0.9)' : 'rgb(255 0 0 / 0.5)';
+      upper(ctx);
+      lower(ctx);
+    });
+  });
+  return { color, gloss, setBlink: () => {}, dispose: () => [color, gloss].forEach((t) => t.dispose()) };
 }

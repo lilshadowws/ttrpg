@@ -1,5 +1,6 @@
 import { sculpt, transferables } from '../sculpt';
 import { type Detail, humanoidRecipe } from './recipe';
+import { loadBody } from './real/data';
 import type { HumanoidLook } from './types';
 
 /** Sculpts figures away from the main thread, so that sliders and dice never stutter. */
@@ -9,10 +10,10 @@ export interface Job {
   detail: Detail;
 }
 
-self.onmessage = (event: MessageEvent<Job>) => {
+self.onmessage = async (event: MessageEvent<Job>) => {
   const { id, look, detail } = event.data;
   try {
-    const { input, ...rest } = humanoidRecipe(look, detail);
+    const { input, ...rest } = humanoidRecipe(look, detail, await loadBody().catch(() => undefined));
     const data = sculpt(input);
     const buffers = transferables(data);
     if (rest.face) {

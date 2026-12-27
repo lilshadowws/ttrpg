@@ -1,5 +1,5 @@
-import { compile, type Field, lookOf, mirrored, sphereOf } from './field';
-import { bakeOcclusion, buriedIn, emptyMesh, type LayerMesh, meshLayer } from './mesher';
+import { compile, type Field, lookOf, mirrored, sphereOf, TEXTURES } from './field';
+import { bakeOcclusion, buriedIn, emptyMesh, type LayerMesh, meshLayer, paintOnto, tuckUnder } from './mesher';
 import type { RawGeometry, SculptData, SculptInput, Shape, Solid } from './types';
 
 export type * from './types';
@@ -43,6 +43,15 @@ export function sculpt(input: SculptInput): SculptData {
   const layers = [...groups].map(([name, shapes]) => ({ name, field: compile(shapes, boneIndex) }));
 
   const parts: LayerMesh[] = [];
+  if (input.skin) {
+    const part: LayerMesh = input.skin(boneIndex);
+    const over = layers.filter((l) => !input.loose?.includes(l.name)).map((l) => l.field);
+    const tuck = input.tuck ?? { reach: cell, below: cell * 0.3 };
+    for (const { name, field } of layers) if (['body', 'hands', 'head'].includes(name)) paintOnto(part, field, (tex) => tex === TEXTURES.indexOf('cloth'));
+    dropHidden(part, buriedIn(part, over, tuck.below * 3));
+    tuckUnder(part, over, tuck.reach, tuck.below);
+    parts.push(part);
+  }
   for (const { name, field } of layers) {
     const size = cells[name] ?? cell;
     const part = meshLayer(field, size, weld);
@@ -61,9 +70,9 @@ export function sculpt(input: SculptInput): SculptData {
 
 /** The buffers behind sculpted data, for `postMessage(data, transferables(data))`. */
 export function transferables(d: SculptData): ArrayBuffer[] {
-  return [d.position, d.normal, d.color, d.surf, d.skinIndex, d.skinWeight, d.index].map(
-    (a) => a.buffer as ArrayBuffer,
-  );
+  return [d.position, d.normal, d.color, d.surf, d.skinIndex, d.skinWeight, d.index, d.canon, d.muscle, d.blink]
+    .filter((a) => a !== undefined)
+    .map((a) => a.buffer as ArrayBuffer);
 }
 
 function pack(parts: readonly LayerMesh[], input: SculptInput): SculptData {
@@ -84,6 +93,9 @@ function pack(parts: readonly LayerMesh[], input: SculptInput): SculptData {
     index: new Uint32Array(indices),
     min: [0, 0, 0],
     max: [0, 0, 0],
+    ...(input.skin
+      ? { canon: new Float32Array(vertices * 3), muscle: new Uint8Array(vertices * 4), blink: new Float32Array(vertices * 3) }
+      : {}),
   };
   let v = 0;
   let t = 0;
@@ -94,6 +106,9 @@ function pack(parts: readonly LayerMesh[], input: SculptInput): SculptData {
     data.surf.set(p.surf, v * 4);
     data.skinIndex.set(p.skinIndex, v * 4);
     data.skinWeight.set(p.skinWeight, v * 4);
+    if (p.canon) data.canon?.set(p.canon, v * 3);
+    if (p.blink) data.blink?.set(p.blink, v * 3);
+    if (p.muscle && data.muscle) for (let i = 0; i < p.muscle.length; i++) data.muscle[v * 4 + i] = i % 2 ? byte(p.muscle[i]!) : p.muscle[i]!;
     for (let i = 0; i < count; i++) {
       const o = (v + i) * 4;
       // Square-root encoding keeps dark colours smooth in one byte. The shader squares it again.
@@ -164,6 +179,9 @@ function dropHidden(part: LayerMesh, hidden: Uint8Array) {
   part.surf = keep(part.surf, 4);
   part.skinIndex = keep(part.skinIndex, 4);
   part.skinWeight = keep(part.skinWeight, 4);
+  if (part.canon) part.canon = keep(part.canon, 3);
+  if (part.blink) part.blink = keep(part.blink, 3);
+  if (part.muscle) part.muscle = keep(part.muscle, 4);
   part.index = index.map((i) => renumber[i]!);
 }
 

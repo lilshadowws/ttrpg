@@ -30,6 +30,9 @@ export function geometryOf(data: SculptData): BufferGeometry {
   g.setAttribute('surf', new BufferAttribute(data.surf, 4, true));
   g.setAttribute('skinIndex', new BufferAttribute(data.skinIndex, 4));
   g.setAttribute('skinWeight', new BufferAttribute(data.skinWeight, 4));
+  if (data.canon) g.setAttribute('canon', new BufferAttribute(data.canon, 3));
+  if (data.muscle) g.setAttribute('muscle', new BufferAttribute(data.muscle, 4));
+  if (data.blink) g.setAttribute('blink', new BufferAttribute(data.blink, 3));
   g.setIndex(new BufferAttribute(data.index, 1));
   const min = new Vector3(...data.min);
   const max = new Vector3(...data.max);
