@@ -128,9 +128,10 @@ export class Roller {
       if (m.kind === 'reroll')
         entries = entries.map((e) => this.reroll(e, node.sides, m.on, m.once, extra));
     }
+    for (const m of beforeExplosion(node.modifiers)) this.thin(entries, m);
     for (const m of node.modifiers) {
       if (m.kind === 'explode')
-        entries = entries.flatMap((e) => this.explode(e, node.sides, m, extra));
+        entries = entries.flatMap((e) => (e.kept ? this.explode(e, node.sides, m, extra) : e));
     }
     for (const m of node.modifiers) {
       if (m.kind !== 'clamp') continue;
@@ -209,7 +210,7 @@ export class Roller {
         return { value: node.value, text: `${node.value}${node.tag ? ` ${node.tag}` : ''}` };
       case 'dice': {
         const entries = this.roll(node);
-        const value = this.settle(entries, node.modifiers);
+        const value = this.settle(entries, afterExplosion(node.modifiers));
         const words = entries.map((e) => (e.kept ? wordFor(e) : `(${wordFor(e)})`));
         const text =
           words.length > 24 ? `${words.slice(0, 24).join(' + ')} + …` : words.join(' + ') || '0';
@@ -222,7 +223,7 @@ export class Roller {
         // A single dice term in a pool is judged die by die: {4d6}kh3 equals 4d6kh3.
         if (node.items.length === 1 && node.items[0].type === 'dice') {
           const inner = this.roll(node.items[0]);
-          this.settle(inner, node.items[0].modifiers);
+          this.settle(inner, afterExplosion(node.items[0].modifiers));
           entries.push(...inner.filter((e) => e.kept));
           texts.push(...entries.map((e) => `${e.value}`));
         } else {
@@ -276,22 +277,24 @@ export class Roller {
     for (const die of this.dice.slice(from)) die.sign = die.sign === 1 ? -1 : 1;
   }
 
-  /** Keeps, drops and counts. Returns what these results are worth together. */
-  private settle(entries: Entry[], modifiers: readonly Modifier[]): number {
-    for (const m of modifiers) {
-      if (m.kind !== 'keep' && m.kind !== 'drop') continue;
-      const live = entries.map((e, i) => ({ e, i })).filter(({ e }) => e.kept);
-      live.sort((a, b) => b.e.value - a.e.value || a.i - b.i);
-      if (m.which === 'lowest') live.reverse();
-      const out = m.kind === 'keep' ? live.slice(m.count) : live.slice(0, m.count);
-      for (const { e } of out) {
-        e.kept = false;
-        for (const die of e.dice) {
-          die.kept = false;
-          mark(die, 'dropped');
-        }
+  /** Takes out the dice that do not count. */
+  private thin(entries: readonly Entry[], m: Thinning) {
+    const live = entries.map((e, i) => ({ e, i })).filter(({ e }) => e.kept);
+    live.sort((a, b) => b.e.value - a.e.value || a.i - b.i);
+    if (m.which === 'lowest') live.reverse();
+    const out = m.kind === 'keep' ? live.slice(m.count) : live.slice(0, m.count);
+    for (const { e } of out) {
+      e.kept = false;
+      for (const die of e.dice) {
+        die.kept = false;
+        mark(die, 'dropped');
       }
     }
+  }
+
+  /** Keeps, drops and counts. Returns what these results are worth together. */
+  private settle(entries: Entry[], modifiers: readonly Modifier[]): number {
+    for (const m of modifiers) if (m.kind === 'keep' || m.kind === 'drop') this.thin(entries, m);
     const wins = modifiers.filter((m) => m.kind === 'success');
     const losses = modifiers.filter((m) => m.kind === 'failure');
     const live = entries.filter((e) => e.kept);
@@ -309,6 +312,22 @@ export class Roller {
     }
     return count;
   }
+}
+
+type Thinning = Extract<Modifier, { kind: 'keep' | 'drop' }>;
+const thins = (m: Modifier): m is Thinning => m.kind === 'keep' || m.kind === 'drop';
+
+/**
+ * The order in the formula counts. `4d8kh3!` drops the lowest die first, and only what is left rolls again.
+ * `4d8!kh3` rolls again first and keeps the best three of all.
+ */
+function beforeExplosion(modifiers: readonly Modifier[]): Thinning[] {
+  const at = modifiers.findIndex((m) => m.kind === 'explode');
+  return at < 0 ? [] : modifiers.slice(0, at).filter(thins);
+}
+function afterExplosion(modifiers: readonly Modifier[]): Modifier[] {
+  const done = beforeExplosion(modifiers);
+  return modifiers.filter((m) => !(done as Modifier[]).includes(m));
 }
 
 /** A number, or the word on the face of a custom die. */

@@ -1,8 +1,8 @@
-import type { CreationStep, Field, PickField } from '../types';
+import type { CreationStep, Field, PickField, RuleOption } from '../types';
 import { dataOf, ids, picked, picks } from '../shared/creation';
 import { spec, group } from '../shared/roll';
 import { ABILITIES, type Ability, ABILITY_IDS, abilityName, POINT_COST, SKILLS, STANDARD_ARRAY } from './core';
-import { at, FEAT_BOOSTS, featLevels, type Hero, trainedWith } from './hero';
+import { at, boostOf, featLevels, type Hero, trainedWith } from './hero';
 import { INVOCATIONS } from './effects-2024';
 import { LINEAGE_LABEL } from './people-2024';
 import { spellFields } from './spells';
@@ -24,30 +24,33 @@ const ORIGIN_FEATS = ['alert', 'magic-initiate', 'savage-attacker', 'skilled'];
 const SKILL_IDS = SKILLS.map((skill) => skill.id);
 const INITIATE_LISTS = ['cleric', 'druid', 'wizard'];
 
+/** The ability points that a feat gives. */
+export function boostField(hero: Hero, slot: string): Field | undefined {
+  const feat = hero.feats.find((entry) => entry.slot === slot);
+  const boost = feat && boostOf(hero.year, feat.id);
+  if (!boost) return undefined;
+  // What the abilities are before this feat, so that nothing goes over the top.
+  const before = abilitiesBefore(hero, slot);
+  const room = (id: Ability) => Math.max(0, boost.cap - before[id]);
+  const options = boost.from.filter((id) => room(id) > 0);
+  const wanted = [...(hero.rules?.primary ?? []), 'con' as Ability, 'dex' as Ability].filter((id, index, all) => options.includes(id) && all.indexOf(id) === index);
+  const suggested: string[] = [];
+  for (const id of wanted) while (suggested.length < boost.count && suggested.filter((entry) => entry === id).length < Math.min(room(id), 2)) suggested.push(id);
+  return choose(`boost-${slot}`, boost.count === 2 ? 'Two ability points' : 'One ability point', 'abilities', options, boost.count, {
+    layout: 'chips',
+    help: boost.count === 2 ? `Both on one ability, or one each on two. No higher than ${boost.cap}.` : `No higher than ${boost.cap}.`,
+    ...(boost.count === 2 ? { repeat: true, limits: Object.fromEntries(options.map((id) => [id, Math.min(2, room(id))])) } : {}),
+    suggested,
+  });
+}
+
 /** What a feat asks for: abilities, skills, or the spells of a list. */
 function featFields(hero: Hero, slot: string): Field[] {
   const feat = hero.feats.find((entry) => entry.slot === slot);
   if (!feat) return [];
   const fields: Field[] = [];
-  const boost = FEAT_BOOSTS[feat.id];
-  if (boost) {
-    // What the abilities are before this feat, so that nothing goes over the top.
-    const before = abilitiesBefore(hero, slot);
-    const room = (id: Ability) => Math.max(0, boost.cap - before[id]);
-    const options = boost.from.filter((id) => room(id) > 0);
-    const wanted = [...(hero.rules?.primary ?? []), 'con' as Ability, 'dex' as Ability].filter((id, index, all) => options.includes(id) && all.indexOf(id) === index);
-    const suggested: string[] = [];
-    // An odd score wants one point, an even one two.
-    for (const id of wanted) while (suggested.length < boost.count && suggested.filter((entry) => entry === id).length < Math.min(room(id), 2)) suggested.push(id);
-    fields.push(
-      choose(`boost-${slot}`, boost.count === 2 ? 'Two ability points' : 'One ability point', 'abilities', options, boost.count, {
-        layout: 'chips',
-        help: boost.count === 2 ? `Both on one ability, or one each on two. No higher than ${boost.cap}.` : `No higher than ${boost.cap}.`,
-        ...(boost.count === 2 ? { repeat: true, limits: Object.fromEntries(options.map((id) => [id, Math.min(2, room(id))])) } : {}),
-        suggested,
-      }),
-    );
-  }
+  const boost = boostField(hero, slot);
+  if (boost) fields.push(boost);
   if (feat.id === 'skilled') {
     const elsewhere = new Set(Object.keys(hero.skills));
     const mine = picks(hero.choices, `skilled-${slot}`);
@@ -62,11 +65,11 @@ function featFields(hero: Hero, slot: string): Field[] {
   return fields;
 }
 
-function abilitiesBefore(hero: Hero, slot: string): Record<Ability, number> {
+export function abilitiesBefore(hero: Hero, slot: string): Record<Ability, number> {
   const scores = { ...hero.start };
   for (const feat of hero.feats) {
     if (feat.slot === slot) break;
-    const boost = FEAT_BOOSTS[feat.id];
+    const boost = boostOf(hero.year, feat.id);
     for (const id of picks(hero.choices, `boost-${feat.slot}`).slice(0, boost?.count ?? 0)) if (ABILITY_IDS.includes(id as Ability)) scores[id as Ability] = Math.min(boost?.cap ?? 20, scores[id as Ability] + 1);
   }
   return scores;
@@ -126,7 +129,7 @@ export function masteryOptions(hero: Hero): string[] {
 }
 
 /** Expertise so far, by level. */
-const expertiseCount = (hero: Hero) =>
+export const expertiseCount = (hero: Hero) =>
   (hero.rules?.expertise ?? []).filter(([level]) => level <= hero.level).reduce((sum, [, count]) => sum + count, 0);
 
 function trainingFields(hero: Hero): Field[] {
@@ -286,12 +289,18 @@ export function abilityField(hero: Hero): Field {
 const extraPick = (hero: Hero, id: string, label: string, collection: string, help: string): PickField =>
   choose(id, label, collection, ids(hero.look.all(collection)), 99, { min: 0, optional: true, layout: 'list', help });
 
+/** A set with a weapon that this hero never learned to use is no good advice. */
+const usable = (hero: Hero, kit: RuleOption) => readItems(dataOf(kit, 'items', '')).every(([id]) => {
+  const weapon = hero.look.get('weapons', id);
+  return !weapon || trainedWith(hero, weapon);
+});
+
 export function equipmentFields(hero: Hero): Field[] {
   const { cls, past, look } = hero;
   const fields: Field[] = [];
   if (cls) {
     const kits = look.all('kits').filter((kit) => kit.parent === cls.id);
-    fields.push(choose('kit', 'What you start with', 'kits', ids(kits), 1, { layout: 'cards', help: 'Take a ready set. With gold only, choose your things below.', suggested: ids(kits.filter((kit) => dataOf(kit, 'items', ''))) }));
+    fields.push(choose('kit', 'What you start with', 'kits', ids(kits), 1, { layout: 'cards', help: 'Take a ready set. With gold only, choose your things below.', suggested: ids(kits.filter((kit) => dataOf(kit, 'items', '') && usable(hero, kit))) }));
   }
   if (past && dataOf(past, 'otherGold', 0)) fields.push(choose('background-kit', 'From your past', 'kits', ['background-things', 'background-gold'], 1, { layout: 'cards', suggested: ['background-things'] }));
   fields.push(
@@ -323,7 +332,7 @@ export function storyFields(hero: Hero, languages: number, names: string[]): Fie
   ];
 }
 
-const step = (id: string, title: string, help: string, fields: Field[], optional = false): CreationStep => ({ id, title, help, fields, ...(optional ? { optional: true } : {}) });
+export const step = (id: string, title: string, help: string, fields: Field[], optional = false): CreationStep => ({ id, title, help, fields, ...(optional ? { optional: true } : {}) });
 
 export function levelField(): Field {
   return { kind: 'number', id: 'level', label: 'Level', help: 'New heroes begin at level 1. Level 3 is good if somebody at the table knows the game.', min: 1, max: 20, start: 1 };

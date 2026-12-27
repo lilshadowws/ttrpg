@@ -1,9 +1,10 @@
-import { Download, FolderOpen, HardDriveDownload, MoreHorizontal, ShieldCheck, Trash2 } from 'lucide-react';
+import { AppWindow, CircleCheck, CloudDownload, Download, FolderOpen, HardDriveDownload, MoreHorizontal, ShieldCheck, Trash2 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { setComfort, TEXT_SIZES, useComfort, type Comfort } from '@/core/comfort';
 import { exportRecords, fileName, OPENABLE, openFile, pickFile, saveFile } from '@/core/files';
 import type { SavedPack } from '@/core/game';
+import { useOffline } from '@/core/offline';
 import { packContents, packs } from '@/core/packs';
 import { setBackend } from '@/core/session';
 import { useCollection, usePref } from '@/core/storage';
@@ -25,6 +26,7 @@ export default function SettingsPage() {
         <Sounds />
         <Things />
         <Packs />
+        <Offline />
         <ConnectionSettings />
         <section className="rounded-panel bg-panel p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -140,6 +142,31 @@ function useStorageState() {
     };
   }, [round]);
   return [state, () => setRound((n) => n + 1)] as const;
+}
+
+/** The app itself, not what people make with it. */
+function Offline() {
+  const { files, install } = useOffline();
+  if (!files && !install) return null;
+  const ready = files !== null && files.have >= files.all;
+  return (
+    <Section title="Without internet" hint="The app is saved in this browser too, so it opens on a train or in a cellar. Only playing with people on other devices needs a connection.">
+      {files && (
+        <p className="flex items-center gap-2">
+          {ready ? <CircleCheck size={19} className="text-accent-text" /> : <CloudDownload size={19} className="text-soft" />}
+          {ready ? 'Ready. Everything is on this device.' : `Getting ready: ${Math.min(99, Math.floor((files.have / files.all) * 100))} percent is here.`}
+        </p>
+      )}
+      {install && (
+        <div className="flex flex-wrap items-center gap-4">
+          <Button icon={AppWindow} onClick={() => void install()}>
+            Install as an app
+          </Button>
+          <span className="text-sm text-soft">Gives it an icon and a window of its own.</span>
+        </div>
+      )}
+    </Section>
+  );
 }
 
 function Things() {

@@ -26,7 +26,8 @@ export function App() {
   useGameColours();
   return (
     <>
-      <RouterProvider router={router} />
+      {/* Without transitions a click answers at once, also while a heavy screen is still loading. */}
+      <RouterProvider router={router} useTransitions={false} />
       <FileHost />
       <OverlayHost />
     </>

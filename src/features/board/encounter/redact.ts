@@ -11,7 +11,7 @@ import { canSee } from '@/core/session/visibility';
 import { footprint, parseEdge, edgeCells, inside } from '../model/grid';
 import { sharedView } from '../model/sight';
 import type { Board, EncounterState, Scene, TableRules, Token, Wall } from '../model/types';
-import { healthLeft, healthWord } from './health';
+import { healthLeft, healthVital, healthWord } from './health';
 import { charactersOf, controls, lookers } from './people';
 
 export function redactEncounter(slice: EncounterState, viewer: Viewer, state: SessionState): EncounterState {
@@ -120,8 +120,9 @@ function redactToken(
     copy.stats = { vitals: [], speeds: {} };
     copy.vitals = {};
     if (health === 'exact') {
-      copy.stats.vitals = token.stats.vitals.filter((vital) => vital.id === 'hp');
-      copy.vitals = Object.fromEntries(Object.entries(token.vitals).filter(([id]) => id === 'hp'));
+      const hp = healthVital(token.stats);
+      copy.stats.vitals = hp ? [hp] : [];
+      copy.vitals = hp ? { [hp.id]: token.vitals[hp.id] ?? hp.start } : {};
     }
     copy.healthHint =
       left === null || health === 'hidden' || health === 'exact'
