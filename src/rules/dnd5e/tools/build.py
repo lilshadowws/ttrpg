@@ -319,7 +319,7 @@ def monsters(year):
         rows.append(tidy({
             'id': monster['index'],
             'n': name,
-            's': monster['size'].split(' or ')[-1].lower(),
+            's': 'medium' if 'medium' in monster['size'].lower() else monster['size'].split(' or ')[-1].lower(),
             't': monster['type'].lower(),
             'st': monster.get('subtype'),
             'al': monster['alignment'],
@@ -474,6 +474,13 @@ def feats(year):
     return rows
 
 
+def properties(year):
+    rows = [{'id': row['index'], 'n': row['name'], 'k': 'property', 't': clean(row.get('description') or row.get('desc'))} for row in bits(year, 'Weapon-Properties')]
+    if year == '2024':
+        rows += [{'id': row['index'], 'n': row['name'], 'k': 'mastery', 't': clean(row.get('description') or row.get('desc'))} for row in bits(year, 'Weapon-Mastery-Properties')]
+    return rows
+
+
 def species_2024():
     traits = collections.defaultdict(list)
     for trait in open5e('2024', 'SpeciesTrait'):
@@ -497,6 +504,7 @@ if __name__ == '__main__':
         write(year, 'rules', rules(year))
         write(year, 'conditions', conditions(year))
         write(year, 'feats', feats(year))
+        write(year, 'properties', properties(year))
     rows, options = classes_2024()
     write('2024', 'classes', rows)
     write('2024', 'options', [{'id': slug(name), 'n': name.replace("'", '’'), 'of': owner, 't': clean(text)} for owner, listed in options.items() for name, text in option_list(listed, '2024')])

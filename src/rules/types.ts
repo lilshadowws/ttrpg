@@ -212,6 +212,8 @@ interface FieldBase {
   label: string;
   help?: string;
   optional?: boolean;
+  /** May be chosen again after this rest, such as prepared spells. The sheet can offer the field there. */
+  again?: Refresh;
 }
 /** Choose `min` to `max` options. Value: string[] of option ids. */
 export interface PickField extends FieldBase {
