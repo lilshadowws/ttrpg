@@ -213,7 +213,7 @@ function Side({ part, setPart }: { part: 'powers' | 'features' | 'things' | 'sto
         ]}
       />
       {part === 'powers' && <Powers />}
-      {part === 'features' && <Features open={sheet.features.length <= 3} />}
+      {part === 'features' && <Features open={sheet.features.length <= 5} />}
       {part === 'things' && <Things />}
       {part === 'story' && (
         <>
