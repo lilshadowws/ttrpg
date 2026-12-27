@@ -561,7 +561,7 @@ export class DiceTable {
     const strong = tone === 'triumph' || tone === 'disaster';
     this.moment.color.set(color);
     this.moment.position.set(x, 4.6, z - 0.6);
-    const peak = strong ? 80 : 24;
+    const peak = strong ? 58 : 24;
     this.tween(strong ? 2.6 : 1.8, (t) => (this.moment.intensity = peak * Math.min(1, t * 9) * (1 - t) ** 1.6 + peak * 0.1 * Math.min(1, t * 4)));
     if (motion === 'off' || this.calm) return;
     if (tone === 'triumph') {
