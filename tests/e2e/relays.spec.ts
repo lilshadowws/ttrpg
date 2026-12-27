@@ -38,8 +38,9 @@ function timeline(page: Page): (since: number) => string {
   return (since) => lines.map(([at, text]) => `${String(at - since).padStart(7)} ${text}`).join('\n');
 }
 
-for (const relayOnly of [false, true]) {
-  test(`people meet through the public relays${relayOnly ? ' and stay on them' : ' and connect directly'}`, async ({ browser }) => {
+for (const variant of ['control', 'calm', 'no wake lock', 'control again']) {
+  const relayOnly = variant === 'never';
+  test(`${variant}: people meet through the public relays${relayOnly ? ' and stay on them' : ' and connect directly'}`, async ({ browser }) => {
     const gm = await person(browser, { publicRelays: true });
     const gmLines = timeline(gm);
     const { code } = await hostTable(gm);
@@ -47,6 +48,10 @@ for (const relayOnly of [false, true]) {
     const ana = await person(browser, { relayOnly, publicRelays: true });
     const anaLines = timeline(ana);
     const notes: string[] = [];
+    if (variant === 'calm') await ana.emulateMedia({ reducedMotion: 'reduce' });
+    if (variant === 'no wake lock') {
+      await ana.addInitScript(() => Object.defineProperty(navigator, 'wakeLock', { value: undefined }));
+    }
     await ana.addInitScript(() => {
       let last = performance.now();
       const say = (text: string) => console.log(`T ${Date.now()} ${text}`);
