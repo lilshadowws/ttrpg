@@ -60,7 +60,7 @@ export function CodeEntry({
             'placeholder:text-line-strong focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent aria-invalid:border-bad',
           )}
         />
-        <Button type="submit" variant="primary" className="!h-15 px-6" iconRight={ArrowRight}>
+        <Button type="submit" variant="primary" className="!h-15 px-6 max-sm:grow" iconRight={ArrowRight}>
           {kind === 'join' ? 'Join' : 'Show'}
         </Button>
       </div>

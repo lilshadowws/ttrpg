@@ -8,6 +8,7 @@ import { formatRoomCode } from '@/core/sync/net/roomCode';
 import {
   ago,
   Avatar,
+  Button,
   Card,
   confirm,
   GameTag,
@@ -36,7 +37,7 @@ export default function OnlinePage() {
         One person runs the table in their browser, and everyone else joins from their own. Nobody needs an account.
       </PageHeader>
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <Card framed className="px-7 pt-7 pb-8">
           <GiEnvelope size={64} className="-rotate-8 text-accent-text" aria-hidden="true" />
           <h2 className="mt-4 font-display text-4xl">Join a table</h2>
@@ -147,7 +148,6 @@ function HostPanel() {
       <LinkButton
         to="/play"
         icon={sessions?.length ? Plus : GiRoundTable}
-        variant={sessions?.length ? 'secondary' : 'primary'}
         className="mt-3"
       >
         Set up a new table
@@ -157,6 +157,13 @@ function HostPanel() {
 }
 
 function SeatCard({ seat }: { seat: Visit }) {
+  const navigate = useNavigate();
+  const goIn = async () => {
+    const { join } = await import('./joining');
+    void join(seat);
+    // Shows how it goes, and leads on to the table.
+    await navigate(invitePath(seat));
+  };
   const forget = async () => {
     const sure = await confirm({
       title: `Forget ${seat.name}?`,
@@ -179,9 +186,9 @@ function SeatCard({ seat }: { seat: Visit }) {
         </p>
         {seat.gameId && <GameTag gameId={seat.gameId} className="mt-2" />}
         <div className="mt-4 flex items-center gap-1">
-          <LinkButton to={invitePath(seat)} size="sm" iconRight={ArrowRight}>
+          <Button size="sm" iconRight={ArrowRight} onClick={() => void goIn()}>
             Go to the table
-          </LinkButton>
+          </Button>
           <Menu
             label="More"
             icon={MoreHorizontal}

@@ -34,6 +34,7 @@ function BadgeButton({
   children: ReactNode;
   ref?: Ref<HTMLButtonElement>;
 }) {
+  const atTable = useSide() === 'bottom';
   return (
     <button
       ref={ref}
@@ -49,7 +50,7 @@ function BadgeButton({
         <GiRadioTower size={24} />
         <Dot tone={tone} className="absolute -right-1 -bottom-0.5 ring-2 ring-black/30" />
       </span>
-      <span className="truncate md:max-lg:sr-only">{children}</span>
+      <span className={cx('truncate', atTable ? 'max-lg:sr-only' : 'md:max-lg:sr-only')}>{children}</span>
     </button>
   );
 }

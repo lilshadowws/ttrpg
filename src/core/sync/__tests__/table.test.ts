@@ -1,120 +1,20 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { newId } from '../../ids';
 import { seeded } from '../../random';
 import {
-  createSessionState,
   redactSession,
   type ActionInput,
   type Participant,
   type SessionEvent,
   type SessionState,
 } from '../../session';
-import { emptySheet, type Character } from '../../types/character';
-import { GuestConnection, type ClientBackend, type GuestOptions } from '../client';
+import type { Character } from '../../types/character';
+import type { GuestConnection } from '../client';
 import { tooClose } from '../colors';
-import { HostBackend } from '../host';
-import { randomBytes } from '../net/bytes';
-import { createKeyPair, fingerprint, type KeyPair } from '../net/crypto';
-import { Exchange } from '../net/exchange';
-import { FakeClock } from '../net/__tests__/fakeClock';
-import type { FileStore } from '../transfer';
-import { Hub, type MemoryBus } from './memoryBus';
-
-const cleanUps: (() => void)[] = [];
-afterEach(() => {
-  for (const cleanUp of cleanUps.splice(0)) cleanUp();
-});
-
-function character(name: string): Character {
-  return {
-    v: 1,
-    id: newId(),
-    name,
-    gameId: 'freeform',
-    level: 1,
-    choices: {} as Character['choices'],
-    sheet: emptySheet(),
-    appearance: {} as Character['appearance'],
-    color: '#ffffff',
-    createdAt: 1,
-    updatedAt: 1,
-  };
-}
-
-/** Files in memory, with ids that the transfer accepts without a hash check. */
-function fileStore(): FileStore & { all: Map<string, Blob> } {
-  const all = new Map<string, Blob>();
-  return {
-    all,
-    get: async (id) => all.get(id),
-    put: async (blob) => {
-      const id = `f${newId(20).replace(/[^0-9a-f]/g, '0')}`;
-      all.set(id, blob);
-      return id;
-    },
-  };
-}
-
-function setUp(seed = 1, relays = ['one']) {
-  const clock = new FakeClock();
-  const hub = new Hub(clock, seeded(seed));
-  const keys = { topic: 'room', secret: randomBytes(32) };
-  const identity = createKeyPair();
-  const state = createSessionState({
-    gameId: 'freeform',
-    name: 'The Sunken Keep',
-    gm: { name: 'Greta', color: '#aa0000' },
-  });
-  const files = fileStore();
-  const openHost = (from: SessionState) => {
-    const buses = relays.map((name) => hub.bus(name));
-    const host = new HostBackend(from, {
-      persist: false,
-      exchange: new Exchange(buses, clock),
-      keys,
-      identity,
-      clock,
-      iceServers: null,
-      files,
-    });
-    cleanUps.push(() => host.close());
-    return { host, buses };
-  };
-  const { host, buses: hostBuses } = openHost(state);
-
-  const join = (name: string, extra: Partial<GuestOptions> & { key?: KeyPair } = {}) => {
-    const buses = relays.map((relay) => hub.bus(relay));
-    const guestFiles = fileStore();
-    const guest = {
-      name,
-      buses,
-      files: guestFiles,
-      key: extra.key ?? createKeyPair(),
-      backend: undefined as unknown as ClientBackend,
-      connection: undefined as unknown as GuestConnection,
-    };
-    guest.connection = new GuestConnection({
-      exchange: new Exchange(buses, clock),
-      keys,
-      identity: guest.key,
-      profile: { name, color: '#00aa00', as: 'player' },
-      iceServers: null,
-      files: guestFiles,
-      clock,
-      onEnter: (backend) => (guest.backend = backend),
-      ...extra,
-    });
-    cleanUps.push(() => guest.connection.leave());
-    return guest;
-  };
-  const arrive = async (...args: Parameters<typeof join>) => {
-    const guest = join(...args);
-    await clock.until(() => guest.connection.phase.at === 'in');
-    return guest;
-  };
-  return { clock, hub, keys, identity, files, host, hostBuses, openHost, join, arrive };
-}
+import { createKeyPair, fingerprint } from '../net/crypto';
+import type { MemoryBus } from './memoryBus';
+import { character, cleanUps, setUp } from './tableKit';
 
 const people = (state: SessionState): Participant[] => Object.values(state.participants);
 const person = (state: SessionState, name: string) =>
@@ -593,19 +493,24 @@ describe('an online table', () => {
     host.onEvent((event) => got.host.push(event));
     mia.backend.onEvent((event) => got.mia.push(event));
     tom.backend.onEvent((event) => got.tom.push(event));
-    mia.backend.sendEvent({ type: 'encounter/ping', payload: { x: 1 } });
+    const ping = { sceneId: 's', x: 1, z: 2, color: '#fff' };
+    mia.backend.sendEvent({ type: 'encounter/ping', payload: ping });
     host.sendEvent({ type: 'encounter/drag', payload: { id: 'hidden' }, to: 'gm' });
     host.sendEvent({ type: 'encounter/drag', payload: { id: 'shown' } });
-    tom.backend.sendEvent({ type: 'chat/typing', payload: {}, to: [mia.backend.getViewer().id] });
+    tom.backend.sendEvent({ type: 'chat/typing', payload: { name: 'Tom' }, to: [mia.backend.getViewer().id] });
     await clock.run(300);
     const brief = (events: SessionEvent[]) =>
       events.map((event) => `${event.type} ${JSON.stringify(event.payload)}`);
     expect(brief(got.tom)).toEqual(
-      ['chat/typing {}', 'encounter/ping {"x":1}', 'encounter/drag {"id":"shown"}'].sort(
+      [
+        'chat/typing {"name":"Tom"}',
+        `encounter/ping ${JSON.stringify(ping)}`,
+        'encounter/drag {"id":"shown"}',
+      ].sort(
         (a, b) => brief(got.tom).indexOf(a) - brief(got.tom).indexOf(b),
       ),
     );
-    expect(brief(got.mia)).toContain('chat/typing {}');
+    expect(brief(got.mia)).toContain('chat/typing {"name":"Tom"}');
     expect(brief(got.mia)).not.toContain('encounter/drag {"id":"hidden"}');
     expect(brief(got.tom)).not.toContain('encounter/drag {"id":"hidden"}');
     expect(got.tom.find((event) => event.type === 'encounter/ping')!.from).toBe(
