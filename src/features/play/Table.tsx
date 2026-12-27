@@ -1,14 +1,15 @@
-import { BookOpenText, Crown, MapPlus, ScrollText, UsersRound, UserRound, type LucideIcon } from 'lucide-react';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { BookOpenText, Crown, MapPlus, MonitorUp, ScrollText, UserPlus, UsersRound, UserRound } from 'lucide-react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useActiveGameId, useRuleset } from '@/core/game';
 import { loadDice, prepareDice } from '@/core/dice';
 import { setViewer, useBackendKind, useSession, useSessionValue, useSlice, useViewer } from '@/core/session';
 import { sliceOf } from '@/core/session/engine';
-import { useShellSlot } from '@/core/shell';
+import { onSessionTab, openSessionTab, useSessionTab, useShellSlot, type ShellPart } from '@/core/shell';
 import { usePref } from '@/core/storage';
 import { TableScene, type TableFigure } from '@/features/home/TableScene';
+import { hostOnline, openSecondWindow, PickCharacter } from '@/features/online';
 import { moodForGame } from '@/three';
-import { Button, cx, ErrorBoundary, Spinner, toast } from '@/ui';
+import { Button, cx, ErrorBoundary, Spinner, toast, type MenuItem } from '@/ui';
 import { TableContext, useTable, type TableUi } from './context';
 import { CountersBar } from './Counters';
 import { applyEffects } from './effects';
@@ -32,7 +33,7 @@ export function Table() {
   const isGm = viewer.role === 'gm';
   const watching = viewer.role === 'spectator';
   const [, setGame] = useActiveGameId();
-  const [tab, setTab] = useState(isGm ? 'party' : 'sheet');
+  const tab = useSessionTab() ?? (isGm ? 'party' : 'sheet');
   const [chosen, setChosen] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = usePref('play.panel', true);
   const [passing, setPassing] = usePref('play.passDevice', true);
@@ -77,20 +78,26 @@ export function Table() {
   const openCharacter = useCallback(
     (id: string) => {
       setChosen(id);
-      setTab('sheet');
-      setPanelOpen(true);
+      openSessionTab('sheet');
     },
-    [setPanelOpen],
+    [],
   );
+  // A message, a raised hand or a hero can ask for its tab from anywhere, also while the panel is closed.
+  useEffect(() => onSessionTab((id) => id && setPanelOpen(true)), [setPanelOpen]);
   const ui = useMemo<TableUi>(
-    () => ({ ruleset, viewer, isGm, tab, setTab, characterId: exists ? chosen : own, openCharacter, passTo: setNext }),
+    () => ({ ruleset, viewer, isGm, tab, setTab: openSessionTab, characterId: exists ? chosen : own, openCharacter, passTo: setNext }),
     [ruleset, viewer, isGm, tab, exists, chosen, own, openCharacter],
   );
+
+  const extra: MenuItem[] = [
+    ...(isGm && kind === 'local' ? [{ label: 'Invite people online', hint: 'They join with a link or a code', icon: UserPlus, onSelect: () => void hostOnline() }] : []),
+    { label: 'Second screen', hint: 'Shows the table without secrets, for a TV', icon: MonitorUp, onSelect: openSecondWindow },
+  ];
 
   return (
     <TableContext value={ui}>
       <div className="relative flex h-full flex-col">
-        {!watching && <TopBar panelOpen={panelOpen} onTogglePanel={() => setPanelOpen(!panelOpen)} passing={passing} onPassing={setPassing} extra={[]} />}
+        {!watching && <TopBar panelOpen={panelOpen} onTogglePanel={() => setPanelOpen(!panelOpen)} passing={passing} onPassing={setPassing} extra={extra} />}
         <div className="relative flex min-h-0 flex-1 max-md:flex-col">
           <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-sunken">
             <Middle />
@@ -112,7 +119,7 @@ export function Table() {
               if (!verdict.ok) toast({ text: verdict.reason, tone: 'bad' });
               const person = session.participants[next];
               setChosen(null);
-              setTab(person?.role === 'gm' ? 'party' : 'sheet');
+              openSessionTab(person?.role === 'gm' ? 'party' : 'sheet');
               setNext(null);
             }}
           />
@@ -154,18 +161,18 @@ function BareTable() {
   );
 }
 
-const PANELS: { id: string; label: string; icon: LucideIcon; component: ComponentType; gmOnly?: boolean }[] = [
-  { id: 'party', label: 'Party', icon: UsersRound, component: PartyPanel },
-  { id: 'sheet', label: 'Sheet', icon: UserRound, component: SheetPanel },
-  { id: 'log', label: 'Log', icon: ScrollText, component: LogPanel },
-  { id: 'rules', label: 'Rules', icon: BookOpenText, component: RulesPanel },
-  { id: 'gm', label: 'Secret', icon: Crown, component: GmPanel, gmOnly: true },
-];
+const PARTY: ShellPart = { id: 'party', label: 'Party', icon: UsersRound, component: PartyPanel };
+const SHEET: ShellPart = { id: 'sheet', label: 'Sheet', icon: UserRound, component: SheetPanel };
+const LOG: ShellPart = { id: 'log', label: 'Log', icon: ScrollText, component: LogPanel };
+const RULES: ShellPart = { id: 'rules', label: 'Rules', icon: BookOpenText, component: RulesPanel };
+const SECRET: ShellPart = { id: 'gm', label: 'Secret', icon: Crown, component: GmPanel };
 
 function SheetPanel() {
-  const { characterId, setTab, isGm } = useTable();
+  const { characterId, setTab, isGm, viewer } = useTable();
   const characters = useSlice('characters');
+  const kind = useBackendKind();
   const character = characterId ? characters?.[characterId]?.character : undefined;
+  if (!character && kind === 'client' && viewer.role === 'player') return <PickCharacter />;
   if (!character) {
     return (
       <div className="grid justify-items-center gap-4 py-14 text-center">
@@ -180,33 +187,21 @@ function SheetPanel() {
 function SidePanel() {
   const { tab, setTab, isGm } = useTable();
   const slots = useShellSlot('session');
-  const panels = [
-    ...PANELS.filter((panel) => isGm || !panel.gmOnly),
-    ...slots.map((slot) => ({ id: slot.id, label: slot.label ?? slot.id, icon: slot.icon ?? ScrollText, component: slot.component })),
-  ];
+  // The chat of an online table holds the log too, so one of the two is enough.
+  const chat = slots.some((slot) => slot.id === 'chat');
+  const own = [PARTY, SHEET, ...(chat ? [] : [LOG]), RULES, ...(isGm ? [SECRET] : [])];
+  const panels = [...own, ...slots];
   const open = panels.find((panel) => panel.id === tab) ?? panels[0]!;
   const Content = open.component;
+  const mine = own.includes(open);
   return (
     <aside className="cloth z-10 flex w-100 shrink-0 flex-col bg-panel shadow-pop max-md:h-[55%] max-md:w-full">
-      <div role="tablist" aria-label="Side panel" className="flex shrink-0 gap-1 border-b border-line p-1.5">
-        {panels.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={id === open.id}
-            onClick={() => setTab(id)}
-            className={cx(
-              'grid min-w-0 flex-1 justify-items-center gap-0.5 rounded-control px-1 py-1.5 text-sm font-semibold transition-colors',
-              id === open.id ? 'paper bg-panel text-ink' : 'text-soft hover:bg-raised hover:text-ink',
-            )}
-          >
-            <Icon size={19} />
-            <span className="max-w-full truncate">{label}</span>
-          </button>
+      <div role="tablist" aria-label="Side panel" className="flex shrink-0 gap-0.5 border-b border-line p-1.5">
+        {panels.map((panel) => (
+          <PanelTab key={panel.id} panel={panel} open={panel.id === open.id} onOpen={() => setTab(panel.id)} />
         ))}
       </div>
-      <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto p-4">
+      <div role="tabpanel" aria-label={open.label} className={cx('min-h-0 flex-1', mine && 'overflow-y-auto p-4')}>
         <ErrorBoundary resetOn={[open.id]}>
           <Suspense fallback={<Spinner />}>
             <Content />
@@ -214,5 +209,35 @@ function SidePanel() {
         </ErrorBoundary>
       </div>
     </aside>
+  );
+}
+
+const none = () => 0;
+
+function PanelTab({ panel, open, onOpen }: { panel: ShellPart; open: boolean; onOpen: () => void }) {
+  const Icon = panel.icon ?? ScrollText;
+  // The hook belongs to the part and never changes while the tab exists, because the tab is keyed by its id.
+  const useCount = panel.useCount ?? none;
+  const count = useCount();
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={open}
+      onClick={onOpen}
+      className={cx(
+        'relative grid min-w-0 flex-auto justify-items-center gap-0.5 rounded-control px-1 py-1.5 text-sm font-semibold transition-colors',
+        open ? 'paper bg-panel text-ink' : 'text-soft hover:bg-raised hover:text-ink',
+      )}
+    >
+      <Icon size={19} />
+      <span className="max-w-full truncate">{panel.label}</span>
+      {count > 0 && !open && (
+        <span className="nums absolute top-0.5 right-1/2 grid h-5 min-w-5 translate-x-5 place-items-center rounded-full bg-accent px-1 text-sm leading-none font-bold text-accent-ink">
+          {count > 9 ? '9+' : count}
+          <span className="sr-only"> new</span>
+        </span>
+      )}
+    </button>
   );
 }
