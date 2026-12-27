@@ -114,7 +114,6 @@ export const magic: Record<string, PropModel> = {
           const b = r * (seg + 1) + i;
           idx.push(b - seg - 2, b - 1, b - seg - 1, b - seg - 1, b - 1, b);
         }
-        // Each ring segment gets its own colour through small pieces.
         paintSheet(k, p, nrm, col, idx);
       });
     },
@@ -266,17 +265,9 @@ export const magic: Record<string, PropModel> = {
 };
 
 /** Triangles with a colour for each corner. */
-function paintSheet(k: Kit, position: number[], normal: number[], color: V3[], index: number[]) {
-  for (let i = 0; i < index.length; i += 6) {
-    const quad = index.slice(i, i + 6);
-    const used = [...new Set(quad)];
-    const p = used.flatMap((v) => position.slice(v * 3, v * 3 + 3));
-    const n = used.flatMap((v) => normal.slice(v * 3, v * 3 + 3));
-    const mean = [0, 1, 2].map((c) => used.reduce((sum, v) => sum + color[v][c], 0) / used.length) as unknown as V3;
-    const idx = quad.map((v) => used.indexOf(v));
-    k.add('shine', { position: p, normal: n, index: idx }, mean);
-    k.add('shine', { position: p.map((v, j) => (j % 3 === 2 ? v - 0.004 : v)), normal: n.map((v) => -v), index: idx.toReversed() }, mean);
-  }
+function paintSheet(k: Kit, position: number[], normal: number[], colors: V3[], index: number[]) {
+  k.add('shine', { position, normal, index, colors });
+  k.add('shine', { position: position.map((v, j) => (j % 3 === 2 ? v - 0.004 : v)), normal: normal.map((v) => -v), index: index.toReversed(), colors });
 }
 
 const JEWELS = ['#ff2f55', '#25c070', '#3f86ff', '#b45aff', '#ffb52e', '#e8f4ff'] as const;
@@ -287,8 +278,8 @@ export const treasure: Record<string, PropModel> = {
     shadeTo: 0.2,
     draw: (k) => {
       const lump = (r: number) => 0.31 * Math.max(0, 1 - (r / 0.5) ** 1.3);
-      k.lathe('gold', [[0.52, -0.01], [0.42, 0.055], [0.3, 0.13], [0.18, 0.225], [0.08, 0.29], [0, 0.3]], 0, 0, 0, { sides: 22, color: '#d9b46a' });
-      coins(k, 130, 0.52, (r) => lump(r) + 0.008);
+      k.lathe('gold', [[0.52, -0.01], [0.42, 0.055], [0.3, 0.13], [0.18, 0.225], [0.08, 0.29], [0, 0.3]], 0, 0, 0, { sides: 22, color: '#ecd9b0' });
+      coins(k, 170, 0.52, (r) => lump(r) + 0.008);
       for (let i = 0; i < 12; i++) {
         const [a, r] = [k.random() * TAU, Math.sqrt(k.random()) * 0.42];
         k.gem('shine', k.range(0.022, 0.036), 0.06, Math.cos(a) * r, lump(r) + 0.02, Math.sin(a) * r, { color: shade(k.pick(JEWELS), 0.6), rz: k.range(-1, 1), ry: a });

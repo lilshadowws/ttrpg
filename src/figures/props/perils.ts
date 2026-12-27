@@ -1,7 +1,7 @@
 /** Traps, ship's gear and what was left of others. */
 
 import { lathe } from '../sculpt/solids';
-import { boards, chain, chip, DARK, WHITE } from './bits';
+import { boards, chain, chainOnGround, chip, DARK, WHITE } from './bits';
 import { hungFish } from './camp';
 import type { PropModel } from './index';
 import { shade, type Kit, type Tint, type V3 } from './kit';
@@ -153,11 +153,11 @@ export const traps: Record<string, PropModel> = {
           k.tube('iron', [0, 0.17, 0.33, 0.5, 0.67, 0.83, 1].map(arc), [0.013, 0.013, 0.013, 0.013, 0.013, 0.013, 0.013], WHITE, { sides: 6, steps: 2 });
           for (let i = 0; i < 9; i++) {
             const [x, , z] = arc((i + 0.5) / 9);
-            k.spike('steel', [x, 0, z], [x * (shut ? 0.98 : 0.86), shut ? -0.045 : 0.055, z * (shut ? 0.98 : 0.86) + (shut ? 0.0 : 0)], 0.013, WHITE, 4);
+            k.spike('steel', [x, 0, z], [x * (shut ? 0.98 : 0.86), shut ? -0.045 : 0.055, z * (shut ? 0.98 : 0.86) ], 0.013, WHITE, 4);
           }
-        }, [shut ? s * -1.35 : s > 0 ? 0 : 0, s > 0 ? 0 : Math.PI, 0]);
+        }, [shut ? -1.35 : 0, s > 0 ? 0 : Math.PI, 0]);
       }
-      chain(k, [0.31, 0.02, 0], [0.42, 0.014, 0.28], 0, 0.036);
+      chainOnGround(k, [[0.31, 0, 0], [0.42, 0, 0.08], [0.36, 0, 0.18], [0.42, 0, 0.29]], 0.04);
       k.rod('iron', [0.42, -0.02, 0.29], [0.44, 0.1, 0.31], 0.013).hoop('iron', 0.022, 0.006, 0.44, 0.11, 0.31, { sides: 8 });
     },
   },
@@ -272,7 +272,7 @@ export const nautical: Record<string, PropModel> = {
         k.hoop('iron', 0.065, 0.014, 0, 0.9, 0, { rx: Math.PI / 2, sides: 14, color: DARK });
       }, [-0.2, 0, 0.1]);
       chain(k, [-0.08, 0.92, -0.18], [-0.3, 0.02, 0.1], 0, 0.06);
-      chain(k, [-0.3, 0.02, 0.1], [0.12, 0.02, 0.26], 0, 0.06);
+      chainOnGround(k, [[-0.3, 0, 0.1], [-0.2, 0, 0.24], [-0.02, 0, 0.2], [0.14, 0, 0.3]], 0.065);
     },
   },
   'rope-coil': {
@@ -327,11 +327,11 @@ export const nautical: Record<string, PropModel> = {
 export function skull(k: Kit, x: number, y: number, z: number, s: number, turn: number | V3 = 0, color: Tint = WHITE) {
   k.in([x, y, z], () => {
     k.ball('bone', [0.5 * s, 0.5 * s, 0.6 * s], 0, 0.62 * s, -0.06 * s, { color, sides: 11 });
-    k.box('bone', 0.62 * s, 0.34 * s, 0.4 * s, 0, 0.14 * s, 0.28 * s, { color, taper: 1.15, bevel: 0.05 * s });
-    k.box('bone', 0.52 * s, 0.16 * s, 0.46 * s, 0, 0, 0.24 * s, { color: shade(color, 0.9), bevel: 0.04 * s });
-    for (const e of [-1, 1]) k.ball('paint', [0.14 * s, 0.15 * s, 0.08 * s], e * 0.2 * s, 0.56 * s, 0.46 * s, { color: '#17110c', sides: 8 });
+    k.box('bone', 0.62 * s, 0.34 * s, 0.4 * s, 0, 0.14 * s, 0.28 * s, { color, taper: 1.15, bevel: 0 });
+    k.box('bone', 0.52 * s, 0.16 * s, 0.46 * s, 0, 0, 0.24 * s, { color: shade(color, 0.9), bevel: 0 });
+    for (const e of [-1, 1]) k.in([e * 0.2 * s, 0.56 * s, 0.44 * s], () => k.lathe('paint', [[0.14 * s, 0], [0.11 * s, 0.06 * s], [0, 0.08 * s]], 0, 0, 0, { rx: Math.PI / 2, color: '#17110c', sides: 8 }));
     k.plate('paint', [[-0.06 * s, 0], [0.06 * s, 0], [0, 0.14 * s]], 0.03 * s, 0, 0.32 * s, 0.5 * s, { color: '#17110c' });
-    for (let i = -2; i <= 2; i++) chip(k, 'paint', 0.018 * s, 0.13 * s, 0.02 * s, i * 0.1 * s, 0.1 * s, 0.48 * s, '#3a2c1e');
+    for (let i = -1; i <= 1; i++) chip(k, 'paint', 0.018 * s, 0.13 * s, 0.02 * s, i * 0.14 * s, 0.1 * s, 0.48 * s, '#3a2c1e');
   }, turn);
 }
 
@@ -368,7 +368,7 @@ function dragonSkull(k: Kit) {
         position.push(Math.cos(a) * w, y0 + Math.sin(a) ** 0.8 * (y1 - y0), z);
         if (r && i) {
           const b = r * (n + 1) + i;
-          index.push(b - n - 2, b - 1, b - n - 1, b - n - 1, b - 1, b);
+          index.push(b - n - 2, b - n - 1, b - 1, b - n - 1, b, b - 1);
         }
       }
     });
@@ -384,7 +384,7 @@ function dragonSkull(k: Kit) {
     k.add('bone', { ...raw, normal }, color);
   };
   shell([[-0.72, 0.16, 0.42, 0.62], [-0.55, 0.32, 0.34, 0.86], [-0.3, 0.38, 0.3, 0.92], [-0.08, 0.33, 0.3, 0.8], [0.15, 0.22, 0.3, 0.6], [0.45, 0.18, 0.28, 0.5], [0.68, 0.18, 0.27, 0.5], [0.8, 0.1, 0.28, 0.42], [0.82, 0.02, 0.3, 0.34]], c);
-  k.box('paint', 0.5, 0.02, 1.2, 0, 0.29, -0.02, { color: '#2a1f16', bevel: 0 });
+  k.plate('paint', [[-0.28, 0.58], [-0.12, -0.6], [0.12, -0.6], [0.28, 0.58]], 0.02, 0, 0.29, -0.02, { color: '#2a1f16', rx: -Math.PI / 2, bevel: 0 });
   // Lower jaw resting on the ground.
   for (const s of [-1, 1]) {
     k.tube('bone', [[s * 0.3, 0.42, -0.5], [s * 0.3, 0.14, -0.36], [s * 0.22, 0.07, 0.1], [s * 0.13, 0.07, 0.55], [0, 0.08, 0.78]], [0.06, 0.075, 0.06, 0.05, 0.045], shade(c, 0.92), { sides: 7 });
