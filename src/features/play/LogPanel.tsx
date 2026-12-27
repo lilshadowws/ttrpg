@@ -3,10 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import { showRoll, type RollResult } from '@/core/dice';
 import { newId } from '@/core/ids';
 import { dispatch, useSlice, type LogEntry } from '@/core/session';
-import { confirm, cx, IconButton, Segmented, TextInput } from '@/ui';
+import { useUncovered } from '@/features/online/chat/rolls';
+import { confirm, cx, IconButton, inline, Segmented, TextInput } from '@/ui';
 import { useTable } from './context';
+import { NameLinks } from './NameLinks';
 import { PanelTitle } from './parts';
-import { RecapDialog } from './Recap';
+import { RecapDialog } from './RecapDialog';
 
 const TONE: Record<RollResult['outcome']['tone'], string> = {
   triumph: 'bg-good text-white',
@@ -69,11 +71,13 @@ export function LogPanel() {
       >
         What happened
       </PanelTitle>
-      <ol className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2">
-        {!entries.length && <li className="py-6 text-center text-soft">Rolls and events show up here.</li>}
-        {entries.map((entry) => (entry.roll ? <RollLine key={entry.id} entry={entry} roll={entry.roll} /> : <EventLine key={entry.id} entry={entry} />))}
-        <li ref={end} />
-      </ol>
+      <NameLinks>
+        <ol className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2">
+          {!entries.length && <li className="py-6 text-center text-soft">Rolls and events show up here.</li>}
+          {entries.map((entry) => (entry.roll ? <RollLine key={entry.id} entry={entry} roll={entry.roll} /> : <EventLine key={entry.id} entry={entry} />))}
+          <li ref={end} />
+        </ol>
+      </NameLinks>
       <form
         className="flex gap-2"
         onSubmit={(event) => {
@@ -95,7 +99,7 @@ function EventLine({ entry }: { entry: LogEntry }) {
       <span className="mt-2 size-2 shrink-0 rounded-full" style={{ background: entry.color ?? 'var(--ui-line-strong)' }} />
       <p className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         {entry.name && <strong className="font-semibold text-ink">{entry.name} </strong>}
-        {entry.text}
+        {inline(entry.text ?? '')}
         {entry.visibility !== 'all' && <EyeOff size={13} className="ml-1.5 inline" aria-label="Not everyone sees this" />}
       </p>
     </li>
@@ -104,6 +108,15 @@ function EventLine({ entry }: { entry: LogEntry }) {
 
 function RollLine({ entry, roll }: { entry: LogEntry; roll: RollResult }) {
   const { outcome } = roll;
+  // The log must not give a result away while the dice are still rolling.
+  const uncovered = useUncovered(roll.id, entry.at);
+  if (!uncovered) {
+    return (
+      <li className="py-1.5 text-[0.95rem] text-soft">
+        <strong className="font-semibold text-ink">{entry.name}</strong> throws the dice
+      </li>
+    );
+  }
   if (roll.hidden) {
     return (
       <li className="py-1.5 text-[0.95rem] text-soft">

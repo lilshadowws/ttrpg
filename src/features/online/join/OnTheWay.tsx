@@ -55,7 +55,7 @@ export function OnTheWay({
       <span className="relative grid size-28 place-items-center rounded-full bg-accent-soft text-accent-text">
         <span
           className={cx(
-            'absolute inset-0 rounded-full border-3 border-accent/70',
+            'absolute inset-5 rounded-full border-2 border-accent/70',
             phase.at !== 'in' && 'animate-ping [animation-duration:2.2s]',
           )}
         />

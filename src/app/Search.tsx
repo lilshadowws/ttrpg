@@ -18,6 +18,9 @@ const useSearch = create<{ open: boolean; peek: { shelf: Shelf; entry: Entry } |
 
 export const openSearch = () => useSearch.setState({ open: true });
 
+/** Shows one entry of the compendium beside whatever is on the screen. */
+export const peekAt = (peek: { shelf: Shelf; entry: Entry }) => useSearch.setState({ open: false, peek });
+
 interface Hit {
   id: string;
   name: string;

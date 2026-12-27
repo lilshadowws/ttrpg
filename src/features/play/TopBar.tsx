@@ -12,7 +12,7 @@ import { charactersOf, seatsOf } from './lib';
 import { pauseGame } from './Pause';
 import { PeopleDialog } from './PeopleDialog';
 import { Portrait } from './parts';
-import { RecapDialog } from './Recap';
+import { RecapDialog } from './RecapDialog';
 import { SoundButton } from './Sound';
 
 /** The table's name, who holds the device, and everything that is not part of play itself. */
@@ -32,7 +32,7 @@ export function TopBar({ panelOpen, onTogglePanel, passing, onPassing, extra }: 
   useShortcut('p', 'Show or hide the side panel', onTogglePanel, { group: 'At the table' });
   return (
     <header className="relative z-20 flex h-15 shrink-0 items-center gap-2 bg-second px-3 text-second-ink">
-      <IconButton icon={ArrowLeft} label="Leave the table" onClick={() => void navigate('/play')} className="!text-second-ink hover:!bg-white/15" />
+      <IconButton icon={ArrowLeft} label="Back to your tables" onClick={() => void navigate('/play')} className="!text-second-ink hover:!bg-white/15" />
       <div className="min-w-0">
         <h1 className="truncate font-display text-2xl">{session.name}</h1>
       </div>
@@ -46,7 +46,7 @@ export function TopBar({ panelOpen, onTogglePanel, passing, onPassing, extra }: 
         <SeatSwitch />
         <SoundButton />
         <IconButton icon={CirclePause} label="Pause for everyone, without saying who asked" onClick={pauseGame} className="!text-second-ink hover:!bg-white/15" />
-        <IconButton icon={Search} label="Search" onClick={openSearch} className="!text-second-ink hover:!bg-white/15" />
+        <IconButton icon={Search} label="Search" onClick={openSearch} className="!text-second-ink hover:!bg-white/15 max-md:hidden" />
         {isGm && kind !== 'client' && <IconButton icon={Undo2} label="Undo the last change" onClick={undo} className="!text-second-ink hover:!bg-white/15" />}
         <Menu
           label="Table"

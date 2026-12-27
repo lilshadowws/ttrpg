@@ -21,7 +21,7 @@ export function CountersBar() {
         return (
           <div key={one.id} className="flex items-center gap-2 rounded-panel bg-panel/92 py-1.5 pr-2 pl-4 shadow-pop backdrop-blur-sm" data-tip={one.help} data-tip-place="bottom">
             <span className="font-display text-xl">{one.label}</span>
-            <span className="nums min-w-7 text-center text-xl font-bold text-accent-text">{value}</span>
+            <Changing value={value} />
             {one.max <= 12 && <Pips label={one.label} value={value} max={one.max} size={11} shape="diamond" className="!gap-0.5 max-lg:hidden" onChange={isGm ? set : undefined} />}
             {isGm && (
               <>
@@ -42,6 +42,18 @@ export function CountersBar() {
         </ul>
       )}
     </div>
+  );
+}
+
+/** A number that jumps when it changes, so that nobody misses the game master's new Fear. */
+function Changing({ value }: { value: number }) {
+  const [first] = useState(value);
+  const [moved, setMoved] = useState(false);
+  if (value !== first && !moved) setMoved(true);
+  return (
+    <span key={value} className={cx('nums min-w-7 text-center text-xl font-bold text-accent-text', moved && 'animate-bump')}>
+      {value}
+    </span>
   );
 }
 

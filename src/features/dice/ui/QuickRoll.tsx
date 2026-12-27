@@ -26,7 +26,8 @@ export function QuickRoll() {
   if (!(table && session && viewer?.role !== 'spectator') && !sheet) return null;
   const { fill, ink } = glyphColors(dice, 20);
   return (
-    <div className={cx('fixed bottom-5 z-20 transition-[right] duration-300', table && panel ? 'right-[26rem] max-md:right-5' : 'right-5')}>
+    // On a phone the panel of the table takes the lower half of the screen, and the die stays above it.
+    <div className={cx('fixed bottom-5 z-20 transition-[right] duration-300', table && panel ? 'right-[26rem] max-md:right-5 max-md:bottom-[calc((100dvh-3.75rem)*0.55+1.25rem)]' : 'right-5')}>
       <Popover
         place="top"
         align="end"

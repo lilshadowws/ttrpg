@@ -3,20 +3,11 @@ import { useState } from 'react';
 import { requestFromSpec, resolveRoll } from '@/core/dice';
 import { newId } from '@/core/ids';
 import { randomInt } from '@/core/random';
-import { dispatch, getSession } from '@/core/session';
-import { sliceOf } from '@/core/session/engine';
+import { dispatch } from '@/core/session';
 import type { NameList, RollTable } from '@/rules/types';
 import { Button, EmptyState, Markdown, Select, toast } from '@/ui';
 import { useTable } from './context';
-
-/** Adds a line to the end of the game master's notes. */
-export function addToNotes(line: string) {
-  const session = getSession();
-  if (!session) return;
-  const { notes = '' } = sliceOf(session, 'gm') ?? {};
-  void dispatch({ type: 'gm/notes', payload: { notes: notes.trim() ? `${notes.trimEnd()}\n${line}` : line } });
-  toast('Added to your notes');
-}
+import { addToNotes } from './journal';
 
 interface Idea {
   key: string;

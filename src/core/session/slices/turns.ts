@@ -87,6 +87,14 @@ function step(slice: TurnsState, direction: 1 | -1): TurnsState {
   };
 }
 
+/** Takes an entry out. If it was their turn, the next one is on. */
+function without(slice: TurnsState, id: Id): TurnsState {
+  const index = slice.order.findIndex((entry) => entry.id === id);
+  if (index === -1) return slice;
+  const order = slice.order.filter((entry) => entry.id !== id);
+  return { ...slice, order, activeId: slice.activeId === id ? (order[index % order.length]?.id ?? null) : slice.activeId };
+}
+
 const EMPTY: TurnsState = { mode: 'free', running: false, round: 0, order: [], activeId: null };
 
 export const turnsSlice: Slice<TurnsState> = {
@@ -115,13 +123,8 @@ export const turnsSlice: Slice<TurnsState> = {
         const order = exists ? slice.order.map((old) => (old.id === entry.id ? entry : old)) : [...slice.order, entry];
         return { ...slice, order: slice.mode === 'initiative' ? sorted(order, slice.lowFirst) : order };
       }
-      case 'turns/remove': {
-        const index = slice.order.findIndex((entry) => entry.id === known.payload.id);
-        if (index === -1) return slice;
-        const order = slice.order.filter((entry) => entry.id !== known.payload.id);
-        const activeId = slice.activeId === known.payload.id ? (order[index % order.length]?.id ?? null) : slice.activeId;
-        return { ...slice, order, activeId };
-      }
+      case 'turns/remove':
+        return without(slice, known.payload.id);
       case 'turns/focus': {
         const { id } = known.payload;
         if (id === slice.activeId || (id !== null && !slice.order.some((entry) => entry.id === id))) return slice;
@@ -141,6 +144,16 @@ export const turnsSlice: Slice<TurnsState> = {
           const { id } = action.payload as { id: Id };
           if (!slice.order.some((entry) => entry.playerId === id)) return slice;
           return { ...slice, order: slice.order.map((e) => (e.playerId === id ? { ...e, playerId: null } : e)) };
+        }
+        // A hero who changes hands takes their place in the order along, and one who leaves gives it up.
+        if (action.type === 'characters/assign') {
+          const { id, ownerId } = action.payload as { id: Id; ownerId: Id | null };
+          if (!slice.order.some((entry) => entry.characterId === id && entry.playerId !== ownerId)) return slice;
+          return { ...slice, order: slice.order.map((e) => (e.characterId === id ? { ...e, playerId: ownerId } : e)) };
+        }
+        if (action.type === 'characters/remove') {
+          const gone = slice.order.find((entry) => entry.characterId === (action.payload as { id: Id }).id);
+          return gone ? without(slice, gone.id) : slice;
         }
         return slice;
     }

@@ -19,7 +19,27 @@ async function squarePicture(file: Blob, size = 512): Promise<Blob> {
 }
 
 /** Chooses a picture, a word or an own image, for the face of a die or the middle of a tray. */
-export function MarkPicker({ value, none, onChange, children, label, longText = 14 }: { value: FaceMark | null; /** Name of the way back, such as "Number". */ none: string; onChange: (mark: FaceMark | null) => void; children: ReactNode; label: string; longText?: number }) {
+export function MarkPicker({
+  value,
+  none,
+  onChange,
+  onTouch,
+  children,
+  label,
+  className,
+  longText = 14,
+}: {
+  value: FaceMark | null;
+  /** Name of the way back, such as "Back to the number". */
+  none: string;
+  onChange: (mark: FaceMark | null) => void;
+  /** The button is pressed, before the box opens. */
+  onTouch?: () => void;
+  children: ReactNode;
+  label: string;
+  className?: string;
+  longText?: number;
+}) {
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<'icon' | 'text' | 'image'>(value?.kind ?? 'icon');
   const words = search.trim().toLowerCase();
@@ -38,7 +58,7 @@ export function MarkPicker({ value, none, onChange, children, label, longText = 
       align="center"
       label={label}
       trigger={(props) => (
-        <button {...props} type="button" aria-label={label} className="contents">
+        <button {...props} type="button" aria-label={label} onClick={onTouch} className={className}>
           {children}
         </button>
       )}
