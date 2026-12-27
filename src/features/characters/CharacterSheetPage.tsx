@@ -103,7 +103,7 @@ function Sheet({ game }: { game: GameMeta }) {
             <Card>
               {sheet.powers.length > 0 && <Powers />}
               <Block title="What you can do">
-                <Features />
+                <Features open={sheet.features.length <= 5} />
               </Block>
             </Card>
           )}
@@ -124,7 +124,7 @@ function Sheet({ game }: { game: GameMeta }) {
             </Card>
           )}
         </div>
-        <nav aria-label="Parts of the sheet" className="sticky bottom-0 z-20 grid grid-cols-4 border-t border-line bg-table">
+        <nav aria-label="Parts of the sheet" className="sticky bottom-0 z-20 grid grid-cols-4 border-t border-line bg-table pr-20">
           {(
             [
               ['now', 'Now', HeartPulse],
@@ -147,7 +147,7 @@ function Sheet({ game }: { game: GameMeta }) {
     <>
       <Card>
         <Block title="Roll" aside={<EdgeSwitch />}>
-          <Traits className={sheet.traits.length % 4 === 0 ? '!grid-cols-4' : undefined} />
+          <Traits className={sheet.traits.length % 4 === 0 && (columns === 2 || width >= 1500) ? '!grid-cols-4' : undefined} />
         </Block>
       </Card>
       {sheet.attacks.length > 0 && (
