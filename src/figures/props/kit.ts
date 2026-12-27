@@ -189,6 +189,8 @@ export class Kit {
       vector.set(x, y, z).applyMatrix4(this.matrix);
       bucket.position.push(vector.x, vector.y, vector.z);
       vector.set(normal[i], normal[i + 1], normal[i + 2]).applyMatrix3(turn).normalize();
+      // A corner without a direction would shine as a white spot.
+      if (vector.lengthSq() < 0.5) vector.set(0, 1, 0);
       bucket.normal.push(vector.x, vector.y, vector.z);
       const k = paint ? paint(x, y, z) : 1;
       bucket.color.push(tone[0] * k, tone[1] * k, tone[2] * k);
