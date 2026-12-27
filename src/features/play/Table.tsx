@@ -1,25 +1,29 @@
-import { BookOpenText, Crown, MapPlus, MonitorUp, ScrollText, UserPlus, UsersRound, UserRound } from 'lucide-react';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BedDouble, BookOpenText, Crown, MapPlus, MonitorUp, NotebookPen, ScrollText, UserPlus, UsersRound, UserRound } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useActiveGameId, useRuleset } from '@/core/game';
 import { loadDice, prepareDice } from '@/core/dice';
 import { setViewer, useBackendKind, useSession, useSessionValue, useSlice, useViewer } from '@/core/session';
 import { sliceOf } from '@/core/session/engine';
 import { onSessionTab, openSessionTab, useSessionTab, useShellSlot, type ShellPart } from '@/core/shell';
 import { usePref } from '@/core/storage';
+import type { Character } from '@/core/types/character';
 import { TableScene, type TableFigure } from '@/features/home/TableScene';
 import { hostOnline, openSecondWindow, PickCharacter } from '@/features/online';
 import { moodForGame } from '@/three';
-import { Button, cx, ErrorBoundary, Spinner, toast, type MenuItem } from '@/ui';
+import { Button, cx, ErrorBoundary, Menu, Spinner, toast, type MenuItem } from '@/ui';
 import { TableContext, useTable, type TableUi } from './context';
 import { CountersBar } from './Counters';
 import { applyEffects } from './effects';
 import { GmPanel } from './GmPanel';
 import { HandOver } from './HandOver';
-import { charactersOf, gmId } from './lib';
+import { JournalPanel, useNewPages } from './JournalPanel';
+import { NOTES_TAB } from './journal';
+import { charactersOf, gmId, mayEdit } from './lib';
 import { LogPanel } from './LogPanel';
 import { PartyPanel } from './PartyPanel';
 import { Pause } from './Pause';
-import { QuickSheet } from './QuickSheet';
+import type { Rest } from './rest';
+import { RestDialog } from './RestDialog';
 import { RulesPanel } from './RulesPanel';
 import { useAmbience } from './Sound';
 import { TopBar } from './TopBar';
@@ -54,7 +58,8 @@ export function Table() {
       if (!live) return;
       stop = dice.onSettled((result) => {
         void applyEffects(ruleset, result).then((notes) => {
-          if (notes.length) toast({ text: notes.join('. '), tone: 'info' });
+          // The card under the dice says it already, when the game has words for it.
+          if (notes.length && !result.outcome.detail) toast({ text: notes.join('. '), tone: 'info' });
         });
       });
     });
@@ -93,7 +98,7 @@ export function Table() {
   );
 
   const extra: MenuItem[] = [
-    ...(isGm && kind === 'local' ? [{ label: 'Invite people online', hint: 'They join with a link or a code', icon: UserPlus, onSelect: () => void hostOnline() }] : []),
+    ...(isGm && kind !== 'client' ? [{ label: 'Invite people online', hint: 'They join with a link or a code', icon: UserPlus, onSelect: () => void hostOnline() }] : []),
     { label: 'Second screen', hint: 'Shows the table without secrets, for a TV', icon: MonitorUp, onSelect: openSecondWindow },
   ];
 
@@ -168,6 +173,7 @@ function BareTable() {
 const PARTY: ShellPart = { id: 'party', label: 'Party', icon: UsersRound, component: PartyPanel };
 const SHEET: ShellPart = { id: 'sheet', label: 'Sheet', icon: UserRound, component: SheetPanel };
 const LOG: ShellPart = { id: 'log', label: 'Log', icon: ScrollText, component: LogPanel };
+const NOTES: ShellPart = { id: NOTES_TAB, label: 'Notes', icon: NotebookPen, component: JournalPanel, useCount: useNewPages };
 const RULES: ShellPart = { id: 'rules', label: 'Rules', icon: BookOpenText, component: RulesPanel };
 const SECRET: ShellPart = { id: 'gm', label: 'Secret', icon: Crown, component: GmPanel };
 
@@ -185,15 +191,35 @@ function SheetPanel() {
       </div>
     );
   }
-  return <QuickSheet key={character.id} character={character} />;
+  return <Sheet key={character.id} character={character} />;
+}
+
+const SessionSheet = lazy(() => import('@/features/characters').then((part) => ({ default: part.SessionSheet })));
+
+function Sheet({ character }: { character: Character }) {
+  const { ruleset, viewer } = useTable();
+  const session = useSession()!;
+  const [resting, setResting] = useState<Rest | null>(null);
+  const editable = mayEdit(session, viewer, character.id);
+  const { rests } = ruleset.play;
+  return (
+    <>
+      <SessionSheet
+        characterId={character.id}
+        editable={editable}
+        actions={editable && rests.length > 0 && <Menu label="Rest" icon={BedDouble} size="sm" items={rests.map((rest) => ({ label: rest.label, hint: 'Only this hero', onSelect: () => setResting(rest) }))} />}
+      />
+      {resting && <RestDialog rest={resting} only={character.id} onClose={() => setResting(null)} />}
+    </>
+  );
 }
 
 function SidePanel() {
   const { tab, setTab, isGm } = useTable();
   const slots = useShellSlot('session');
-  // The chat of an online table holds the log too, so one of the two is enough.
+  // Online there is a chat, and it holds the log too.
   const chat = slots.some((slot) => slot.id === 'chat');
-  const own = [PARTY, SHEET, ...(chat ? [] : [LOG]), RULES, ...(isGm ? [SECRET] : [])];
+  const own = [PARTY, SHEET, ...(chat ? [] : [LOG]), NOTES, RULES, ...(isGm ? [SECRET] : [])];
   const panels = [...own, ...slots];
   const open = panels.find((panel) => panel.id === tab) ?? panels[0]!;
   const Content = open.component;

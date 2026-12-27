@@ -19,6 +19,9 @@ export function Section({ title, children, aside }: { title: string; children: R
   );
 }
 
+/** What stands under the tabs, and scrolls. */
+export const Sheet = ({ children }: { children: ReactNode }) => <div className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto p-4">{children}</div>;
+
 const COLUMNS = 8;
 const ROWS = 3;
 

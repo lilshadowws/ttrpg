@@ -106,6 +106,8 @@ const HEARTBEAT = 5 * 60 * 1_000;
  */
 export const reopen = (sessionId: string): Promise<boolean> =>
   inTurn(async () => {
+    // Asked twice in a row, this window must not take the table away from itself.
+    if (current?.table.id === sessionId && getBackend() === current.backend) return true;
     const table = await hostedTables.get(sessionId);
     if (!table || table.reach === 'nobody') return false;
     if (Date.now() - table.updatedAt > STILL_OPEN) return false;
@@ -280,8 +282,13 @@ export const changeCode = (): Promise<Verdict> =>
 
 /* ----------------------------------------------------------- second window */
 
-/** Sends a window that was just opened to this table. */
+/** Sends a window that was just opened to this table. A player's second window joins like a TV does. */
 export async function showTableIn(target: Window): Promise<Verdict> {
+  const { guest } = useOnline.getState();
+  if (guest) {
+    target.location.hash = invitePath(guest.visit, 'watch');
+    return ALLOWED;
+  }
   const verdict = await hostHere();
   if (!verdict.ok || !current) {
     target.close();
