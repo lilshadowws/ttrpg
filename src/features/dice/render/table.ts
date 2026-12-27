@@ -5,7 +5,7 @@
  *   await table.setTray(design);
  *   await table.play(result, { look });      // settles when the dice lie still
  */
-import { Color, PointLight, Vector3 } from 'three';
+import { Color, Fog, PointLight, Vector3 } from 'three';
 import type { RolledDie, RollResult } from '@/core/dice/types';
 import { seeded } from '@/core/random';
 import type { Stage } from '@/three';
@@ -28,7 +28,7 @@ import {
 import { Bursts } from './bursts';
 import { DiceField, type DieView } from './diceField';
 import { restingPose } from './pose';
-import { buildTray, type TrayModel } from './tray';
+import { buildTray, STAGE_MOODS, type TrayModel } from './tray';
 
 export type Motion = 'full' | 'short' | 'off';
 
@@ -86,6 +86,14 @@ export interface Padding {
   left: number;
 }
 
+/** How many dice lie in a row, so that the last row is not left with a lonely one. */
+function rowLength(count: number, most: number): number {
+  if (count <= 5) return Math.min(count, most);
+  const usual = Math.ceil(Math.sqrt(count * 1.8));
+  const gaps = (n: number) => Math.ceil(count / n) * n - count;
+  const [first = most, ...others] = [usual, usual + 1, usual - 1].filter((n) => n <= most);
+  return others.reduce((best, n) => (gaps(n) < gaps(best) ? n : best), first);
+}
 const ease = (t: number) => t * t * (3 - 2 * t);
 const out = (t: number) => 1 - (1 - t) ** 3;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -119,6 +127,7 @@ export class DiceTable {
   private readonly stage: Stage;
   private readonly options: TableOptions;
   private readonly moment = new PointLight('#ffffff', 0, 16, 1.6);
+  private readonly lamp = new PointLight('#fff0dc', 0, 40, 1.5);
   private readonly random = seeded(4711);
   private readonly stopFrames: () => void;
   private lying: Lying[] = [];
@@ -146,7 +155,8 @@ export class DiceTable {
     this.level = stage.quality.level;
     this.field = new DiceField(stage.quality.level, options.detail ?? 1);
     this.moment.position.set(0, 4, 0);
-    stage.scene.add(this.field.group, this.bursts.points, this.moment);
+    this.lamp.position.set(-3.5, 8, 5);
+    stage.scene.add(this.field.group, this.bursts.points, this.moment, this.lamp);
     stage.addGlow(this.moment, 0.5);
     this.stopFrames = stage.onFrame((delta, time) => this.frame(delta, time));
     document.addEventListener('visibilitychange', this.onSight);
@@ -212,7 +222,7 @@ export class DiceTable {
     const size = this.dieSize(some.length) * 1.02;
     const gap = size * 2.55;
     const extent = this.tray ? arenaExtent(this.tray.arena) : { x: 9, z: 6.5 };
-    const columns = Math.min(some.length, Math.max(1, Math.floor((extent.x * 1.72) / gap)), some.length <= 5 ? 5 : Math.ceil(Math.sqrt(some.length * 1.8)));
+    const columns = Math.max(1, rowLength(some.length, Math.max(1, Math.floor((extent.x * 1.72) / gap))));
     const rows = Math.ceil(some.length / columns);
     const free = [...this.lying];
     const next: Lying[] = some.map((die, i) => {
@@ -551,7 +561,7 @@ export class DiceTable {
     const strong = tone === 'triumph' || tone === 'disaster';
     this.moment.color.set(color);
     this.moment.position.set(x, 4.6, z - 0.6);
-    const peak = strong ? 80 : 24;
+    const peak = strong ? 58 : 24;
     this.tween(strong ? 2.6 : 1.8, (t) => (this.moment.intensity = peak * Math.min(1, t * 9) * (1 - t) ** 1.6 + peak * 0.1 * Math.min(1, t * 4)));
     if (motion === 'off' || this.calm) return;
     if (tone === 'triumph') {
@@ -722,7 +732,9 @@ export class DiceTable {
     return new Promise((done) => this.tween(seconds, () => {}, 0, done));
   }
 
-  private frame(delta: number, time: number) {
+  private frame(passed: number, time: number) {
+    // The clock of the first picture can lie before the moment the view was started.
+    const delta = Math.max(0, passed);
     if (this.stage.quality.level !== this.level && !this.busy && !this.hand) this.rebuild();
     this.tray?.update(delta, time);
     for (const t of [...this.tweens]) {
@@ -736,6 +748,7 @@ export class DiceTable {
         t.end?.();
       }
     }
+    if (this.tray) this.lamp.intensity += (STAGE_MOODS[this.tray.design.mood].lamp - this.lamp.intensity) * (1 - Math.exp(-delta * 5));
     if (this.hand) this.moveHeld(delta);
     if (this.grabbed) this.moveGrabbed(delta);
     for (const f of [...this.flights]) this.fly(f, delta);
@@ -911,6 +924,9 @@ export class DiceTable {
     camera.up.set(0, 1, 0);
     if (now.height > 89) camera.up.set(-Math.sin(a), 0, -Math.cos(a));
     camera.lookAt(tx, 0, tz);
+    // Beside wide panels the camera stands far away. The haze begins behind the tray all the same.
+    const { fog } = this.stage.scene;
+    if (fog instanceof Fog) Object.assign(fog, { near: distance + 9, far: distance + 75 });
     // Shifts the picture into the free part of the view without changing the perspective.
     camera.setViewOffset(width, height, (-fit.dx * width) / 2, (fit.dy * height) / 2, width, height);
   }
@@ -931,7 +947,7 @@ export class DiceTable {
     this.finish();
     this.tray?.dispose();
     this.stage.volumetrics.remove(this.moment);
-    this.stage.scene.remove(this.field.group, this.bursts.points, this.moment);
+    this.stage.scene.remove(this.field.group, this.bursts.points, this.moment, this.lamp);
     this.field.dispose();
     this.bursts.dispose();
   }

@@ -7,6 +7,7 @@ import { Avatar, Button, confirm, cx, Popover } from '@/ui';
 import { inviteLink } from './config';
 import { stop } from './InviteDialog';
 import { Connection, CopyButton, Dot } from './parts';
+import { seatedAs } from './records';
 import { useGuests, useOnline, useRelayCount, type OnlineState } from './state';
 
 /** The connection in one small button, on every screen while this window is online. */
@@ -17,6 +18,9 @@ export default function OnlineBadge() {
   if (guest) return <GuestBadge guest={guest} />;
   return null;
 }
+
+/** In the bar on top of an open table there is only room below. Everywhere else the badge is at the left edge. */
+const useSide = () => (useLocation().pathname.startsWith('/play/') ? 'bottom' : 'right');
 
 function BadgeButton({
   tone,
@@ -30,6 +34,7 @@ function BadgeButton({
   children: ReactNode;
   ref?: Ref<HTMLButtonElement>;
 }) {
+  const atTable = useSide() === 'bottom';
   return (
     <button
       ref={ref}
@@ -45,7 +50,7 @@ function BadgeButton({
         <GiRadioTower size={24} />
         <Dot tone={tone} className="absolute -right-1 -bottom-0.5 ring-2 ring-black/30" />
       </span>
-      <span className="truncate md:max-lg:sr-only">{children}</span>
+      <span className={cx('truncate', atTable ? 'max-lg:sr-only' : 'md:max-lg:sr-only')}>{children}</span>
     </button>
   );
 }
@@ -53,6 +58,7 @@ function BadgeButton({
 function HostBadge({ host }: { host: NonNullable<OnlineState['host']> }) {
   const relays = useRelayCount() ?? 0;
   const guests = useGuests();
+  const side = useSide();
   const waiting = guests.filter((guest) => guest.stage === 'waiting').length;
   const inside = guests.filter((guest) => guest.stage === 'in');
   const tone = relays === 0 ? 'bad' : waiting > 0 ? 'warn' : 'good';
@@ -61,7 +67,7 @@ function HostBadge({ host }: { host: NonNullable<OnlineState['host']> }) {
   return (
     <Popover
       label="Online table"
-      place="right"
+      place={side}
       align="end"
       className="w-88"
       trigger={(props) => (
@@ -139,14 +145,16 @@ function GuestBadge({ guest }: { guest: NonNullable<OnlineState['guest']> }) {
   const { visit, phase, status } = guest;
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const side = useSide();
   const inside = phase.at === 'in';
   const atTable = visit.sessionId !== undefined && pathname === `/play/${visit.sessionId}`;
   const tone = inside ? (status?.quiet ? 'bad' : 'good') : phase.at === 'lost' ? 'bad' : 'warn';
-  const words = inside ? visit.name : (PHASE[phase.at] ?? 'Online');
+  // On the table screen its name is right beside this button.
+  const words = inside ? (atTable ? 'Connected' : visit.name) : (PHASE[phase.at] ?? 'Online');
   return (
     <Popover
       label="Your seat at the online table"
-      place="right"
+      place={side}
       align="end"
       className="w-80"
       trigger={(props) => (
@@ -161,7 +169,7 @@ function GuestBadge({ guest }: { guest: NonNullable<OnlineState['guest']> }) {
             <h2 className="font-display text-3xl">{visit.name}</h2>
             <p className="mt-1 text-sm text-soft">
               {visit.hostName ? `${visit.hostName} runs this table. ` : ''}
-              You are here as {visit.person.name}.
+              You are here as {seatedAs(visit).name}.
             </p>
           </div>
           {inside ? <Connection status={status} /> : <p className="text-sm">{PHASE[phase.at]}…</p>}

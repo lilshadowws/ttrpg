@@ -1,0 +1,30 @@
+# Plays a game with several browsers, and checks that the public relays for online play answer.
+name: Online play
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/online-play.yml
+      - src/core/sync/net/**
+      - src/features/online/config.ts
+      - tests/e2e/**
+
+permissions:
+  contents: read
+
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e -- online relays
+        env:
+          PUBLIC_RELAYS: 1

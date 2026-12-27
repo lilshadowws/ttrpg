@@ -34,7 +34,8 @@ export default function CharacterCreatorPage() {
 }
 
 function NewHero({ game }: { game: GameMeta }) {
-  return <HeroMaker game={game} ruleset={useRuleset(game.id)} then={useThen()} />;
+  const [search] = useSearchParams();
+  return <HeroMaker goOn={search.has('continue')} game={game} ruleset={useRuleset(game.id)} then={useThen()} />;
 }
 
 function EditHero({ id }: { id: string }) {

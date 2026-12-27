@@ -1,5 +1,5 @@
 import { Bookmark, Dices, Eye, EyeOff, Hand, History, ListTree, Orbit, Palette, Settings2, Sigma } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { requestRoll, type RollRequest, type RollResult } from '@/core/dice';
 import { gameMeta, useRuleset } from '@/core/game';
 import { lessMotion } from '@/core/comfort';
@@ -23,6 +23,7 @@ import { previewDice } from '../preview';
 import { DiceTable, type Motion } from '../render/table';
 import { DiceButtons, diceFor, EdgeControl, FormulaInput, TargetControl } from './controls';
 import { DesignPicker } from './DesignPicker';
+import { useFreeSpace } from './freeSpace';
 import { OddsPanel } from './OddsPanel';
 import { RealDice } from './RealDice';
 import { ResultCard } from './ResultCard';
@@ -71,7 +72,7 @@ export function DiceRoom({ gameId }: { gameId: GameId }) {
     if (table) table.view.height = top ? 86 : 60;
   }, [table, top]);
 
-  useFreeSpace(table, frame, { side, bar, head, card }, shown?.still === true);
+  useFreeSpace(table, frame, { left: side, bottom: bar, top: head, under: shown?.still ? card : undefined });
 
   const request = useMemo(() => requestOf(draft, gameId, type), [draft, gameId, type]);
   const preview = useMemo(() => (problem ? [] : previewDice(request, look, ruleset)), [request, look, ruleset, problem]);
@@ -366,30 +367,6 @@ function Tuning({ muted }: { muted: boolean }) {
       </div>
     </Popover>
   );
-}
-
-/** Tells the camera which part of the view the panels leave free. */
-function useFreeSpace(table: DiceTable | null, frame: RefObject<HTMLDivElement | null>, parts: Record<'side' | 'bar' | 'head' | 'card', RefObject<HTMLElement | null>>, shown: boolean) {
-  const { side, bar, head, card } = parts;
-  useEffect(() => {
-    if (!table) return;
-    const measure = () => {
-      const all = frame.current?.getBoundingClientRect();
-      if (!all) return;
-      const small = all.width < 700;
-      const s = side.current?.getBoundingClientRect();
-      const b = bar.current?.getBoundingClientRect();
-      const h = head.current?.getBoundingClientRect();
-      const c = shown ? card.current?.offsetHeight : 0;
-      table.padding = small
-        ? { top: 70, right: 8, bottom: 8, left: 8 }
-        : { top: (h?.height ?? 70) + (c ? c - 6 : 0), right: 24, bottom: b ? all.bottom - b.top + 14 : 20, left: s ? s.right - all.left + 20 : 20 };
-    };
-    measure();
-    const watch = new ResizeObserver(measure);
-    for (const ref of [frame, side, bar, head, card]) if (ref.current) watch.observe(ref.current);
-    return () => watch.disconnect();
-  }, [table, frame, side, bar, head, card, shown]);
 }
 
 /**

@@ -1,0 +1,89 @@
+/* Pages for paper. Everything is in millimetres and points, so that the preview is the print. */
+.sheet-page {
+  --ui-panel: #fff;
+  --ui-sunken: #fff;
+  --rule: 0.3mm solid var(--ui-line-strong);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 10mm;
+  overflow: hidden;
+  background: #fff;
+  font-size: 8.8pt;
+  line-height: 1.36;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.sheet-page > footer {
+  position: absolute;
+  right: 10mm;
+  bottom: 4.2mm;
+  left: 10mm;
+  display: flex;
+  justify-content: space-between;
+  font-size: 7pt;
+  color: var(--ui-faint);
+}
+.sheet-page h2 {
+  font-family: var(--font-display);
+  font-size: 15.5pt;
+  line-height: 1;
+}
+.sheet-page h3 {
+  font-size: 9.6pt;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.sheet-page .box {
+  border: 0.35mm solid var(--ui-line-strong);
+  border-radius: 1.6mm;
+}
+.sheet-page .chip {
+  display: inline-block;
+  width: 3.9mm;
+  height: 3.9mm;
+  border: 0.35mm solid var(--mark, var(--ui-ink));
+  border-radius: 50%;
+}
+.sheet-page .chip[data-on] {
+  background: var(--mark, var(--ui-ink));
+}
+.sheet-page .square {
+  display: inline-block;
+  width: 2.9mm;
+  height: 2.9mm;
+  border: 0.3mm solid var(--ui-soft);
+  border-radius: 0.5mm;
+}
+.sheet-page .lines {
+  background-image: repeating-linear-gradient(to bottom, transparent 0 7.7mm, var(--ui-line) 7.7mm 8mm);
+}
+.sheet-page table {
+  font-size: 7.8pt;
+}
+.sheet-page .fold {
+  border-top: 0.25mm dashed var(--ui-faint);
+}
+.sheet-page .cut {
+  outline: 0.25mm solid var(--ui-faint);
+}
+
+.print-root {
+  display: none;
+}
+@media print {
+  body:has(> .print-root) > :not(.print-root) {
+    display: none !important;
+  }
+  .print-root {
+    display: block;
+  }
+  .print-root .sheet-page {
+    break-after: page;
+    break-inside: avoid;
+  }
+  .print-root .sheet-page:last-child {
+    break-after: auto;
+  }
+}

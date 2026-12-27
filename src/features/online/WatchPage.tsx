@@ -8,6 +8,7 @@ import { CodeEntry } from './join/CodeEntry';
 import { OnTheWay } from './join/OnTheWay';
 import { join, leave } from './joining';
 import { createVisit } from './newRecords';
+import { LargeType } from './notices/BigScreen';
 import { visits, windowVisit, type Visit } from './records';
 import { useOnline } from './state';
 import { farewellWords } from './words';
@@ -32,6 +33,7 @@ export default function WatchPage() {
 function Stage({ children }: { children: ReactNode }) {
   return (
     <div className="grid h-full place-items-center p-8">
+      <LargeType />
       <div className="w-full max-w-xl">{children}</div>
     </div>
   );

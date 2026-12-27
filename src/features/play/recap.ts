@@ -49,12 +49,14 @@ const hour = new Intl.DateTimeFormat('en', { hour: '2-digit', minute: '2-digit',
 
 export const formatDay = (at: number) => day.format(at);
 export const formatTime = (at: number) => hour.format(at);
+/** "19:30 to 22:15", or one time when hardly anything happened. */
+export const span = ({ from, to }: { from: number; to: number }) => (formatTime(from) === formatTime(to) ? formatTime(from) : `${formatTime(from)} to ${formatTime(to)}`);
 
 /** The recap as text, to send to the group or keep in a notebook. */
 export function recapText(session: SessionState, recap: Recap): string {
   const lines = [`# ${session.name}`, ''];
   for (const evening of recap.evenings) {
-    lines.push(`## ${formatDay(evening.from)}, ${formatTime(evening.from)} to ${formatTime(evening.to)}`, '');
+    lines.push(`## ${formatDay(evening.from)}, ${span(evening)}`, '');
     for (const event of recap.events) if (event.at >= evening.from && event.at <= evening.to) lines.push(`- ${event.name ? `${event.name}: ` : ''}${event.text}`);
     lines.push('');
   }

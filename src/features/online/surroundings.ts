@@ -36,7 +36,7 @@ export function whenPageCloses(run: () => void): () => void {
   };
 }
 
-/** Keeps the screen on. When the game master's computer sleeps, the table sleeps with it. */
+/** Keeps the screen on. When the game master's computer sleeps, the table sleeps with it, and a TV has nobody to wake it. */
 export function keepAwake(): () => void {
   let lock: WakeLockSentinel | null = null;
   let wanted = true;

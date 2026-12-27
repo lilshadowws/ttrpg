@@ -7,6 +7,8 @@ type Loader = () => Promise<{ default: (packs: ContentPack[]) => Ruleset }>;
 const LOADERS: Record<string, Loader> = {
   daggerheart: () => import('./daggerheart'),
   'twilight-sword': () => import('./twilight-sword'),
+  'dnd5e-2024': () => import('./dnd5e/index-2024'),
+  'dnd5e-2014': () => import('./dnd5e/index-2014'),
   freeform: () => import('./freeform'),
 };
 

@@ -120,6 +120,22 @@ def write(year, name, rows):
     print(f'{year}/{name}: {len(rows)} rows, {os.path.getsize(f"{folder}/{name}.json") // 1024} KB')
 
 
+def title(name):
+    """The rules sort by the thing itself: "Clothes, Fine". On a sheet it reads better the right way round."""
+    name = name.replace("'", '’').strip()
+    match = re.match(r'^([^,(]+), ([^,(]+?)( \(.*\))?$', name)
+    if not match:
+        return name
+    thing, kind, more = match[1], match[2], match[3] or ''
+    if kind.startswith('+'):
+        return f'{thing} {kind}{more}'
+    if kind.startswith('Level') or kind == 'Cantrip':
+        return f'{thing} ({kind.lower()}){more}'
+    if kind.islower():
+        return f'{kind[0].upper()}{kind[1:]} {thing.lower()}{more}'
+    return f'{kind} {thing}{more}'
+
+
 def tidy(row):
     """Leaves out what is empty."""
     return {key: value for key, value in row.items() if value not in (None, '', [], {}, False)}
@@ -135,11 +151,19 @@ LEVELS = {
     ('bard', 'Expertise'): [2, 9],
     ('bard', 'Bard Subclass'): [3],
 }
-SKIP_FEATURES = re.compile(r'^(Core .* Traits|.* Spell List|Cantrips Known|Cleric Subclasses|Proficiency Bonus|\d\w\w)$')
+LEVELS_2014 = {
+    ('monk', 'Ki'): [2],
+    ('monk', 'Martial Arts'): [1],
+    ('monk', 'Unarmored Movement'): [2, 9],
+    ('rogue', 'Sneak Attack'): [1],
+    ('druid', 'Timeless Body'): [18],
+}
+SKIP_FEATURES = re.compile(r'^(Core .* Traits|(?!Expanded).* Spell List|Cantrips Known|Cleric Subclasses|Proficiency Bonus|\d\w\w)$')
+RENAMED = {'Life Domain Spells (table)': 'Domain Spells'}
 
 
-def classes_2024():
-    items = open5e('2024', 'ClassFeatureItem')
+def classes(year):
+    items = open5e(year, 'ClassFeatureItem')
     levels, table = collections.defaultdict(list), collections.defaultdict(dict)
     for item in items:
         if item['column_value'] is None:
@@ -148,8 +172,10 @@ def classes_2024():
             table[item['parent']][item['level']] = item['column_value']
     features = collections.defaultdict(list)
     options = {}
-    for row in open5e('2024', 'ClassFeature'):
+    fixed = LEVELS if year == '2024' else LEVELS_2014
+    for row in open5e(year, 'ClassFeature'):
         owner, name = row['parent'].split('_')[1], FIXES.get(row['name'], row['name'])
+        name = RENAMED.get(name, name)
         if row.get('feature_type') == 'CLASS_FEATURE_OPTION_LIST':
             options[owner] = row['desc']
             continue
@@ -157,16 +183,19 @@ def classes_2024():
             continue
         if row.get('feature_type') and name != 'Cleric Subclasses':
             continue
-        at = LEVELS.get((owner, name)) or sorted(set(levels.get(row['pk'], [])))
+        at = fixed.get((owner, name)) or sorted(set(levels.get(row['pk'], [])))
         if SKIP_FEATURES.match(name) or not at:
             continue
-        features[owner].append({'id': f'{owner}-{slug(name)}', 'n': name, 'l': at, 't': clean(row['desc'])})
+        text = clean(row['desc']).replace(' (table)', '')
+        if name == 'Domain Spells':
+            text = f'You always have these spells prepared, and they don’t count against the number you can prepare.\n\n|{text}'
+        features[owner].append({'id': f'{owner}-{slug(name)}', 'n': title(name), 'l': at, 't': text})
     rows = []
-    for row in open5e('2024', 'CharacterClass'):
+    for row in open5e(year, 'CharacterClass'):
         id = row['pk'].split('_')[1]
         parent = row['subclass_of']
         listed = sorted(features[id], key=lambda feature: (feature['l'][0], feature['n']))
-        rows.append(tidy({'id': id, 'n': row['name'], 'of': parent and parent.split('_')[1], 'f': listed}))
+        rows.append(tidy({'id': id, 'n': title(row['name']), 'of': parent and parent.split('_')[1], 'f': listed}))
     return rows, options
 
 
@@ -181,13 +210,37 @@ def option_list(text, year):
     return rows
 
 
+def options_2014():
+    """Invocations, metamagic, fighting styles, pacts and what a hunter chooses. Each is a feature of its own in one of the databases."""
+    kinds = [('eldritch-invocation-', 'warlock'), ('metamagic-', 'sorcerer'), ('fighter-fighting-style-', 'style'), ('pact-of-', 'pact'), ('hunters-prey-', 'hunters-prey'),
+             ('defensive-tactics-', 'defensive-tactics'), ('multiattack-', 'multiattack'), ('superior-hunters-defense-', 'superior-hunters-defense')]
+    rows = []
+    for feature in bits('2014', 'Features'):
+        found = next((kind for start, kind in kinds if feature['index'].startswith(start) and not re.search(r'-\d$', feature['index'])), None)
+        if not found:
+            continue
+        name = feature['name'].split(': ')[-1]
+        needs = [need['feature'].rsplit('/', 1)[1] for need in feature['prerequisites'] if need['type'] == 'feature']
+        spell = [need['spell'].rsplit('/', 1)[1] for need in feature['prerequisites'] if need['type'] == 'spell']
+        rows.append(tidy({'id': slug(name), 'n': title(name), 'of': found, 'l': feature['level'], 'need': needs and needs[0], 'spell': spell and spell[0], 't': clean('\n\n'.join(feature['desc']))}))
+    return rows
+
+
 # -------------------------------------------------------------------------------------------------- spells
 
 SHORT = {'strength': 'str', 'dexterity': 'dex', 'constitution': 'con', 'intelligence': 'int', 'wisdom': 'wis', 'charisma': 'cha'}
 TIMES = {'action': 'Action', 'bonus-action': 'Bonus Action', 'reaction': 'Reaction'}
 
 
+def class_spells():
+    """The class lists of 5.1. The other database mixes the spells of the subclasses in and leaves out the paladin."""
+    lists = {slug(spell['name']): [entry['index'] for entry in spell['classes']] for spell in bits('2014', 'Spells')}
+    lists['faerie-fire'] = sorted({*lists['faerie-fire'], 'bard'})
+    return lists
+
+
 def spells(year):
+    lists = class_spells() if year == '2014' else {}
     more = collections.defaultdict(dict)
     for option in open5e(year, 'SpellCastingOption'):
         kind = option['type']
@@ -211,7 +264,7 @@ def spells(year):
             'n': spell['name'].replace("'", '’'),
             'l': spell['level'],
             's': spell['school'],
-            'c': [name.split('_')[1] for name in spell['classes']],
+            'c': lists[slug(spell['name'])] if lists else [name.split('_')[1] for name in spell['classes']],
             'ct': TIMES.get(spell['casting_time'], re.sub(r'^(\d+)([a-z]+)$', r'\1 \2', spell['casting_time'])),
             'rc': clean(spell['reaction_condition']),
             'r': spell['range_text'],
@@ -319,7 +372,7 @@ def monsters(year):
         rows.append(tidy({
             'id': monster['index'],
             'n': name,
-            's': monster['size'].split(' or ')[-1].lower(),
+            's': 'medium' if 'medium' in monster['size'].lower() else monster['size'].split(' or ')[-1].lower(),
             't': monster['type'].lower(),
             'st': monster.get('subtype'),
             'al': monster['alignment'],
@@ -359,6 +412,10 @@ def coins(cost):
     return f'{cost["quantity"]:,} {cost["unit"].upper()}'
 
 
+# The two editions call the same shelf by different names.
+SAME_GROUP = {'Musical Instrument': 'Musical instruments', 'Gaming Sets': 'Gaming sets', 'Holy Symbols': 'Holy symbol', 'Arcane Foci': 'Arcane focus', 'Druidic Foci': 'Druidic focus'}
+
+
 def equipment(year):
     rows = []
     for item in bits(year, 'Equipment'):
@@ -366,7 +423,7 @@ def equipment(year):
         text = item.get('description') or item.get('desc') or ''
         row = {
             'id': item['index'],
-            'n': item['name'].replace("'", '’'),
+            'n': title(item['name']),
             'k': None,
             'cost': coins(item.get('cost')),
             'lb': item.get('weight'),
@@ -381,7 +438,8 @@ def equipment(year):
                 'two': two and two['damage_dice'],
                 'martial': 'martial-weapons' in kinds or item.get('weapon_category') == 'Martial',
                 'ranged': 'ranged-weapons' in kinds or item.get('weapon_range') == 'Ranged',
-                'p': [entry['index'] for entry in item.get('properties') or []],
+                # "Monk" is a note of the database and no property of the weapon.
+                'p': [entry['index'] for entry in item.get('properties') or [] if entry['index'] != 'monk'],
                 'rng': [value for value in ((item.get('range') or {}).get('normal'), (item.get('range') or {}).get('long')) if value and value != 5],
                 'thr': [value for value in ((item.get('throw_range') or {}).get('normal'), (item.get('throw_range') or {}).get('long')) if value],
                 'ms': (item.get('mastery') or {}).get('index'),
@@ -403,7 +461,7 @@ def equipment(year):
             pack = item.get('contents')
             kind = 'pack' if pack else 'tool' if tool else 'ammunition' if 'ammunition' in kinds or (item.get('gear_category') or {}).get('index') == 'ammunition' else 'mount' if 'mounts-and-vehicles' in kinds else 'gear'
             group = item.get('tool_category') or (item.get('gear_category') or {}).get('name') or item.get('vehicle_category') or next((label for key, label in (('artisans-tools', 'Artisan’s tools'), ('gaming-sets', 'Gaming sets'), ('musical-instruments', 'Musical instruments'), ('arcane-foci', 'Arcane focus'), ('druidic-foci', 'Druidic focus'), ('holy-symbols', 'Holy symbol')) if key in kinds), '')
-            row.update({'k': kind, 'g': group.replace("'", '’'), 'in': [[part['item']['index'], part['quantity']] for part in pack or []]})
+            row.update({'k': kind, 'g': SAME_GROUP.get(group, group).replace("'", '’'), 'in': [[part['item']['index'], part['quantity']] for part in pack or []]})
             notes = []
             for key, label in (('ability', 'Ability'), ('utilize', 'Use'), ('craft', 'Craft')):
                 value = item.get(key)
@@ -436,7 +494,7 @@ def magic_items(year):
         text = headings(re.sub(r'\s*•\s*', '\n- ', text))
         rows.append(tidy({
             'id': item['index'],
-            'n': item['name'].replace("'", '’'),
+            'n': title(item['name']),
             'k': item['equipment_category']['name'].replace("'", '’'),
             'ra': item['rarity']['name'],
             'at': item.get('attunement', 'requires attunement' in first.lower()),
@@ -474,15 +532,26 @@ def feats(year):
     return rows
 
 
-def species_2024():
+def properties(year):
+    rows = [{'id': row['index'], 'n': row['name'], 'k': 'property', 't': clean(row.get('description') or row.get('desc'))} for row in bits(year, 'Weapon-Properties') if row['index'] != 'monk']
+    if year == '2024':
+        rows += [{'id': row['index'], 'n': row['name'], 'k': 'mastery', 't': clean(row.get('description') or row.get('desc'))} for row in bits(year, 'Weapon-Mastery-Properties')]
+    return rows
+
+
+# The numbers of a people are in the code, so these need no text of their own.
+PLAIN_TRAITS = {'Ability Score Increase', 'Speed', 'Age', 'Alignment', 'Size', 'Languages', 'Draconic Ancestry table'}
+
+
+def species(year):
     traits = collections.defaultdict(list)
-    for trait in open5e('2024', 'SpeciesTrait'):
+    for trait in open5e(year, 'SpeciesTrait'):
         traits[trait['parent']].append(trait)
     rows = []
-    for row in open5e('2024', 'Species'):
+    for row in open5e(year, 'Species'):
         id = row['pk'].split('_')[1]
-        listed = sorted(traits[row['pk']], key=lambda trait: trait['order'] or 0)
-        rows.append({'id': id, 'n': row['name'], 'f': [{'id': f'{id}-{slug(trait["name"])}', 'n': trait['name'], 't': clean(trait['desc'])} for trait in listed if trait['type'] not in ('SIZE', 'SPEED', 'CREATURE_TYPE')]})
+        listed = sorted(traits[row['pk']], key=lambda trait: trait.get('order') or 0)
+        rows.append(tidy({'id': id, 'n': title(row['name']), 'of': row.get('subspecies_of') and row['subspecies_of'].split('_')[1], 'f': [{'id': f'{id}-{slug(trait["name"])}', 'n': title(trait['name']), 't': clean(trait['desc'])} for trait in listed if trait.get('type') not in ('SIZE', 'SPEED', 'CREATURE_TYPE') and trait['name'] not in PLAIN_TRAITS]}))
     return rows
 
 
@@ -497,7 +566,12 @@ if __name__ == '__main__':
         write(year, 'rules', rules(year))
         write(year, 'conditions', conditions(year))
         write(year, 'feats', feats(year))
-    rows, options = classes_2024()
-    write('2024', 'classes', rows)
-    write('2024', 'options', [{'id': slug(name), 'n': name.replace("'", '’'), 'of': owner, 't': clean(text)} for owner, listed in options.items() for name, text in option_list(listed, '2024')])
-    write('2024', 'species', species_2024())
+        write(year, 'properties', properties(year))
+    for year in YEARS:
+        rows, options = classes(year)
+        write(year, 'classes', rows)
+        write(year, 'species', species(year))
+        if year == '2014':
+            write(year, 'options', options_2014())
+            continue
+        write(year, 'options', [{'id': slug(name), 'n': name.replace("'", '’'), 'of': owner, 't': clean(text)} for owner, listed in options.items() for name, text in option_list(listed, '2024')])

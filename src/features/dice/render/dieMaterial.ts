@@ -3,6 +3,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   Color,
+  MathUtils,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   Vector3,
@@ -61,6 +62,16 @@ const DETAIL: Record<QualityLevel, { steps: number; bounces: number }> = {
 };
 
 const glsl = (value: number) => value.toFixed(4);
+
+/**
+ * A dark colour swallows nearly all light on its way through a clear stone, and ruby or emerald would look like coal.
+ * So the clearer the stone, the more a dark colour turns into the deep bright one it stands for. Black stays black.
+ */
+function lit(color: Color, clarity: number): Color {
+  const top = Math.max(color.r, color.g, color.b);
+  const wanted = MathUtils.smoothstep(top, 0.018, 0.09) * MathUtils.smoothstep(clarity, 0.35, 0.8);
+  return color.multiplyScalar(1 + wanted * Math.max(0, 0.62 / Math.max(top, 1e-3) - 1));
+}
 
 export function dieMaterial(options: {
   design: DieDesign;
@@ -126,7 +137,7 @@ export function dieMaterial(options: {
       uPrint: { value: atlas.texture },
       uPicture: { value: atlas.picture ?? blank },
       uGrid: { value: new Vector4(atlas.columns, atlas.rows, atlas.spread, atlas.picture ? 1 : 0) },
-      uC0: { value: new Color(design.colors[0]) },
+      uC0: { value: clear ? lit(new Color(design.colors[0]), design.clarity) : new Color(design.colors[0]) },
       uC1: { value: new Color(design.colors[1]) },
       uC2: { value: new Color(design.colors[2]) },
       uInk: { value: new Color(design.ink) },

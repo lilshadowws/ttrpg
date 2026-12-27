@@ -18,12 +18,15 @@ export interface PickProps {
 }
 
 const LONG = 9;
+/** More rows than anybody reads. The search finds the others. */
+const MOST = 60;
 
 /** Choose from a list: big cards for the important questions, rows for equipment, chips for small things. */
 export function PickField({ field, ruleset, value, onChange, onLook, looking }: PickProps) {
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [all, setAll] = useState(value.length > 0);
+  const [more, setMore] = useState(false);
   const options = useMemo(() => field.options.map((id) => optionOf(ruleset, field.collection, id)).filter((one): one is RuleOption => one !== undefined), [field, ruleset]);
   const facets = useMemo(() => (options.length > LONG ? facetChoices(ruleset, field.collection, options) : []), [ruleset, field.collection, options]);
 
@@ -41,7 +44,7 @@ export function PickField({ field, ruleset, value, onChange, onLook, looking }: 
   const long = options.length > LONG;
   // A long list begins with a few good ones, so that nobody has to read 25 things to make a first choice.
   const short = long && !all && suggested.length > 0 && suggested.length < options.length;
-  const list = short ? suggested.slice(0, 3) : shown;
+  const list = short ? suggested.slice(0, 3) : more ? shown : shown.slice(0, MOST);
   const full = !field.repeat && field.max > 1 && value.length >= field.max;
 
   const choose = (option: RuleOption) => {
@@ -73,7 +76,22 @@ export function PickField({ field, ruleset, value, onChange, onLook, looking }: 
 
       {short && <p className="flex items-center gap-2 font-semibold text-accent-text">{<Star size={17} className="fill-current" />} Good first choices</p>}
 
-      {field.layout === 'chips' ? (
+      {field.layout === 'chips' && field.repeat ? (
+        <ul className="flex flex-wrap gap-2.5">
+          {list.map((option) => {
+            const count = value.filter((id) => id === option.id).length;
+            const most = Math.min(field.limits?.[option.id] ?? field.max, field.max - (value.length - count));
+            return (
+              <li key={option.id} className={cx('flex items-center gap-3 rounded-control py-1.5 pr-1.5 pl-4 transition-colors', count ? 'bg-second-soft' : 'bg-raised')}>
+                <span className="font-semibold" data-tip={option.summary}>
+                  {option.name}
+                </span>
+                <NumberStepper compact label={option.name} value={count} min={0} max={Math.max(count, most)} onChange={(next) => setCount(option.id, next)} />
+              </li>
+            );
+          })}
+        </ul>
+      ) : field.layout === 'chips' ? (
         <ul className="flex flex-wrap gap-2">
           {list.map((option) => (
             <li key={option.id}>
@@ -127,6 +145,11 @@ export function PickField({ field, ruleset, value, onChange, onLook, looking }: 
         <p className="flex items-center gap-2 rounded-card bg-sunken px-4 py-6 text-soft">
           <Search size={18} /> Nothing fits. Try another word or take a filter away.
         </p>
+      )}
+      {list.length < shown.length && !short && (
+        <div>
+          <Button onClick={() => setMore(true)}>Show {shown.length - list.length} more</Button>
+        </div>
       )}
       {short && (
         <div>

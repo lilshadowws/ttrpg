@@ -1,5 +1,5 @@
 import { collection } from '../storage/collection';
-import { applyAction, completeAction, migrateSession } from './engine';
+import { applyAction, completeAction, migrateSession, registeredSlices } from './engine';
 import type {
   ActionInput,
   DispatchResult,
@@ -16,6 +16,10 @@ import './slices';
 
 const UNDO_LIMIT = 60;
 const SAVE_DELAY = 400;
+
+/** Notes and chat are not part of what undo takes back. */
+const keptKeys = () => registeredSlices().filter((slice) => slice.keepOnUndo).map((slice) => slice.key);
+const isKept = (type: string) => keptKeys().includes(type.slice(0, type.indexOf('/')));
 
 export interface LocalBackendOptions {
   /** Saves changes to this device. Default true. */
@@ -79,8 +83,10 @@ export class LocalBackend implements SessionBackend {
   async dispatch(input: ActionInput): Promise<DispatchResult> {
     const { state, verdict } = applyAction(this.state, completeAction(input, this.viewer.id));
     if (state !== this.state) {
-      if (!this.joined || !this.marked) this.past = [...this.past.slice(1 - UNDO_LIMIT), this.state];
-      this.marked = this.joined > 0;
+      if (!isKept(input.type)) {
+        if (!this.joined || !this.marked) this.past = [...this.past.slice(1 - UNDO_LIMIT), this.state];
+        this.marked = this.joined > 0;
+      }
       this.setState(state);
     }
     return verdict;
@@ -133,8 +139,9 @@ export class LocalBackend implements SessionBackend {
     const previous = this.past.at(-1);
     if (!previous) return false;
     this.past = this.past.slice(0, -1);
+    const kept = Object.fromEntries(keptKeys().flatMap((key) => (key in this.state.slices ? [[key, this.state.slices[key]]] : [])));
     // The revision keeps counting up, so that players on other devices see it as a change.
-    this.setState({ ...previous, rev: this.state.rev + 1, updatedAt: Date.now() });
+    this.setState({ ...previous, slices: { ...previous.slices, ...kept }, rev: this.state.rev + 1, updatedAt: Date.now() });
     return true;
   }
 

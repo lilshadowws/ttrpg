@@ -70,6 +70,8 @@ const DIFFICULTY = ['', 'Easy to play', 'Takes some practice', 'For experienced 
 function OptionBody({ ruleset, option }: { ruleset: Ruleset; option: RuleOption }) {
   const parent = option.parent ? Object.entries(ruleset.collections).flatMap(([collection, all]) => all.filter((one) => one.id === option.parent).map((one) => ({ collection, one })))[0] : undefined;
   const sameText = option.text?.startsWith(option.summary.replace(/…$/, ''));
+  // Some texts say how it plays themselves.
+  const told = option.beginner && option.text?.includes(option.beginner.playstyle);
   return (
     <>
       {!sameText && <p className="text-lg leading-snug font-medium">{option.summary}</p>}
@@ -86,8 +88,8 @@ function OptionBody({ ruleset, option }: { ruleset: Ruleset; option: RuleOption 
           <div className="flex items-center gap-3 font-semibold">
             <Pips value={option.beginner.difficulty} max={3} label="How hard it is to play" size={13} /> {DIFFICULTY[option.beginner.difficulty]}
           </div>
-          <p className="mt-1">{option.beginner.playstyle}</p>
-          {option.beginner.tip && <p className="mt-2 text-soft">{option.beginner.tip}</p>}
+          {!told && <p className="mt-1">{option.beginner.playstyle}</p>}
+          {!told && option.beginner.tip && <p className="mt-2 text-soft">{option.beginner.tip}</p>}
         </div>
       )}
       {option.text && <Markdown>{option.text}</Markdown>}

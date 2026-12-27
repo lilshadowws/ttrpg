@@ -3,6 +3,7 @@ import { toast } from '@/ui';
 import { useOnline } from './state';
 
 /** What other parts of the app may use from online play. The engines load on the first call. */
+export { bringCharacter } from './bringing';
 export { PickCharacter } from './people/PickCharacter';
 export { useOnline } from './state';
 

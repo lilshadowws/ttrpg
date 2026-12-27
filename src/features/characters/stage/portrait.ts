@@ -1,7 +1,7 @@
 import { BackSide, Color, Group, Mesh, MathUtils, ShaderMaterial, SphereGeometry, SpotLight, Vector3 } from 'three';
 import { gameMeta } from '@/core/game';
 import { buildFigure, type Figure, type FigureSpec } from '@/figures';
-import { isHumanoid } from '@/figures/humanoid';
+import { completeLook, figureSpec, isHumanoid, patchLook } from '@/figures/humanoid';
 import { moodForGame, Stage, whenSurfacesReady } from '@/three';
 
 export type Framing = 'face' | 'half' | 'body';
@@ -120,15 +120,27 @@ export function frameFigure(stage: Stage, figure: Figure, holder: Group, framing
     wide = figure.height * 0.72;
     lift = figure.height * 0.12;
   } else {
-    aim.set(0, figure.height * 0.5, 0);
-    tall = figure.height * 1.1;
-    wide = Math.max(figure.radius * 2.5, figure.height * 0.62);
+    // With a raised sword or a long staff in view, but never so far away that the face gets lost.
+    const scale = figure.group.scale.y;
+    const reach = isHumanoid(figure) ? figure.reach() : { top: figure.height / scale, radius: figure.radius / scale };
+    const top = Math.min(figure.height * 1.55, Math.max(figure.height, reach.top * scale));
+    aim.set(0, top * 0.5, 0);
+    tall = top * 1.1;
+    wide = Math.max(Math.min(reach.radius * scale, figure.height * 0.85) * 2.1, figure.height * 0.62);
     lift = figure.height * 0.28;
   }
   const distance = Math.max(tall / 2 / half, wide / 2 / half / aspect);
   camera.position.set(aim.x, aim.y + lift, aim.z + distance);
   camera.lookAt(aim);
   camera.updateMatrixWorld();
+}
+
+/** For a picture of the face, nobody holds a hammer in front of it. */
+function calm(spec: FigureSpec): FigureSpec {
+  if (spec.builder !== 'humanoid') return spec;
+  const look = completeLook(spec.params);
+  const still = ['relaxed', 'thinking', 'crossed', 'wave'].includes(look.pose);
+  return figureSpec(patchLook(look, { gear: { main: 'none', off: 'none' }, ...(still ? {} : { pose: 'relaxed' }) }), spec.scale);
 }
 
 /** A picture of a figure, taken out of sight. For portraits, tokens, print and sharing. */
@@ -140,7 +152,7 @@ export function takePicture(spec: FigureSpec, options: PictureOptions): Promise<
     rim.color.set(color);
     wall.visible = !options.transparent;
     wall.material.uniforms.uColor!.value.set(color).lerp(new Color(theme?.primary ?? '#345'), 0.5);
-    const figure = await buildFigure(spec, { detail: 'preview', base: options.base, ringColor: options.color });
+    const figure = await buildFigure(options.framing === 'face' ? calm(spec) : spec, { detail: 'preview', base: options.base, ringColor: options.color });
     const holder = new Group();
     try {
       holder.add(figure.group);
@@ -152,7 +164,8 @@ export function takePicture(spec: FigureSpec, options: PictureOptions): Promise<
       stage.resize(options.width, options.height);
       frameFigure(stage, figure, holder, options.framing, options.width / options.height);
       await stage.warmUp();
-      await whenSurfacesReady();
+      // Figures bring their own material, so only a base of stone or wood is worth waiting for, and not forever.
+      if (options.base) await Promise.race([whenSurfacesReady(), new Promise((resolve) => setTimeout(resolve, 6000))]);
       return await stage.snapshot({ width: options.width, height: options.height, transparent: options.transparent, type: options.type ?? 'image/webp', quality: 0.92 });
     } finally {
       holder.removeFromParent();

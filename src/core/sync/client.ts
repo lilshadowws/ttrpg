@@ -90,7 +90,7 @@ export class ClientBackend implements SessionBackend {
     if (this.closed) return refuse('You have left this table.');
     const action = completeAction({ ...input, actorId: this.viewer.id }, this.viewer.id);
     if (this.shown.phase === 'paused' && !allowedWhilePaused(action.type))
-      return refuse('The game is paused.');
+      return refuse('The game master asked everyone to wait.');
     const allowed = canPerform(this.shown, this.viewer.id, action);
     if (!allowed.ok) return allowed;
     const answer = new Promise<Verdict>((resolve) => this.answers.set(action.id, resolve));

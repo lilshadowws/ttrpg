@@ -94,7 +94,7 @@ function Form({ game, first, onClose }: { game: GameMeta; first?: string; onClos
           characters,
           turns: { mode: ruleset.play.turns, running: false, round: 0, order: [], activeId: null },
           counters: { values: Object.fromEntries(ruleset.play.tableResources.map((one) => [one.id, one.start])), clocks: {} },
-          ...(adventure ? { gm: { notes: '', extra: { adventure: firstStep(adventure) } } } : {}),
+          ...(adventure ? { gm: { extra: { adventure: firstStep(adventure) } } } : {}),
         },
       };
       await startLocalSession(ready);

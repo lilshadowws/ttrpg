@@ -1,10 +1,10 @@
-import { RefreshCw } from 'lucide-react';
+import { ChevronDown, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import type { Choices, ChoiceValue, Field as RuleField, PickField as Pick, RuleOption, Ruleset, TextField } from '@/rules/types';
 import { cx, Field, IconButton, Markdown, NumberStepper, TextArea, TextInput } from '@/ui';
-import { picked, someOf } from '../model';
+import { listWords, optionOf, picked, someOf } from '../model';
 import { AssignField, PointsGrid } from './NumberFields';
-import { PickField } from './PickField';
+import { PickField, type PickProps } from './PickField';
 
 export interface FieldViewProps {
   field: RuleField;
@@ -35,6 +35,7 @@ export function FieldView({ field, ruleset, choices, onAnswer, onLook, looking, 
     );
   }
   const chosen = field.kind === 'pick' ? picked(choices, field.id).length : 0;
+  if (field.kind === 'pick' && field.optional && field.min === 0 && field.max > 9 && field.options.length > 9) return <Shop field={field} ruleset={ruleset} value={picked(choices, field.id)} onChange={(next) => onAnswer(field.id, next)} onLook={onLook} looking={looking} />;
   return (
     <section role="group" aria-label={field.label} className="grid gap-3">
       {(!alone || (field.kind === 'pick' && field.max > 1)) && (
@@ -57,6 +58,25 @@ export function FieldView({ field, ruleset, choices, onAnswer, onLook, looking, 
       {field.kind === 'pick' && <PickField field={field} ruleset={ruleset} value={picked(choices, field.id)} onChange={(next) => onAnswer(field.id, next)} onLook={onLook} looking={looking} />}
       {field.kind === 'assign' && <AssignField field={field} gameId={ruleset.meta.id} value={value as Record<string, number> | undefined} onChange={(next) => onAnswer(field.id, next)} />}
       {field.kind === 'points' && <PointsGrid slots={field.slots} rule={field.rule} value={(value as Record<string, number> | undefined) ?? {}} onChange={(next) => onAnswer(field.id, next)} />}
+    </section>
+  );
+}
+
+/** A long list of things one may add but nobody has to: folded up until somebody wants to look. */
+function Shop({ field, ruleset, value, ...rest }: PickProps) {
+  const [open, setOpen] = useState(false);
+  const names = value.map((id) => optionOf(ruleset, field.collection, id)?.name).filter(Boolean);
+  return (
+    <section className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex items-center gap-3 rounded-card bg-panel px-4 py-3 text-left hover:bg-raised">
+        <ChevronDown size={20} className={cx('shrink-0 text-soft transition-transform', !open && '-rotate-90')} />
+        <span className="min-w-0 flex-1">
+          <span className="font-semibold">{field.label}</span>
+          <span className="block text-sm text-soft">{names.length ? listWords(names as string[]) : field.help}</span>
+        </span>
+        <span className="nums text-sm text-soft">{names.length ? `${names.length} chosen` : `${field.options.length} to look at`}</span>
+      </button>
+      {open && <PickField field={field} ruleset={ruleset} value={value} {...rest} />}
     </section>
   );
 }

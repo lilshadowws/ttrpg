@@ -151,7 +151,6 @@ export interface DiceCollection extends StoredDoc {
   cuts: Record<string, CutId>;
   /** How d100 is thrown. */
   percentile: 'pair' | 'ball';
-  favourite?: boolean;
   /** Comes with the app. Changing it makes a copy. */
   builtIn?: boolean;
 }
@@ -275,7 +274,6 @@ export interface DiceTray extends StoredDoc {
   v: 1;
   note?: string;
   design: TrayDesign;
-  favourite?: boolean;
   builtIn?: boolean;
 }
 

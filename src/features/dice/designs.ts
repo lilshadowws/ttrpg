@@ -161,6 +161,10 @@ const stamp = () => ({ createdAt: Date.now(), updatedAt: Date.now() });
 
 /** A copy with a name of its own that can be changed. */
 export function copyOf<T extends DiceCollection | DiceTray>(source: T, name: string): T {
-  const { builtIn: _, favourite: __, ...rest } = source;
+  const { builtIn: _, ...rest } = source;
   return { ...structuredClone(rest), id: newId(), name, ...stamp() } as T;
 }
+
+/** Dice and trays from nothing, from a code or by chance. They are not saved yet. */
+export const makeDice = (name: string, look: CollectionLook = { design: DEFAULT_DIE, slots: {}, cuts: {}, percentile: 'pair' }): DiceCollection => structuredClone({ v: 1, id: newId(), name, design: look.design, slots: look.slots, cuts: look.cuts, percentile: look.percentile, ...stamp() });
+export const makeTray = (name: string, design: TrayDesign = DEFAULT_TRAY): DiceTray => structuredClone({ v: 1, id: newId(), name, design, ...stamp() });
