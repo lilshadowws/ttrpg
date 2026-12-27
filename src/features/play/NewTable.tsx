@@ -1,5 +1,5 @@
 import { Plus, Shuffle, Trash2, UserRound, WandSparkles } from 'lucide-react';
-import { Suspense, useState, type ReactNode } from 'react';
+import { Suspense, use, useMemo, useState, type ReactNode } from 'react';
 import { GiCrown } from 'react-icons/gi';
 import { useNavigate } from 'react-router';
 import { randomInt } from '@/core/random';
@@ -12,7 +12,7 @@ import type { Character } from '@/core/types/character';
 import type { Adventure, GameMeta } from '@/rules/types';
 import { Button, ColorField, cx, Dialog, Field, IconButton, Popover, Select, TextInput, toast } from '@/ui';
 import { firstStep } from './adventure';
-import { readyCharacter } from './heroes';
+import { heroTools, readyCharacter, readyFor } from './heroes';
 import { freeColor, SEAT_COLORS, tableName } from './lib';
 import { Portrait } from './parts';
 
@@ -42,7 +42,8 @@ function Form({ game, first, onClose }: { game: GameMeta; first?: string; onClos
   const adventures = ruleset.adventures ?? [];
   const [adventureId, setAdventureId] = useState(first ?? '');
   const adventure = adventures.find((one) => one.id === adventureId);
-  const heroes = adventure?.heroes ?? [];
+  const tools = use(heroTools());
+  const heroes = useMemo(() => readyFor(tools, ruleset, adventure), [tools, ruleset, adventure]);
   const library = (useCollection<Character>('characters') ?? []).filter((character) => character.gameId === game.id);
   const [myName, setMyName] = usePref('player.name', '');
   const [name, setName] = useState(() => adventure?.name ?? tableName(pick));
@@ -62,7 +63,7 @@ function Form({ game, first, onClose }: { game: GameMeta; first?: string; onClos
   const fill = () => {
     const taken = new Set(seats.map((seat) => seat.characterId));
     const free = heroes.map((hero) => READY + hero.id).filter((id) => !taken.has(id));
-    setSeats((all) => all.map((seat) => (seat.characterId ? seat : { ...seat, characterId: free.shift() ?? '' })));
+    setSeats(seats.map((seat) => (seat.characterId ? seat : { ...seat, characterId: free.shift() ?? '' })));
   };
   const change = (id: string, patch: Partial<Seat>) => setSeats((all) => all.map((seat) => (seat.id === id ? { ...seat, ...patch } : seat)));
 
@@ -166,6 +167,7 @@ function Form({ game, first, onClose }: { game: GameMeta; first?: string; onClos
 
         <div>
           <h3 className="font-semibold">Who plays</h3>
+          <p className="text-sm text-soft">Give each player a hero from your library or one that is ready to go. You can also do it later.</p>
           <ul className="mt-2 grid gap-2">
             {seats.map((seat, index) => {
               const character = library.find((one) => one.id === seat.characterId);
@@ -187,7 +189,7 @@ function Form({ game, first, onClose }: { game: GameMeta; first?: string; onClos
                     onChange={(characterId) => change(seat.id, { characterId })}
                     options={[
                       { value: '', label: 'Choose a character later' },
-                      ...heroes.map((one) => ({ value: READY + one.id, label: `${one.name}. ${one.pitch}`, disabled: taken.includes(READY + one.id), group: 'Ready heroes' })),
+                      ...heroes.map((one) => ({ value: READY + one.id, label: `${one.name}, ${one.pitch}`, disabled: taken.includes(READY + one.id), group: 'Ready heroes' })),
                       ...library.map((one) => ({
                         value: one.id,
                         label: one.headline ? `${one.name}, ${one.headline}` : one.name,
@@ -215,7 +217,6 @@ function Form({ game, first, onClose }: { game: GameMeta; first?: string; onClos
                 Give everyone a ready hero
               </Button>
             )}
-            {!library.length && !heroes.length && <p className="text-sm text-faint">You have no {game.name} characters yet. You can make them later and bring them to the table.</p>}
           </div>
         </div>
       </div>
