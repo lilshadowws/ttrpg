@@ -55,7 +55,7 @@ function Card({ at, resolve, ruleset }: { at: Now; resolve: Resolve; ruleset: Ru
     : allowed({ type: 'encounter/damage', payload: { hits: rows.map((row) => ({ id: row.id, amount: 1 })), ...(resolve.from ? { from: resolve.from } : {}) } });
 
   return (
-    <Sheet aria-label={resolve.title} className="absolute top-24 right-24 bottom-4 z-20 h-fit max-h-[calc(100%-7rem)] w-[26rem] max-md:inset-x-2 max-md:w-auto">
+    <Sheet aria-label={resolve.title} className="absolute top-32 right-24 bottom-4 z-20 h-fit max-h-[calc(100%-9rem)] w-[26rem] max-md:inset-x-2 max-md:w-auto">
       <header className="flex items-start gap-3 px-5 pt-4 pb-3">
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-2xl leading-tight">{resolve.title}</h2>
