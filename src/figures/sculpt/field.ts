@@ -135,6 +135,8 @@ const flipPoint = (p: V3): V3 => [-p[0], p[1], p[2]];
 /** The copy of a shape on the other side of the body. */
 export function mirrored(shape: Shape): Shape {
   const s = { ...shape, bone: flipName(shape.bone) } as Shape;
+  // Pairs that must never melt together, such as boots, use layers named `boots.L` and `boots.R`.
+  if (s.layer) s.layer = flipName(s.layer);
   if (s.rot) s.rot = [s.rot[0], -s.rot[1], -s.rot[2]];
   switch (s.kind) {
     case 'ball':

@@ -695,7 +695,7 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail): Recipe {
 
   // Everything that touches the ground is flat underneath.
   const layers = new Set(shapes.map((s) => s.layer ?? 'body'));
-  for (const layer of ['body', 'boots', 'hoof']) {
+  for (const layer of ['body', 'boots.L', 'boots.R', 'hoof']) {
     if (layers.has(layer)) {
       shapes.push({
         color: '#000000',
@@ -733,7 +733,8 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail): Recipe {
       hoof: small * 1.2,
       collar: small * 1.1,
       scarf: small * 1.2,
-      boots: cell * 0.92,
+      'boots.L': cell * 0.92,
+      'boots.R': cell * 0.92,
       plate: cell * 0.9,
       mantle: cell * 1.1,
       under: cell * 1.25,
