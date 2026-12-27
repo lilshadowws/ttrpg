@@ -3,20 +3,27 @@
 @import '@fontsource-variable/hanken-grotesk';
 
 /*
- * DESIGN TOKENS
+ * CLOTH AND CARDS
+ * The app is a table. Its cloth is dyed in the colour of the chosen game, so the whole screen tells
+ * which game you are in. Things you pick up or read lie on it as cards of light paper: put
+ * className="paper" on a container and every colour inside turns to dark ink on paper.
+ *
  * Tailwind's own colours are switched off, so that every screen uses the same names:
- * bg-table, bg-panel, bg-raised, bg-sunken, text-ink, text-soft, text-faint, border-line,
- * bg-accent, text-accent-ink, text-accent-text, bg-second, text-good, bg-bad-soft …
- * The chosen game sets --game-* on <html>, and the accent colours follow.
+ *   surfaces   bg-table bg-panel bg-raised bg-sunken   border-line border-line-strong
+ *   text       text-ink text-soft text-faint
+ *   actions    bg-accent + text-accent-ink, text-accent-text, bg-accent-soft
+ *   the game   bg-second + text-second-ink, text-second-text, bg-second-soft
+ *   meaning    text-good bg-good-soft, warn, bad, info
+ *   type       font-display for names and titles, font-sans for everything else
  */
-@theme {
+/* `inline` puts var(--ui-…) into every utility, so that .paper and .cloth can change them halfway down the page. */
+@theme inline {
   --color-*: initial;
   --color-transparent: transparent;
   --color-current: currentColor;
   --color-white: #fff;
   --color-black: #000;
 
-  /* Surfaces, from the table up */
   --color-table: var(--ui-table);
   --color-panel: var(--ui-panel);
   --color-raised: var(--ui-raised);
@@ -24,12 +31,10 @@
   --color-line: var(--ui-line);
   --color-line-strong: var(--ui-line-strong);
 
-  /* Text */
   --color-ink: var(--ui-ink);
   --color-soft: var(--ui-soft);
   --color-faint: var(--ui-faint);
 
-  /* The colours of the chosen game */
   --color-accent: var(--ui-accent);
   --color-accent-ink: var(--ui-accent-ink);
   --color-accent-soft: var(--ui-accent-soft);
@@ -39,7 +44,6 @@
   --color-second-soft: var(--ui-second-soft);
   --color-second-text: var(--ui-second-text);
 
-  /* Meaning */
   --color-good: var(--ui-good);
   --color-good-soft: var(--ui-good-soft);
   --color-warn: var(--ui-warn);
@@ -49,50 +53,122 @@
   --color-info: var(--ui-info);
   --color-info-soft: var(--ui-info-soft);
 
-  --font-display: 'Grenze Gotisch Variable', 'Grenze Gotisch', serif;
+  --font-display: 'Grenze Gotisch Variable', 'Grenze Gotisch', 'Palatino Linotype', serif;
   --font-sans: 'Hanken Grotesk Variable', 'Hanken Grotesk', system-ui, sans-serif;
 
-  --radius-control: 0.5rem;
+  --radius-control: 0.625rem;
   --radius-card: 0.875rem;
-  --radius-panel: 1.125rem;
+  --radius-panel: 1.25rem;
 
-  --shadow-card: 0 1px 0 0 rgb(255 255 255 / 0.04) inset, 0 8px 24px -12px rgb(0 0 0 / 0.6);
-  --shadow-pop: 0 1px 0 0 rgb(255 255 255 / 0.06) inset, 0 24px 64px -16px rgb(0 0 0 / 0.75);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.25), 0 10px 24px -14px rgb(0 0 0 / 0.55);
+  --shadow-pop: 0 2px 6px rgb(0 0 0 / 0.3), 0 28px 64px -20px rgb(0 0 0 / 0.7);
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-rise: rise 0.32s var(--ease-out) both;
+  --animate-fade: fade 0.2s ease both;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes slide-right {
+    from {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes slide-left {
+    from {
+      transform: translateX(-100%);
+    }
+  }
 }
 
 :root {
-  --game-primary: #d9632b;
-  --game-secondary: #e9b949;
+  /* Set by the app from GameMeta.theme. These are the colours without a game. */
+  --game-surface: #23423b;
+  --game-primary: #3f8f78;
+  --game-secondary: #f0b45a;
+}
 
-  --ui-table: #12100e;
-  --ui-panel: #1b1815;
-  --ui-raised: #25211d;
-  --ui-sunken: #0d0b0a;
-  --ui-line: #35302a;
-  --ui-line-strong: #51493f;
-  --ui-ink: #f4eee4;
-  --ui-soft: #bfb4a4;
-  --ui-faint: #8a7f70;
-
-  --ui-accent: var(--game-primary);
-  --ui-accent-ink: #fff;
-  --ui-accent-soft: color-mix(in oklab, var(--game-primary) 20%, var(--ui-panel));
-  --ui-accent-text: color-mix(in oklab, var(--game-primary) 55%, #fff);
-  --ui-second: var(--game-secondary);
-  --ui-second-ink: #1a1408;
-  --ui-second-soft: color-mix(in oklab, var(--game-secondary) 18%, var(--ui-panel));
-  --ui-second-text: color-mix(in oklab, var(--game-secondary) 75%, #fff);
-
-  --ui-good: #6cc08b;
-  --ui-good-soft: #1c3325;
-  --ui-warn: #e6b450;
-  --ui-warn-soft: #382c12;
-  --ui-bad: #ef7a6d;
-  --ui-bad-soft: #3d1c18;
-  --ui-info: #7db4e6;
-  --ui-info-soft: #172c3f;
-
+:root,
+.cloth {
   color-scheme: dark;
+  --dye: var(--game-primary);
+
+  --ui-table: oklch(from var(--dye) 0.3 calc(c * 0.62) h);
+  --ui-panel: oklch(from var(--dye) 0.36 calc(c * 0.64) h);
+  --ui-raised: oklch(from var(--dye) 0.43 calc(c * 0.66) h);
+  --ui-sunken: oklch(from var(--dye) 0.225 calc(c * 0.48) h);
+  --ui-line: oklch(from var(--dye) 0.47 calc(c * 0.6) h);
+  --ui-line-strong: oklch(from var(--dye) 0.64 calc(c * 0.55) h);
+
+  --ui-ink: oklch(from var(--dye) 0.985 0.008 h);
+  --ui-soft: oklch(from var(--dye) 0.89 calc(c * 0.18) h);
+  --ui-faint: oklch(from var(--dye) 0.79 calc(c * 0.25) h);
+
+  --ui-accent: oklch(from var(--game-secondary) max(l, 0.8) c h);
+  --ui-accent-ink: oklch(from var(--dye) 0.2 clamp(0.01, c, 0.05) h);
+  --ui-accent-soft: color-mix(in oklab, var(--ui-accent) 18%, var(--ui-panel));
+  --ui-accent-text: oklch(from var(--game-secondary) max(l, 0.84) c h);
+  --ui-second: oklch(from var(--game-primary) 0.53 c h);
+  --ui-second-ink: #fff;
+  --ui-second-soft: color-mix(in oklab, var(--ui-second) 38%, var(--ui-panel));
+  --ui-second-text: oklch(from var(--game-primary) 0.83 min(c, 0.12) h);
+
+  --ui-good: oklch(0.82 0.15 152);
+  --ui-good-soft: oklch(0.36 0.06 156);
+  --ui-warn: oklch(0.85 0.14 82);
+  --ui-warn-soft: oklch(0.38 0.06 78);
+  --ui-bad: oklch(0.76 0.15 24);
+  --ui-bad-soft: oklch(0.36 0.09 22);
+  --ui-info: oklch(0.81 0.1 236);
+  --ui-info-soft: oklch(0.36 0.06 244);
+}
+.cloth {
+  color: var(--ui-ink);
+}
+
+.paper {
+  color-scheme: light;
+  --dye: var(--game-primary);
+
+  --ui-table: oklch(from var(--dye) 0.93 min(c, 0.02) h);
+  --ui-panel: oklch(from var(--dye) 0.972 min(c, 0.01) h);
+  --ui-raised: oklch(from var(--dye) 0.935 min(c, 0.02) h);
+  --ui-sunken: oklch(from var(--dye) 0.995 0.003 h);
+  --ui-line: oklch(from var(--dye) 0.85 min(c, 0.026) h);
+  --ui-line-strong: oklch(from var(--dye) 0.64 min(c, 0.04) h);
+
+  --ui-ink: oklch(from var(--dye) 0.23 min(c, 0.04) h);
+  --ui-soft: oklch(from var(--dye) 0.41 min(c, 0.04) h);
+  --ui-faint: oklch(from var(--dye) 0.5 min(c, 0.04) h);
+
+  --ui-accent: oklch(from var(--game-primary) 0.47 c h);
+  --ui-accent-ink: #fff;
+  --ui-accent-soft: color-mix(in oklab, var(--ui-accent) 14%, var(--ui-panel));
+  --ui-accent-text: oklch(from var(--game-primary) 0.43 c h);
+  --ui-second: oklch(from var(--game-secondary) max(l, 0.8) c h);
+  --ui-second-ink: oklch(from var(--dye) 0.2 clamp(0.01, c, 0.05) h);
+  --ui-second-soft: color-mix(in oklab, var(--ui-second) 32%, var(--ui-panel));
+  --ui-second-text: oklch(from var(--game-secondary) 0.48 min(c, 0.12) h);
+
+  --ui-good: oklch(0.46 0.12 152);
+  --ui-good-soft: oklch(0.92 0.05 152);
+  --ui-warn: oklch(0.49 0.11 70);
+  --ui-warn-soft: oklch(0.93 0.06 85);
+  --ui-bad: oklch(0.5 0.18 26);
+  --ui-bad-soft: oklch(0.93 0.04 24);
+  --ui-info: oklch(0.47 0.12 246);
+  --ui-info-soft: oklch(0.93 0.04 240);
+
+  color: var(--ui-ink);
 }
 
 @layer base {
@@ -101,14 +177,117 @@
   #root {
     height: 100%;
   }
+  html {
+    background-color: var(--ui-table);
+    transition: background-color 0.5s ease;
+  }
   body {
-    background: var(--ui-table);
     color: var(--ui-ink);
     font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  button,
+  [role='button'],
+  summary,
+  select,
+  label:has(input) {
+    cursor: pointer;
+  }
+  button:disabled,
+  [aria-disabled='true'] {
+    cursor: not-allowed;
   }
   :focus-visible {
-    outline: 2px solid var(--ui-second);
+    outline: 2.5px solid var(--ui-accent);
     outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--ui-accent);
+    color: var(--ui-accent-ink);
+  }
+  ::placeholder {
+    color: var(--ui-faint);
+    opacity: 1;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--ui-line-strong) transparent;
+  }
+  dialog {
+    margin: auto;
+  }
+  ::backdrop {
+    background: rgb(0 0 0 / 0.55);
+  }
+}
+
+/* Paper cards have the cut-in corners of a wall plaque. Browsers without corner-shape show round ones. */
+@utility plaque {
+  border-radius: var(--radius-card);
+  corner-shape: scoop;
+}
+/* The fine line that runs along the edge of a game card. Needs `plaque` and a position on the same element. */
+@utility plaque-frame {
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0.4rem;
+    border: 1px solid var(--ui-line-strong);
+    border-radius: calc(var(--radius-card) * 0.85);
+    corner-shape: scoop;
+    opacity: 0.55;
+    pointer-events: none;
+  }
+}
+/* Woven cloth: two sets of threads and a little unevenness. For large quiet areas. */
+@utility weave {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .35' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 -1.1 .62'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)' opacity='.13'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.35 .9' numOctaves='2' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.1 .62'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)' opacity='.28'/%3E%3C/svg%3E");
+}
+
+/* The title face is narrow and dark, so it needs a little more size and less space between lines. */
+@utility font-display {
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 0.98;
+  letter-spacing: 0.002em;
+}
+/* Numbers that line up and do not jump when they change. */
+@utility nums {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+@utility scrollbar-none {
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  html,
+  body,
+  #root {
+    height: auto;
+    overflow: visible;
+    background: #fff;
   }
 }

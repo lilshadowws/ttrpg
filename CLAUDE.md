@@ -81,10 +81,27 @@ emissive bloom, volumetric light and colour grading. Desktop first, with quality
 
 ## Design
 
-Tokens are in `src/styles/index.css`, and Tailwind's own colours are switched off. Use `bg-panel`, `bg-raised`,
-`text-ink`, `text-soft`, `border-line`, `bg-accent text-accent-ink`, `text-accent-text`, `bg-second` and the meaning colours
-`good`, `warn`, `bad`, `info` (each with `-soft`). Accent and second follow the chosen game. Shared components are in
-`@/ui`: use them before you write your own button.
+The app is a table. Its cloth is dyed in the chosen game's main colour, and things you read or pick up lie on it as
+light paper. `/#/lab/ui` shows every shared part. `App.tsx` sets the colours, so a screen never sets them itself.
+
+- **Two materials.** Cloth is the default: light text on a deep colour. Put `className="paper"` on a container and every
+  colour inside turns to dark ink on paper. `Card`, `Dialog` and `Popover` are paper, `Panel` and `Drawer` are cloth.
+  `className="cloth"` turns it back. Use the same colour names in both.
+- **Colours** (Tailwind's own are switched off): `bg-table bg-panel bg-raised bg-sunken`, `border-line border-line-strong`,
+  `text-ink text-soft text-faint`, `bg-accent text-accent-ink`, `text-accent-text`, `bg-accent-soft`, the same for `second`,
+  and the meaning colours `good warn bad info` (each with `-soft`; on cloth put them on a `paper` element).
+- **Type.** `font-display` for names and titles, from `text-2xl` up, and nothing else. Everything else is the default face.
+  Text is at least `text-sm`. No all-capitals, no letter-spaced labels. Numbers that change get `nums`.
+- **Shape.** Paper cards have cut-in corners (`plaque`, and `Card framed` for the main one). Controls are round-cornered.
+  `weave` is the cloth texture for large quiet areas.
+- **Parts** from `@/ui`: `Button LinkButton IconButton Menu Popover Dialog Drawer Explain confirm() toast() Tabs Segmented Chip
+  Field TextInput TextArea Select NumberStepper Slider Switch Checkbox ColorField SearchInput Card Panel Page PageHeader
+  SectionTitle EmptyState Notice Badge Avatar Spinner ProgressBar Pips Kbd Markdown`. Use them before you write your own.
+  `Pips` is for things you mark one by one (Hope, wounds, uses). `Explain` puts the meaning behind a rules word.
+  `data-tip="Undo"` gives any element a tooltip. `Markdown` shows rules text safely.
+- **One main action** per screen has `variant="primary"`. Anything that deletes asks with `confirm({ …, danger: true })` or
+  offers Undo in a `toast`.
+- Icons: `lucide-react` for the interface, `react-icons/gi` for things in the game world. No emoji.
 
 Words in the interface are short and plain: verbs on buttons, no exclamation marks, no jargon without help.
 Explain a rule the moment a beginner needs it. Label games with `GameMeta.name` only.
