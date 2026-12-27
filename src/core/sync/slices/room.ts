@@ -1,4 +1,5 @@
-import type { Id, SessionAction, Slice, Visibility } from '../../session/types';
+import { registerIntentResolver, sliceOf } from '../../session/engine';
+import type { Id, SessionAction, Slice, Verdict, Viewer, Visibility } from '../../session/types';
 import { ALLOWED, refuse } from '../../session/types';
 import { canSee } from '../../session/visibility';
 import type { AssetId } from '../../storage/assets';
@@ -13,19 +14,37 @@ export interface Handout {
   visibility: Visibility;
 }
 
+/** Extra rules content that somebody brought to the table, so that everyone can read what it is about. */
+export interface SharedPack {
+  id: Id;
+  name: string;
+  gameId: string;
+  /** The content itself, packed, in the asset store. */
+  asset: AssetId;
+  /** The participant who brought it. */
+  byId: Id;
+}
+
 /** Who may come in, and what lies open on the table for everyone. */
 export interface RoomState {
   /** Nobody new can join. People who were here before still can. */
   locked: boolean;
   /** New people wait until the game master lets them in. */
   askFirst: boolean;
+  /** Players may take a character that nobody plays. */
+  freeCharacters: boolean;
+  packs: Record<Id, SharedPack>;
   handouts: Record<Id, Handout>;
   /** The handout that is held up right now. `turn` counts up, so the same one can be shown twice. */
   showing: { id: Id; turn: number } | null;
 }
 
 export interface RoomActions {
-  'room/settings': Partial<Pick<RoomState, 'locked' | 'askFirst'>>;
+  'room/settings': Partial<Pick<RoomState, 'locked' | 'askFirst' | 'freeCharacters'>>;
+  /** Takes a character that nobody plays. The game master's device turns it into 'characters/assign'. */
+  'room/takeCharacter': { id: Id };
+  'room/sharePack': { pack: SharedPack };
+  'room/dropPack': { id: Id };
   'room/putHandout': { handout: Handout };
   'room/removeHandout': { id: Id };
   /** Puts a handout in front of everyone who may see it. null puts it away. */
@@ -40,20 +59,48 @@ declare module '@/core/session/types' {
   }
 }
 
+const MOST_PACKS = 30;
 const views = new WeakMap<RoomState, Map<Id, RoomState>>();
 
 export const roomSlice: Slice<RoomState> = {
   key: 'room',
-  initial: () => ({ locked: false, askFirst: false, handouts: {}, showing: null }),
+  initial: () => ({
+    locked: false,
+    askFirst: false,
+    freeCharacters: true,
+    packs: {},
+    handouts: {},
+    showing: null,
+  }),
   reduce(slice, action) {
     const known = action as {
       [T in keyof RoomActions]: SessionAction<T, RoomActions[T]>;
     }[keyof RoomActions];
     switch (known.type) {
       case 'room/settings': {
-        const { locked = slice.locked, askFirst = slice.askFirst } = known.payload;
-        if (locked === slice.locked && askFirst === slice.askFirst) return slice;
-        return { ...slice, locked, askFirst };
+        const {
+          locked = slice.locked,
+          askFirst = slice.askFirst,
+          freeCharacters = slice.freeCharacters,
+        } = known.payload;
+        if (
+          locked === slice.locked &&
+          askFirst === slice.askFirst &&
+          freeCharacters === slice.freeCharacters
+        ) {
+          return slice;
+        }
+        return { ...slice, locked, askFirst, freeCharacters };
+      }
+      case 'room/sharePack': {
+        const { pack } = known.payload;
+        if (slice.packs[pack.id]?.asset === pack.asset) return slice;
+        return { ...slice, packs: { ...slice.packs, [pack.id]: pack } };
+      }
+      case 'room/dropPack': {
+        if (!slice.packs[known.payload.id]) return slice;
+        const { [known.payload.id]: _removed, ...packs } = slice.packs;
+        return { ...slice, packs };
       }
       case 'room/putHandout': {
         const { handout } = known.payload;
@@ -92,6 +139,40 @@ export const roomSlice: Slice<RoomState> = {
     }
     return view;
   },
-  canPerform: (_slice, actor) =>
-    actor.role === 'gm' ? ALLOWED : refuse('Only the game master decides this.'),
+  canPerform(slice, actor, action, state) {
+    if (action.type === 'room/takeCharacter') {
+      const { id } = action.payload as RoomActions['room/takeCharacter'];
+      return mayTake(id, actor, slice, sliceOf(state, 'characters')[id]?.ownerId);
+    }
+    if (actor.role === 'gm') return ALLOWED;
+    if (action.type === 'room/sharePack') {
+      const { pack } = action.payload as RoomActions['room/sharePack'];
+      const known = slice.packs[pack.id];
+      if (pack.byId !== actor.id || (known && known.byId !== actor.id))
+        return refuse('Someone else brought this pack.');
+      return known || Object.keys(slice.packs).length < MOST_PACKS
+        ? ALLOWED
+        : refuse('There are too many packs at this table.');
+    }
+    return refuse('Only the game master decides this.');
+  },
 };
+
+function mayTake(
+  id: Id,
+  actor: Viewer,
+  room: RoomState,
+  ownerId: Id | null | undefined,
+): Verdict {
+  if (actor.role === 'spectator') return refuse('A shared screen can only watch.');
+  if (ownerId === undefined) return refuse('This character is not at the table.');
+  if (ownerId === actor.id) return refuse('You already play this character.');
+  if (ownerId !== null) return refuse('Someone else plays this character.');
+  if (id && (room.freeCharacters || actor.role === 'gm')) return ALLOWED;
+  return refuse('Ask the game master for this character.');
+}
+
+registerIntentResolver('room/takeCharacter', (action) => {
+  const { id } = action.payload as RoomActions['room/takeCharacter'];
+  return { type: 'characters/assign', payload: { id, ownerId: action.actorId } };
+});
