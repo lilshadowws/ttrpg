@@ -25,7 +25,8 @@ import {
   proveIdentity,
   sealWithRoomKey,
 } from '../crypto';
-import { createRoomCode, deriveRoomKeys, formatRoomCode, normalizeRoomCode } from '../roomCode';
+import { createRoomCode, formatRoomCode, normalizeRoomCode } from '../roomCode';
+import { deriveRoomKeys } from '../roomKeys';
 
 describe('bytes', () => {
   it('turns bytes into base64url and back at every length', () => {

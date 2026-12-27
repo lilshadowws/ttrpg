@@ -19,6 +19,7 @@ const PlayPage = lazy(() => import('@/features/play/PlayPage'));
 const SessionPage = lazy(() => import('@/features/play/SessionPage'));
 const OnlinePage = lazy(() => import('@/features/online/OnlinePage'));
 const JoinPage = lazy(() => import('@/features/online/JoinPage'));
+const WatchPage = lazy(() => import('@/features/online/WatchPage'));
 const CompendiumPage = lazy(() => import('@/features/compendium/CompendiumPage'));
 const LearnPage = lazy(() => import('@/features/learn/LearnPage'));
 const SettingsPage = lazy(() => import('@/features/settings/SettingsPage'));
@@ -57,6 +58,8 @@ export const router = createHashRouter([
     children: [
       { path: '/boards/:id', element: <BoardEditorPage /> },
       { path: '/play/:id', element: <SessionPage /> },
+      { path: '/watch', element: <WatchPage /> },
+      { path: '/watch/:code', element: <WatchPage /> },
       { path: '/lab', element: <LabPage /> },
       { path: '/lab/ui', element: <UiPage /> },
     ],

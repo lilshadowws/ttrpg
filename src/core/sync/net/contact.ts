@@ -16,7 +16,7 @@ import {
 import type { DirectOptions } from './direct';
 import type { Exchange } from './exchange';
 import { Link, type LinkEnd, type LinkHandlers } from './link';
-import type { RoomKeys } from './roomCode';
+import type { RoomKeys } from './roomKeys';
 
 /**
  * How a player and the host meet. The player calls into the room, the host answers, and both work out keys that nobody

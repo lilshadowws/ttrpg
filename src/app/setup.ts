@@ -8,3 +8,4 @@
 import '@/core/session/slices';
 import '@/figures/builders';
 import '@/features/dice/setup';
+import '@/features/online/setup';
