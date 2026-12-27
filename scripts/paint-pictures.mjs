@@ -1,6 +1,6 @@
 /**
  * Paints the small pictures of peoples and callings that the character creator shows on its cards, with the app's own
- * figures. Start the app first, then: node scripts/paint-pictures.mjs [http://localhost:5173] [only this id]
+ * figures. Start the app first, then: node scripts/paint-pictures.mjs [http://localhost:5173] [only these ids or folders]
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
@@ -23,27 +23,51 @@ const jobs = await page.evaluate(async (faces) => {
   return [...[...PEOPLES.keys()].map((id) => ({ folder: 'people', id })), ...Object.keys(ROLES).map((id) => ({ folder: 'roles', id, face: faces[id] ?? ['human', 1] }))];
 }, FACES);
 
+jobs.push(
+  ...(await page.evaluate(async () => {
+    const { loadRuleset, GAMES } = await import('/src/rules/index.ts');
+    const { readyHeroes, characterFrom } = await import('/src/features/characters/index.ts');
+    const { seedFrom } = await import('/src/core/random.ts');
+    const list = [];
+    for (const { id } of GAMES) {
+      const rules = await loadRuleset(id);
+      for (const round of [0, 1]) for (const hero of readyHeroes(rules, round)) list.push({ folder: 'heroes', id: hero.id, spec: hero.spec, color: hero.draft.color });
+      for (const hero of (rules.adventures ?? []).flatMap((adventure) => adventure.heroes)) {
+        const { appearance, color } = await characterFrom(rules, hero.choices, { name: hero.name, seed: seedFrom(hero.id) % 100000, portrait: false });
+        list.push({ folder: 'heroes', id: hero.id, spec: appearance, color });
+      }
+    }
+    return list.filter((one, i) => list.findIndex((other) => other.id === one.id) === i);
+  })),
+);
+
+const done = [];
 for (const job of jobs) {
-  if (only && !only.split(',').includes(job.id)) continue;
+  if (only && !only.split(',').some((one) => one === job.id || one === job.folder)) continue;
   const started = Date.now();
-  const data = await page.evaluate(async ({ folder, id, face }) => {
+  const data = await page.evaluate(async ({ folder, id, face, spec, color }) => {
     const { speciesLook, randomLook, dressAs, roleColors, figureSpec, patchLook } = await import('/src/figures/humanoid/index.ts');
     const { takePicture } = await import('/src/features/characters/stage/portrait.ts');
     let look;
-    if (folder === 'people') look = patchLook(speciesLook(id), { pose: 'relaxed', gear: { main: 'none', off: 'none', back: 'none' } });
+    if (folder === 'heroes') look = null;
+    else if (folder === 'people') look = patchLook(speciesLook(id), { pose: 'relaxed', gear: { main: 'none', off: 'none', back: 'none' } });
     else {
       const colors = roleColors(id, face[1]);
       look = dressAs(randomLook(face[0], face[1]), id, colors ? { outfit: { ...colors, capeColor: colors.second } } : undefined);
     }
-    const blob = await takePicture(figureSpec(look), { width: 320, height: 320, framing: folder === 'people' ? 'face' : 'half', transparent: true, color: '#ffe0b0', type: 'image/webp', turn: 0.36 });
+    const blob = await takePicture(spec ?? figureSpec(look), { width: 320, height: 320, framing: folder === 'people' ? 'face' : 'half', transparent: true, color: color ?? '#ffe0b0', type: 'image/webp', turn: 0.36 });
     const bytes = new Uint8Array(await blob.arrayBuffer());
     let text = '';
     for (const byte of bytes) text += String.fromCharCode(byte);
     return btoa(text);
   }, job);
-  mkdirSync(`${out}${job.folder}`, { recursive: true });
   const bytes = Buffer.from(data, 'base64');
-  writeFileSync(`${out}${job.folder}/${job.id}.webp`, bytes);
+  done.push([job, bytes]);
   console.log(`${job.folder}/${job.id}.webp ${Math.round(bytes.length / 1024)} kB in ${((Date.now() - started) / 1000).toFixed(1)} s`);
 }
 await browser.close();
+// All at the end, because a new picture makes the running app load itself again.
+for (const [job, bytes] of done) {
+  mkdirSync(`${out}${job.folder}`, { recursive: true });
+  writeFileSync(`${out}${job.folder}/${job.id}.webp`, bytes);
+}

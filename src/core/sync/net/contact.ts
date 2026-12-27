@@ -190,11 +190,18 @@ export function dial(options: DialOptions): () => void {
     if (!finished && !link && openJson(keys, packet, 'open')) call();
   });
 
+  const greeted = new Set<Bus>();
   const stopWatching = exchange.onChange(() => {
     if (finished) return;
     if (!link) {
       // A relay just came up. Don't wait for the next round.
-      call();
+      for (const bus of exchange.buses) {
+        if (!bus.up) greeted.delete(bus);
+        else if (!greeted.has(bus)) {
+          greeted.add(bus);
+          call(bus);
+        }
+      }
       return;
     }
     link.pathsChanged();

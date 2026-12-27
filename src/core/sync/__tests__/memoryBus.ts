@@ -9,6 +9,7 @@ export class Hub {
   repeat = 0;
   packets = 0;
   bytes = 0;
+  readonly packetsBy = new Map<string, number>();
   readonly clock: FakeClock;
   readonly random: () => number;
   readonly buses = new Set<MemoryBus>();
@@ -29,6 +30,8 @@ export class MemoryBus implements Bus {
   readonly id: string;
   readonly kind = 'relay';
   readonly label: string;
+  /** Relays called "spare …" are only there for introductions. */
+  readonly spare: boolean;
   private readonly hub: Hub;
   private readonly name: string;
   private readonly topics = new Set<string>();
@@ -40,6 +43,7 @@ export class MemoryBus implements Bus {
     this.name = name;
     this.id = `relay:${name}`;
     this.label = name;
+    this.spare = name.startsWith('spare');
   }
 
   get up(): boolean {
@@ -77,6 +81,7 @@ export class MemoryBus implements Bus {
     if (!this.up) return false;
     const { hub } = this;
     hub.packets++;
+    hub.packetsBy.set(this.name, (hub.packetsBy.get(this.name) ?? 0) + 1);
     hub.bytes += packet.length;
     if (this.deaf) return true;
     const copy = packet.slice();

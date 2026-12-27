@@ -54,7 +54,11 @@ function open(gameId: string | undefined): Studio {
   const rim = new SpotLight('#ffffff', 60, 12, 0.7, 0.8, 1.6);
   rim.position.set(2.6, 3.2, -3);
   rim.target.position.set(0, 1, 0);
-  stage.scene.add(key, key.target, rim, rim.target);
+  // From the viewer's side, for faces under hats and hoods.
+  const fill = new SpotLight('#fff0e0', 26, 14, 0.5, 1, 1.5);
+  fill.position.set(1.4, 0.9, 4.6);
+  fill.target.position.set(0, 1.1, 0);
+  stage.scene.add(key, key.target, rim, rim.target, fill, fill.target);
   const wall = new Mesh(
     new SphereGeometry(9, 32, 20),
     new ShaderMaterial({
