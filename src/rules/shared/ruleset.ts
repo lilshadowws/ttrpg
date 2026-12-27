@@ -19,7 +19,7 @@ export function built(factory: RulesetFactory): RulesetFactory {
 
 /** Only the data of a ruleset, without its functions. */
 export function dataOnly(ruleset: RulesetData): RulesetData {
-  const { meta, sources, collectionDefs, collections, entities, environments, conditions, rollTypes, play, guide } = ruleset;
+  const { meta, sources, collectionDefs, collections, entities, environments, conditions, rollTypes, play, guide, tables, names, adventures } = ruleset;
   return {
     meta,
     sources,
@@ -31,6 +31,9 @@ export function dataOnly(ruleset: RulesetData): RulesetData {
     rollTypes,
     play,
     guide,
+    ...(tables ? { tables } : {}),
+    ...(names ? { names } : {}),
+    ...(adventures ? { adventures } : {}),
     ...(ruleset.needsPack ? { needsPack: true } : {}),
   };
 }
