@@ -45,6 +45,8 @@ export interface LookUniforms extends Record<string, IUniform> {
   bdSnow: IUniform<number>;
   bdWet: IUniform<number>;
   bdTime: IUniform<number>;
+  /** Light that figures have of their own, so that they stand out in the dark. */
+  bdLift: IUniform<number>;
   /** Where the camera looks (x, y, z), and how far around it walls sink (w). */
   bdFocus: IUniform<Vector4>;
   /** Direction from the camera to the focus, flat on the ground. */
@@ -165,6 +167,7 @@ export class BoardLook {
       bdSnow: { value: 0 },
       bdWet: { value: 0 },
       bdTime: { value: 0 },
+      bdLift: { value: 0.05 },
       bdFocus: { value: new Vector4(0, 0, 0, 0) },
       bdAhead: { value: new Vector2(0, 1) },
       bdCut: { value: 100 },
@@ -223,10 +226,11 @@ export class BoardLook {
             edits.reduce((text, [find, to]) => text.replace(find, () => to.replaceAll('$&', find)), source);
           shader.vertexShader = edit(shader.vertexShader, VERTEX);
           shader.fragmentShader = edit(shader.fragmentShader, [
-            ['#include <common>', `$&\n${LOOK_COMMON}\nvarying vec3 vBdPos;\nvarying vec3 vBdNormal;\nuniform float bdFade;\nuniform vec4 bdFlash;`],
+            ['#include <common>', `$&\n${LOOK_COMMON}\nvarying vec3 vBdPos;\nvarying vec3 vBdNormal;\nuniform float bdFade;\nuniform vec4 bdFlash;\nuniform float bdLift;`],
             ['#include <map_fragment>', 'if ( bdFade < 0.995 && bdHash( floor( gl_FragCoord.xy ) ) > bdFade ) discard;\n$&'],
             ['#include <lights_fragment_end>', LAMPS],
-            ['#include <opaque_fragment>', 'outgoingLight = mix( outgoingLight, bdFlash.rgb, bdFlash.a );\n$&'],
+            // In the dark, figures keep enough light of their own to be told apart.
+            ['#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * bdLift * ( 0.3 + 0.7 * saturate( dot( normal, normalize( vViewPosition ) ) ) );\noutgoingLight = mix( outgoingLight, bdFlash.rgb, bdFlash.a );\n$&'],
           ]);
         };
         material.customProgramCacheKey = () => `${key()}|board-figure`;

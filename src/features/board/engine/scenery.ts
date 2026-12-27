@@ -81,9 +81,9 @@ export function lightFor(board: Board): Light {
   if (time === 'underground') {
     if (share.lava > 0.14) return { mood: 'volcano', key: 0.5, fill: 0.7, around: 0.65, exposure: 1.04 };
     if (share.under > 0.3) return { mood: 'crypt', key: 1.3, fill: 1.2, around: 1.1, exposure: 1.1 };
-    return { mood: 'dungeon', key: 0.62, fill: 0.95, around: 0.95, exposure: 1.12 };
+    return { mood: 'dungeon', key: 0.8, fill: 1.4, around: 1.45, exposure: 1.2 };
   }
-  if (time === 'night') return { mood: share.lava > 0.08 ? 'volcano' : 'moonlight', key: 0.72, fill: 0.85, around: 0.85, exposure: 1.08 };
+  if (time === 'night') return { mood: share.lava > 0.08 ? 'volcano' : 'moonlight', key: 0.85, fill: 1.1, around: 1.1, exposure: 1.14 };
   if (time === 'dawn' || time === 'dusk') return { mood: 'twilight', key: weather === 'clear' ? 1 : 0.7, fill: 1, around: 1, exposure: 1 };
   if (share.lava > 0.08) return { mood: 'volcano', key: 1, fill: 1, around: 1, exposure: 1.05 };
   if (share.snow > 0.35) return { mood: 'snow', key: 0.92, fill: 0.9, around: 0.9, exposure: 0.96 };
@@ -126,6 +126,7 @@ export class Scenery {
     if (key === this.key) return;
     this.key = key;
     this.light = light;
+    this.look.uniforms.bdLift.value = ambience.time === 'underground' || ambience.time === 'night' ? 0.32 : 0.05;
     this.haze = HAZE[ambience.weather] ?? 1;
     this.storm = ambience.weather === 'storm';
     this.look.uniforms.bdWet.value = ambience.weather === 'rain' || ambience.weather === 'storm' ? 1 : 0;
