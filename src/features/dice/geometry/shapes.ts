@@ -100,8 +100,8 @@ function plan(sides: number, cut: CutId): BodyPlan {
     case 2:
       return { body: 'coin', values: [2, 1, ...new Array<number>(36).fill(0)], scale: 0.86 };
     case 3:
-      // Three pairs of equal opposite faces.
-      return { body: 'cube', values: cubeValues().map((v) => (v > 3 ? 7 - v : v)), scale: 0.98 };
+      // A cube with every number twice, opposite faces adding up to 4.
+      return { body: 'cube', values: cubeValues().map((v) => (v > 3 ? v - 3 : v)), scale: 0.98 };
     case 4:
       return { body: 'tetrahedron', values: [1, 2, 3, 4], scale: 1.12 };
     case 6:

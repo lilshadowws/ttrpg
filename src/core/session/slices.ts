@@ -5,6 +5,8 @@
  * Its key is the part of the action type before the slash.
  */
 import { diceSlice } from '@/features/dice/session';
+import { chatSlice } from '../sync/slices/chat';
+import { roomSlice } from '../sync/slices/room';
 import { registerSlice } from './engine';
 import { charactersSlice } from './slices/characters';
 import { countersSlice } from './slices/counters';
@@ -19,4 +21,5 @@ registerSlice(logSlice);
 registerSlice(gmSlice);
 registerSlice(diceSlice);
 // Board: registerSlice(encounterSlice);
-// Online play: registerSlice(chatSlice); registerSlice(roomSlice);
+registerSlice(chatSlice);
+registerSlice(roomSlice);
