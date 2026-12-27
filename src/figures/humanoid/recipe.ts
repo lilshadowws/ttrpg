@@ -572,8 +572,11 @@ function markings(look: HumanoidLook, f: Frame, t: Tones, fine: boolean): Shape[
   return out;
 }
 
-/** With `body` the figure has real anatomy under its clothes. Without it everything is sculpted from simple shapes. */
-export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyData): Recipe {
+/**
+ * With `body` the figure has real anatomy under its clothes. Without it everything is sculpted from simple shapes.
+ * With `strandy` the hair is left out, because strands will grow there (see `real/strands.ts`).
+ */
+export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyData, strandy = false): Recipe {
   const fine = detail === 'preview';
   const realHead = body !== undefined && look.head.shape === 'human';
   const realHands = body !== undefined && (realHead || ['shade', 'mushroom', 'ape', 'cow', 'wolf', 'rat', 'skull', 'insect'].includes(look.head.shape));
@@ -599,7 +602,9 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyDa
         head: { ...look.head, ears: 'none', horns: look.head.horns },
         hair: { ...look.hair, style: 'bald', beard: 'none' },
       }
-    : look;
+    : strandy && realHead
+      ? { ...look, hair: { ...look.hair, style: 'bald', beard: 'none' } }
+      : look;
   const shapes: Shape[] = [];
   const solids: Solid[] = [];
   const bones: Bone[] = [...skeleton(f), ...clothes.bones];

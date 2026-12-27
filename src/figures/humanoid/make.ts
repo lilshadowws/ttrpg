@@ -1,0 +1,22 @@
+import { sculpt, type SculptData } from '../sculpt';
+import { loadBody } from './real/data';
+import { growStrands, isStrandy, type Strands } from './real/strands';
+import { type Detail, humanoidRecipe, type Recipe } from './recipe';
+import type { HumanoidLook } from './types';
+
+export interface Built {
+  data: SculptData;
+  rest: Omit<Recipe, 'input'>;
+  /** Hair, brows and beard as strands, on real heads. */
+  strands?: Strands;
+}
+
+/** Makes everything that takes long. Runs in the worker, or here when there is none. */
+export async function make(look: HumanoidLook, detail: Detail, solid: boolean): Promise<Built> {
+  const body = await loadBody().catch(() => undefined);
+  const strandy = body !== undefined && !solid && isStrandy(look);
+  const { input, ...rest } = humanoidRecipe(look, detail, body, strandy);
+  const data = sculpt(input);
+  const strands = strandy && rest.eyes ? growStrands(look, rest.frame, data, detail === 'preview') : undefined;
+  return { data, rest, ...(strands ? { strands } : {}) };
+}

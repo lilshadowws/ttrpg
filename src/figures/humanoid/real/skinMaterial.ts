@@ -102,7 +102,8 @@ float scalpMask( vec3 c ) {
 float beardMask( vec3 c ) {
 	vec3 s = sided( c );
 	float cheek = 6.86 - 0.12 * smoothstep( 0.5, 0.25, s.x ) + 0.3 * smoothstep( 0.55, 0.72, s.x );
-	float up = smoothstep( 0.04, -0.06, c.y - cheek );
+	float lip = smoothstep( 6.68, 6.72, c.y ) * smoothstep( 6.86 - s.x * 0.2, 6.81 - s.x * 0.2, c.y ) * smoothstep( 1.2, 1.3, c.z ) * step( s.x, 0.34 );
+	float up = max( lip, smoothstep( 0.04, -0.06, c.y - cheek ) );
 	float down = smoothstep( 6.02, 6.2, c.y );
 	float lips = smoothstep( 1.0, 1.35, length( vec2( s.x / 0.25, ( c.y - 6.6 ) / 0.11 ) ) );
 	return up * down * lips * smoothstep( 0.55, 0.75, c.z + 0.2 * step( 0.55, s.x ) );
@@ -164,7 +165,7 @@ const FRAGMENT_TONE = /* glsl */ `
 if ( vTex == 15 ) {
 	gSkin = 1.0;
 	vec3 s = sided( vCanon );
-	diffuseColor.rgb = 0.86 * skinTone( diffuseColor.rgb, vCanon );
+	diffuseColor.rgb = 0.8 * skinTone( diffuseColor.rgb, vCanon );
 	float fine = texture( uDetail, vCanon * 14.0 ).r;
 	float roots = scalpMask( vCanon ) * uScalp;
 	diffuseColor.rgb = mix( diffuseColor.rgb, uRoots * ( 0.5 + 0.6 * fine ), roots * ( 0.72 + 0.25 * fine ) );
