@@ -185,6 +185,20 @@ export function chain(k: Kit, a: V3, b: V3, sag = 0, link = 0.045, material: Pro
   }
 }
 
+/** A chain lying on the ground along these points, its links tipped by turns. */
+export function chainOnGround(k: Kit, points: readonly V3[], link = 0.045, material: PropMaterial = 'iron') {
+  let n = 0;
+  for (let p = 1; p < points.length; p++) {
+    const [a, b] = [points[p - 1], points[p]];
+    const count = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / (link * 1.25)));
+    for (let i = 0; i < count; i++) {
+      const t = i / count;
+      k.in([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + link * 0.3, a[2] + (b[2] - a[2]) * t], () => k.add(material, hoop(link * 0.55, link * 0.15, 7, 3)),
+        [0, Math.atan2(b[0] - a[0], b[2] - a[2]), n++ % 2 ? 0.45 : -0.45], [1, 1, 1.4]);
+    }
+  }
+}
+
 /** Logs laid crosswise with embers under them. */
 export function logs(k: Kit, x: number, y: number, z: number, length: number, r: number, count: number, lit: boolean) {
   for (let i = 0; i < count; i++) {

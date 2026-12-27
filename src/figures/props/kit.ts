@@ -176,7 +176,7 @@ export class Kit {
   }
 
   /** Adds any triangles. `paint` colours each corner by its place. */
-  add(material: PropMaterial, geometry: RawGeometry, color?: Tint, paint?: (x: number, y: number, z: number) => number): this {
+  add(material: PropMaterial, geometry: RawGeometry & { colors?: readonly (readonly number[])[] }, color?: Tint, paint?: (x: number, y: number, z: number) => number): this {
     const key = `${material}|${this.dyed ?? ''}`;
     let bucket = this.buckets.get(key);
     if (!bucket) this.buckets.set(key, (bucket = { material, dye: this.dyed, position: [], normal: [], color: [], index: [] }));
@@ -193,7 +193,8 @@ export class Kit {
       if (vector.lengthSq() < 0.5) vector.set(0, 1, 0);
       bucket.normal.push(vector.x, vector.y, vector.z);
       const k = paint ? paint(x, y, z) : 1;
-      bucket.color.push(tone[0] * k, tone[1] * k, tone[2] * k);
+      const own = geometry.colors?.[i / 3] ?? tone;
+      bucket.color.push(own[0] * k, own[1] * k, own[2] * k);
     }
     const flip = this.matrix.determinant() < 0;
     for (let i = 0; i < index.length; i += 3) {
