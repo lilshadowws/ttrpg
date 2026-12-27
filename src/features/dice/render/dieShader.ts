@@ -311,7 +311,7 @@ const PATTERNS: Record<PatternId, string> = {
         float along_ = clamp( dot( f, o ), 0.0, 0.5 );
         d = min( d, length( f - o * along_ ) );
       }
-      float w = fwidth( g.x ) + fwidth( g.y );
+      float w = ( length( dieLx ) + length( dieLy ) ) * mix( 7.0, 3.0, DIE_SIZE );
       float wire = 1.0 - smoothstep( 0.05, 0.05 + w, d );
       if ( links == 1.0 ) wire = max( wire, ( 1.0 - smoothstep( 0.17, 0.17 + w, length( f ) ) ) * smoothstep( 0.08, 0.08 + w, length( f ) ) );
       float pulse = 0.65 + 0.35 * sin( uDieTime * 1.6 - ( id.x + id.y ) * 0.7 );
@@ -366,6 +366,8 @@ export interface ShaderKind {
 
 const patternCode = ({ pattern, material }: ShaderKind) => /* glsl */ `
 vec3 dieHalf;
+vec2 dieLx;
+vec2 dieLy;
 DiePaint diePattern( vec3 p, vec3 v, bool surface_ ) {
   DiePaint r = DiePaint( uC0, 0.0, 0.5, 0.0, 0.0 );
   vec3 q = p + dieSeed() * 3.0;
@@ -397,8 +399,7 @@ float dieExit( vec3 o, vec3 d, out vec3 n, out int face ) {
   }
   float best = 1e9;
   face = 0;
-  for ( int i = 0; i < 32; i ++ ) {
-    if ( i >= uPlaneCount ) break;
+  for ( int i = 0; i < uPlaneCount; i ++ ) {
     float k = dot( uPlanes[ i ].xyz, d );
     if ( k <= 1e-4 ) continue;
     float t = ( uPlanes[ i ].w - dot( uPlanes[ i ].xyz, o ) ) / k;
@@ -410,7 +411,8 @@ float dieExit( vec3 o, vec3 d, out vec3 n, out int face ) {
 
 /* Ink on the far side, seen from within. */
 float dieFarInk( vec3 p, int face ) {
-  if ( face < 0 || uWindowUp[ face ].w < - 0.5 ) return 0.0;
+  if ( face < 0 ) return 0.0;
+  if ( uWindowUp[ face ].w < - 0.5 ) return 0.0;
   vec3 up = uWindowUp[ face ].xyz;
   vec3 right = cross( up, uPlanes[ face ].xyz );
   vec3 o = p - uWindow[ face ].xyz;
@@ -485,16 +487,26 @@ struct DieLook {
   float height;
 };
 
-float dieInkAt( vec2 l ) {
-  vec2 at = vec2( mod( vFace.z, uGrid.x ), floor( vFace.z / uGrid.x ) );
+vec2 dieCellUv( vec2 l ) {
+  float cell = floor( vFace.z + 0.5 );
+  vec2 at = vec2( mod( cell, uGrid.x ), floor( cell / uGrid.x ) );
   l = clamp( l, - 0.995, 0.995 );
-  return texture2D( uPrint, ( at + vec2( l.x * 0.5 + 0.5, 0.5 - l.y * 0.5 ) ) / uGrid.xy ).r;
+  return ( at + vec2( l.x * 0.5 + 0.5, 0.5 - l.y * 0.5 ) ) / uGrid.xy;
+}
+float dieInkAt( vec2 l ) {
+  return textureGrad( uPrint, dieCellUv( l ), dieLx * 0.5 / uGrid.xy, dieLy * 0.5 / uGrid.xy ).r;
 }
 
 vec3 dieBend;   /* tilt of the surface from carving, in the die's frame */
 
 DieLook dieShade() {
   DieLook s;
+  dieLx = dFdx( vFace.xy );
+  dieLy = dFdy( vFace.xy );
+  vec3 qx = dFdx( vObj );
+  vec3 qy = dFdy( vObj );
+  float rim = vFace.w;
+  float fine = max( fwidth( rim ), 1e-4 ) * 0.7;
   vec3 n = normalize( vObjNormal );
   vec3 v = normalize( vObj - vEye.xyz );
   dieHalf = normalize( dieToObject( uSunDir ) - v );
@@ -524,8 +536,6 @@ DieLook dieShade() {
   #endif
 
   /* Frame and trim */
-  float rim = vFace.w;
-  float fine = max( fwidth( rim ), 1e-4 ) * 0.7;
   float frame = 0.0;
   if ( rim > - 0.5 ) {
     #if DIE_FRAME == 1
@@ -548,8 +558,8 @@ DieLook dieShade() {
   if ( vFace.z > - 0.5 && max( abs( vFace.x ), abs( vFace.y ) ) < 0.995 ) {
     vec2 l = vFace.xy;
     float scale_ = uGrid.z * 2.0;
-    vec2 lx = dFdx( l );
-    vec2 ly = dFdy( l );
+    vec2 lx = dieLx;
+    vec2 ly = dieLy;
     float px = max( length( lx ), length( ly ) );
     float d = ( dieInkAt( l ) - 0.5 ) * scale_;
     float soft = max( px * 0.75, 0.004 );
@@ -565,8 +575,6 @@ DieLook dieShade() {
       vec2 slope = vec2( gx, gy ) * scale_ / ( 2.0 * o );
       float wall = smoothstep( - w * 0.35, 0.0, d ) * ( 1.0 - smoothstep( w * 0.55, w, d ) );
       wall *= smoothstep( w * 2.2, w * 0.4, px );
-      vec3 qx = dFdx( vObj );
-      vec3 qy = dFdy( vObj );
       float det = lx.x * ly.y - lx.y * ly.x;
       if ( abs( det ) > 1e-12 ) {
         vec3 right = normalize( ( qx * ly.y - qy * lx.y ) / det );
@@ -575,7 +583,6 @@ DieLook dieShade() {
       }
       /* Less light reaches the foot of the wall. */
       s.color *= 1.0 - 0.35 * wall * uMark.x;
-      halo *= 1.0;
     }
   }
 
@@ -584,8 +591,7 @@ DieLook dieShade() {
   float mark = frame;
   #ifdef DIE_PICTURE
     if ( uGrid.w > 0.5 && vFace.z > - 0.5 && max( abs( vFace.x ), abs( vFace.y ) ) < 0.99 ) {
-      vec2 at = vec2( mod( vFace.z, uGrid.x ), floor( vFace.z / uGrid.x ) );
-      vec4 pic = texture2D( uPicture, ( at + vec2( vFace.x * 0.5 + 0.5, 0.5 - vFace.y * 0.5 ) ) / uGrid.xy );
+      vec4 pic = textureGrad( uPicture, dieCellUv( vFace.xy ), dieLx * 0.5 / uGrid.xy, dieLy * 0.5 / uGrid.xy );
       s.color = mix( s.color, pic.rgb / max( pic.a, 1e-3 ), pic.a );
       s.clear *= 1.0 - pic.a;
       s.glow *= 1.0 - pic.a;
@@ -634,7 +640,7 @@ DieLook dieShade() {
 
   #ifdef DIE_CLEAR
     if ( s.clear > 0.003 ) {
-      vec3 inN = normalize( n - dieBend * 0.5 );
+      vec3 inN = normalize( n + dieBend * 0.5 );
       vec3 inside = refract( v, inN, 1.0 / uMark.w );
       vec3 ambient = vec3( 0.25 );
       #ifdef USE_ENVMAP
