@@ -1,4 +1,4 @@
-import { Check, MonitorPlay, MoreHorizontal, Pause, Play, Plus, UserX, X } from 'lucide-react';
+import { Check, MonitorPlay, MoreHorizontal, Plus, UserX, X } from 'lucide-react';
 import { useState } from 'react';
 import { GiMeeple, GiQueenCrown, GiRadioTower } from 'react-icons/gi';
 import { dispatch, playersOf } from '@/core/session';
@@ -19,7 +19,7 @@ import {
   Dialog,
   IconButton,
   Menu,
-  Notice,
+  Switch,
   toast,
   type MenuItem,
 } from '@/ui';
@@ -75,24 +75,17 @@ export default function PeoplePanel() {
           ) : (
             <GoOnline />
           )}
-          <div className="flex flex-wrap gap-2">
-            <PauseButton />
-            <Button size="sm" icon={MonitorPlay} onClick={openSecondWindow}>
-              Second window
-            </Button>
-          </div>
           {online && (
             <div className="border-t border-line pt-4">
               <DoorRules />
+              <OnlyWatch />
               <SentAway />
             </div>
           )}
+          <Button size="sm" icon={MonitorPlay} className="justify-self-start" onClick={openSecondWindow}>
+            Show the table on a second screen
+          </Button>
         </>
-      )}
-      {session.phase === 'paused' && !isGm && (
-        <Notice tone="info" icon={Pause}>
-          The game is paused. You can look around and chat.
-        </Notice>
       )}
     </div>
   );
@@ -148,21 +141,19 @@ function SentAway() {
   );
 }
 
-/** Players can look and talk during a break, and nothing moves. */
-function PauseButton() {
+/** Players can look and talk, and nothing moves. */
+function OnlyWatch() {
   const phase = useSession()?.phase;
   if (phase !== 'playing' && phase !== 'paused') return null;
-  const paused = phase === 'paused';
   return (
-    <Button
-      size="sm"
-      icon={paused ? Play : Pause}
-      onClick={() =>
-        void dispatch({ type: 'session/phase', payload: { phase: paused ? 'playing' : 'paused' } })
+    <Switch
+      label="Players can only watch and chat"
+      hint="While you set up the next scene."
+      checked={phase === 'paused'}
+      onChange={(wait) =>
+        void dispatch({ type: 'session/phase', payload: { phase: wait ? 'paused' : 'playing' } })
       }
-    >
-      {paused ? 'Go on playing' : 'Pause the game'}
-    </Button>
+    />
   );
 }
 
@@ -246,8 +237,10 @@ function ScreenRow({ screen }: { screen: GuestInfo }) {
         <MonitorPlay size={19} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-semibold">{screen.name}</span>
-        <span className="block text-sm text-soft">Shows what everyone may see</span>
+        <span className="block truncate font-semibold">
+          {screen.status.via === 'tab' ? 'Second window' : 'Shared screen'}
+        </span>
+        <span className="block text-sm text-soft">Shows no secrets</span>
       </span>
       <Connection status={screen.status} />
       <IconButton

@@ -493,6 +493,25 @@ describe('an online table', () => {
     ]);
   });
 
+  it('keeps the name and colour that somebody has at the table when they come back', async () => {
+    const { clock, host, arrive } = setUp();
+    const mia = await arrive('Mia');
+    const me = mia.backend.getViewer().id;
+    void mia.backend.dispatch({
+      type: 'session/updateParticipant',
+      payload: { id: me, patch: { name: 'Mia the Bold' } },
+    });
+    await clock.run(300);
+    expect(host.getGuests()[0].name).toBe('Mia the Bold');
+    void host.dispatch({
+      type: 'session/updateParticipant',
+      payload: { id: me, patch: { color: '#123456' } },
+    });
+    await arrive('Mia', { key: mia.key });
+    expect(host.getState().participants[me]).toMatchObject({ name: 'Mia the Bold', color: '#123456' });
+    expect(host.getGuests()).toMatchObject([{ name: 'Mia the Bold', color: '#123456' }]);
+  });
+
   it('gives everyone a colour of their own', async () => {
     const { host, arrive } = setUp();
     await arrive('Mia', { profile: { name: 'Mia', color: '#3f8fd6', as: 'player' } });
@@ -537,7 +556,7 @@ describe('an online table', () => {
     void host.dispatch({ type: 'session/phase', payload: { phase: 'paused' } });
     await clock.run(300);
     const add = { type: 'characters/add', payload: { character: character('B'), ownerId: me } };
-    expect(await mia.backend.dispatch(add)).toEqual({ ok: false, reason: 'The game is paused.' });
+    expect(await mia.backend.dispatch(add)).toEqual({ ok: false, reason: 'The game master asked everyone to wait.' });
     void mia.backend.dispatch(say(me, 'brb'));
     await clock.run(300);
     expect(texts(host.getState())).toEqual(['brb']);
@@ -582,6 +601,85 @@ describe('an online table', () => {
     expect(person(host.getState(), 'Mia').online).toBe(true);
     const back = await arrive('Mia', { key: mia.key });
     expect(back.backend.getViewer().id).toBe(mia.backend.getViewer().id);
+  });
+
+  it('takes back only what the game master did, and nothing that others did or said since', async () => {
+    const { clock, host, arrive } = setUp();
+    const gm = host.getViewer().id;
+    const hero = character('Brakka');
+    const hp = (state: SessionState) =>
+      (state.slices.characters as Record<string, { character: Character }>)[hero.id]?.character.sheet
+        .vitals.hp;
+    const fear = (state: SessionState) =>
+      (state.slices.counters as { values: Record<string, number> }).values.fear ?? 0;
+    const mia = await arrive('Mia');
+    const me = mia.backend.getViewer().id;
+    expect(host.canUndo()).toBe(false);
+    void mia.backend.dispatch({ type: 'characters/add', payload: { character: hero, ownerId: me } });
+    await clock.run(300);
+    // Only a player has done something so far.
+    expect(host.canUndo()).toBe(false);
+    expect(host.undo()).toBe(false);
+
+    void host.dispatch({ type: 'counters/add', payload: { key: 'fear', delta: 3 } });
+    void host.dispatch({ type: 'session/rename', payload: { name: 'The Drowned Keep' } });
+    void host.dispatch(say(gm, 'Look out'));
+    void mia.backend.dispatch({
+      type: 'characters/sheet',
+      payload: { id: hero.id, patch: { vitals: { hp: 5 } } },
+    });
+    void mia.backend.dispatch(say(me, 'Ouch'));
+    void mia.backend.dispatch({ type: 'room/hand', payload: { up: true } });
+    const tom = await arrive('Tom');
+    void tom.backend.dispatch({
+      type: 'session/updateParticipant',
+      payload: { id: tom.backend.getViewer().id, patch: { name: 'Thomas' } },
+    });
+    await clock.run(300);
+
+    const same = async () => {
+      await clock.run(300);
+      const state = host.getState();
+      expect(hp(state)).toBe(5);
+      expect(texts(state)).toEqual(['Look out', 'Ouch']);
+      expect((state.slices.room as { hands: object }).hands).toHaveProperty(me);
+      expect(person(state, 'Thomas').online).toBe(true);
+      expect(mia.backend.getState().participants).toEqual(state.participants);
+      expect(tom.connection.phase.at).toBe('in');
+      return state;
+    };
+    expect(host.undo()).toBe(true);
+    let state = await same();
+    expect(state.name).toBe('The Sunken Keep');
+    expect(fear(state)).toBe(3);
+    expect(host.undo()).toBe(true);
+    state = await same();
+    expect(fear(state)).toBe(0);
+    expect(host.canUndo()).toBe(false);
+  });
+
+  it('takes back in one go what belongs together', async () => {
+    const { clock, host, arrive } = setUp();
+    const mia = await arrive('Mia');
+    const fear = () =>
+      (host.getState().slices.counters as { values: Record<string, number> }).values.fear ?? 0;
+    const add = (delta: number) =>
+      host.dispatch({ type: 'counters/add', payload: { key: 'fear', delta } });
+    await add(1);
+    await host.together(async () => {
+      await add(2);
+      void mia.backend.dispatch(say(mia.backend.getViewer().id, 'zzz'));
+      clock.advance(200);
+      await host.together(() => add(3));
+      await host.dispatch({ type: 'session/rename', payload: { name: 'Morning' } });
+    });
+    expect(fear()).toBe(6);
+    host.undo();
+    expect(fear()).toBe(1);
+    expect(host.getState().name).toBe('The Sunken Keep');
+    expect(texts(host.getState())).toEqual(['zzz']);
+    host.undo();
+    expect(fear()).toBe(0);
   });
 
   it('lets a removed player back in when the removal is taken back', async () => {

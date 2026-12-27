@@ -29,7 +29,10 @@ export interface Visit extends StoredDoc {
   /** This person's secret key at this table, base64url. The game master's device knows them by it. */
   secret: string;
   as: 'player' | 'spectator';
+  /** What this person asked to be called. */
   person: Person;
+  /** Their name and colour at the table, where the game master and the others have a say too. */
+  seat?: Person;
   /** Only look in this browser. Used by the second window. */
   here?: boolean;
   /** `updatedAt` of each own character when it was last the same here and at the table. */
@@ -40,6 +43,8 @@ export interface Person {
   name: string;
   color: string;
 }
+
+export const seatedAs = (visit: Visit): Person => visit.seat ?? visit.person;
 
 export const hostedTables = collection<HostedTable>('online.tables');
 export const visits = collection<Visit>('online.visits');

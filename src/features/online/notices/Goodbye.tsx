@@ -63,11 +63,16 @@ type Ended = Exclude<Farewell, { why: 'moved' }>;
 function Over({ farewell }: { farewell: Ended }) {
   const navigate = useNavigate();
   const { title, body } = farewellWords(farewell);
-  const played = Object.keys(farewell.visit.synced ?? {}).length > 0;
+  const elsewhere = farewell.why === 'replaced';
+  const played = !elsewhere && Object.keys(farewell.visit.synced ?? {}).length > 0;
   const close = () => {
     useOnline.setState({ farewell: null });
     setBackend(null);
     void navigate('/online');
+  };
+  const comeBack = async () => {
+    const { join } = await import('../joining');
+    void join(farewell.visit);
   };
   return (
     <Dialog
@@ -76,9 +81,20 @@ function Over({ farewell }: { farewell: Ended }) {
       title={title}
       onClose={close}
       actions={
-        <Button variant="primary" data-first onClick={close}>
-          Go home
-        </Button>
+        elsewhere ? (
+          <>
+            <Button variant="ghost" onClick={close}>
+              Close it here
+            </Button>
+            <Button variant="primary" data-first onClick={() => void comeBack()}>
+              Play here instead
+            </Button>
+          </>
+        ) : (
+          <Button variant="primary" data-first onClick={close}>
+            Go home
+          </Button>
+        )
       }
     >
       <p>{body}</p>

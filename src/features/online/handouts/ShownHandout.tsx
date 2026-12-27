@@ -2,7 +2,7 @@ import { EyeOff } from 'lucide-react';
 import { useEffect } from 'react';
 import { useIsGm, useSlice, useViewer } from '@/core/session/hooks';
 import type { Handout } from '@/core/sync/slices/room';
-import { Button, Dialog, Markdown } from '@/ui';
+import { Button, cx, Dialog, Markdown } from '@/ui';
 import { useSeatKey } from '../chat/state';
 import { useGuests } from '../state';
 import { HandoutPicture, HandoutView } from './HandoutView';
@@ -78,14 +78,14 @@ function HoldingUp({ handout }: { handout: Handout }) {
 /** On the TV: as large as it gets, and nothing to press. */
 function OnTheWall({ handout }: { handout: Handout }) {
   return (
-    <div className="fixed inset-0 z-40 grid animate-fade place-items-center overflow-hidden bg-black/88 p-[3vmin]">
+    <div className="cloth weave fixed inset-0 z-40 grid animate-fade place-items-center overflow-hidden bg-sunken p-[3vmin] text-ink">
       {handout.image ? (
         <figure className="grid max-h-full justify-items-center gap-[2vmin]">
           <HandoutPicture
             handout={handout}
-            className={handout.text ? 'max-h-[72vh] max-w-[94vw]' : 'max-h-[88vh] max-w-[94vw]'}
+            className={cx('shadow-pop', handout.text ? 'max-h-[72vh] max-w-[94vw]' : 'max-h-[88vh] max-w-[94vw]')}
           />
-          <figcaption className="max-w-[70ch] text-center text-white">
+          <figcaption className="max-w-[70ch] text-center">
             <span className="block font-display text-[clamp(1.75rem,4vmin,4rem)]">{handout.title}</span>
             {handout.text && (
               <Markdown className="mt-2 line-clamp-5 text-[clamp(1rem,2.2vmin,2rem)]">{handout.text}</Markdown>

@@ -38,6 +38,13 @@ export function Narration() {
   const story = useUnread().findLast((message) => message.kind === 'story');
   const watching = useViewer()?.role === 'spectator';
   const [gone, dismiss] = useGone();
+  // Something new to look at is more important than words that were read out before.
+  const turn = useSlice('room')?.showing?.turn;
+  const [lastTurn, setLastTurn] = useState(turn);
+  if (turn !== lastTurn) {
+    setLastTurn(turn);
+    if (turn !== undefined && story) dismiss(story.id);
+  }
   if (!story || gone.has(story.id)) return null;
   return <Story key={story.id} message={story} onGone={() => dismiss(story.id)} large={watching} />;
 }
@@ -112,7 +119,7 @@ function Story({ message, onGone, large }: { message: ChatMessage; onGone: () =>
     <div
       role="status"
       className={cx(
-        'paper plaque plaque-frame fixed left-[calc((100%-var(--side,0px))/2)] z-30 w-max -translate-x-1/2 animate-rise bg-panel text-center shadow-pop',
+        'paper plaque plaque-frame fixed left-[calc((100%-var(--side,0px))/2)] z-41 w-max -translate-x-1/2 animate-rise bg-panel text-center shadow-pop',
         large
           ? 'bottom-[7vh] max-w-[min(72ch,88vw)] px-[4vmin] py-[3.4vmin] text-[clamp(1.35rem,2.9vmin,2.75rem)] leading-relaxed'
           : 'bottom-[calc(var(--low,0px)+2rem)] max-w-[min(38rem,90vw,100vw-var(--side,0px)-13rem)] px-9 py-6 text-xl leading-relaxed max-md:max-w-[90vw]',

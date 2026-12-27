@@ -1,11 +1,13 @@
+import { Eye } from 'lucide-react';
 import { useLocation } from 'react-router';
-import { useIsGm, useViewer } from '@/core/session/hooks';
+import { useIsGm, useSessionValue, useViewer } from '@/core/session/hooks';
 import { useSessionTab } from '@/core/shell';
 import { usePref } from '@/core/storage';
 import { cx } from '@/ui';
 import { HeldUp, ShownHandout } from '../handouts/ShownHandout';
 import { AtTheDoor } from '../people/PeoplePanel';
 import { useGuests } from '../state';
+import { BigScreen } from './BigScreen';
 import { ChatBubbles, Narration } from './ChatBubbles';
 import { OwnCharacters } from './OwnCharacters';
 import { RaisedHands } from './RaisedHands';
@@ -33,12 +35,33 @@ export default function AtTable() {
       >
         {!(beside && tab === 'people') && <Door />}
         <RaisedHands />
+        <OnlyWatching />
         <HeldUp />
         <OwnCharacters />
         <ChatBubbles />
       </div>
       <Narration />
       <ShownHandout />
+      <BigScreen />
+    </div>
+  );
+}
+
+/** So that nobody wonders why their figure doesn't move. */
+function OnlyWatching() {
+  const phase = useSessionValue((session) => session.phase);
+  const role = useViewer()?.role;
+  if (phase !== 'paused' || role !== 'player') return null;
+  return (
+    <div
+      role="status"
+      className="paper pointer-events-auto flex animate-rise items-center gap-3 rounded-card bg-panel px-4 py-3 shadow-pop"
+    >
+      <Eye size={22} className="shrink-0 text-accent-text" />
+      <p>
+        <strong className="font-semibold">Watch and chat for now</strong>
+        <span className="block text-sm text-soft">The game master is setting something up.</span>
+      </p>
     </div>
   );
 }

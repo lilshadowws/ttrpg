@@ -7,6 +7,7 @@ import { Avatar, Button, confirm, cx, Popover } from '@/ui';
 import { inviteLink } from './config';
 import { stop } from './InviteDialog';
 import { Connection, CopyButton, Dot } from './parts';
+import { seatedAs } from './records';
 import { useGuests, useOnline, useRelayCount, type OnlineState } from './state';
 
 /** The connection in one small button, on every screen while this window is online. */
@@ -167,7 +168,7 @@ function GuestBadge({ guest }: { guest: NonNullable<OnlineState['guest']> }) {
             <h2 className="font-display text-3xl">{visit.name}</h2>
             <p className="mt-1 text-sm text-soft">
               {visit.hostName ? `${visit.hostName} runs this table. ` : ''}
-              You are here as {visit.person.name}.
+              You are here as {seatedAs(visit).name}.
             </p>
           </div>
           {inside ? <Connection status={status} /> : <p className="text-sm">{PHASE[phase.at]}…</p>}

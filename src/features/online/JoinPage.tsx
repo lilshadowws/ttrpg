@@ -24,7 +24,7 @@ import { CodeEntry } from './join/CodeEntry';
 import { OnTheWay } from './join/OnTheWay';
 import { join, leave, visitClaim } from './joining';
 import { createVisit } from './newRecords';
-import { rememberedPerson, type Visit } from './records';
+import { rememberedPerson, seatedAs, type Visit } from './records';
 import { useOnline } from './state';
 import { farewellWords } from './words';
 
@@ -169,10 +169,10 @@ function Seats({ seats, onSomeoneElse }: { seats: readonly Visit[]; onSomeoneEls
           onClick={() => void join(seat)}
           className="flex items-center gap-4 rounded-card bg-raised p-4 text-left transition-colors hover:bg-accent-soft"
         >
-          <Avatar name={seat.person.name} color={seat.person.color} size={52} />
+          <Avatar {...seatedAs(seat)} size={52} />
           <span className="min-w-0 flex-1">
             <span className="block text-lg font-semibold">
-              {elsewhere.includes(seat.id) ? 'Move here' : 'Go in'} as {seat.person.name}
+              {elsewhere.includes(seat.id) ? 'Move here' : 'Go in'} as {seatedAs(seat).name}
             </span>
             <span className="block text-sm text-soft">
               {elsewhere.includes(seat.id)

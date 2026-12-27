@@ -14,7 +14,7 @@ import { keepHomeCopies, type HomeCopies } from './homeCopies';
 import { followTablePacks } from './packs';
 import { rememberPerson, setWindowVisit, visits, windowVisit, type Visit } from './records';
 import { useOnline } from './state';
-import { whenNetworkChanges, whenPageCloses } from './surroundings';
+import { keepAwake, whenNetworkChanges, whenPageCloses } from './surroundings';
 
 /** A seat at someone else's table: finds the way in, stays connected, and tidies up afterwards. */
 
@@ -127,6 +127,7 @@ async function connect(stay: Stay): Promise<void> {
     connection.subscribe(() => follow(stay, connection)),
     whenNetworkChanges(() => connection.networkChanged()),
     whenPageCloses(() => connection.away()),
+    keepAwake(),
   );
   show(stay);
 }
@@ -144,8 +145,10 @@ function sitDown(stay: Stay, connection: GuestConnection, backend: ClientBackend
   if (stay.visit.as === 'player') setPref('game', state.gameId);
   setBackend(backend);
   assets.setRemote(connection.fetchFile);
+  rememberNames(stay, backend);
   stay.stops.push(
     () => assets.setRemote(null),
+    backend.subscribe(() => rememberNames(stay, backend)),
     followTablePacks(backend, async (id) =>
       (await assets.has(id)) ? assets.get(id) : connection.fetchFile(id),
     ),
@@ -165,16 +168,22 @@ function sitDown(stay: Stay, connection: GuestConnection, backend: ClientBackend
   }
 }
 
+/** Keeps the list of joined tables right: the table and the person may get another name or colour. */
+function rememberNames(stay: Stay, backend: ClientBackend): void {
+  const state = backend.getConfirmed();
+  const me = state.participants[backend.getViewer().id];
+  const { name, seat } = stay.visit;
+  const moved = me && (seat?.name !== me.name || seat.color !== me.color);
+  if (state.name === name && !moved) return;
+  remember(stay, { name: state.name, ...(me && { seat: { name: me.name, color: me.color } }) });
+}
+
 function follow(stay: Stay, connection: GuestConnection): void {
   if (stay.over) return;
   const { phase } = connection;
   if (phase.at !== 'ended') {
     show(stay);
-    if (phase.at === 'in') {
-      stay.settle(true);
-      const name = connection.backend?.getState().name;
-      if (name && name !== stay.visit.name) remember(stay, { name });
-    }
+    if (phase.at === 'in') stay.settle(true);
     return;
   }
   const { visit } = stay;

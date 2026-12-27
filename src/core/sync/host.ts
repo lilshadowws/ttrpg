@@ -1,5 +1,5 @@
-import { newId } from '../ids';
 import {
+  applyAction,
   completeAction,
   createParticipant,
   redactSession,
@@ -13,6 +13,7 @@ import type {
   EventInput,
   Id,
   Participant,
+  SessionAction,
   SessionEvent,
   SessionState,
   Verdict,
@@ -89,6 +90,16 @@ interface Guest {
   peer: FilePeer;
 }
 
+/** One change, in the order in which they happened. */
+interface Step {
+  before: SessionState;
+  actions: readonly SessionAction[];
+  /** Undo takes this back. It leaves alone what others did on their devices, and what people said. */
+  own: boolean;
+  /** Own changes with the same number are taken back together. */
+  group: number | null;
+}
+
 /** Remembered in the game master's private part of the session, so it survives a reload and never leaves here. */
 interface People {
   /** Which participant a device belongs to, by the fingerprint of its key. */
@@ -102,6 +113,9 @@ const FLUSH_DELAY = 5;
 /** Above this, a slow connection gets no more updates until it has caught up. Then it gets them all in one. */
 const BACKLOG = 160 * 1024;
 const REMEMBERED = 200;
+const MOST_STEPS = 400;
+/** Nobody can unsay something, and a raised hand or a shared pack is not a move in the game. */
+const NEVER_TAKEN_BACK = /^(chat\/|room\/(hand|sharePack|dropPack)$)/;
 /** What a seat is called that the game master set up without saying who sits there. */
 const NOBODY_YET = /^Player \d+$/;
 
@@ -139,6 +153,9 @@ export class HostBackend extends LocalBackend {
   private stopAnswering: (() => void) | null = null;
   private cancelFlush: (() => void) | null = null;
   private closed = false;
+  private steps: Step[] = [];
+  private group: number | null = null;
+  private groups = 0;
 
   constructor(state: SessionState, options: HostOptions) {
     super(state, options);
@@ -149,7 +166,14 @@ export class HostBackend extends LocalBackend {
     this.updateParticipants((person) =>
       person.via === 'remote' && person.online ? { ...person, online: false } : person,
     );
-    this.subscribe(() => this.scheduleFlush());
+    let { participants } = this.getState();
+    this.subscribe(() => {
+      this.scheduleFlush();
+      const now = this.getState().participants;
+      if (now === participants) return;
+      participants = now;
+      this.guestsChanged();
+    });
     options.exchange.start();
     this.stopAnswering = answerCalls({
       exchange: options.exchange,
@@ -176,18 +200,22 @@ export class HostBackend extends LocalBackend {
   }
 
   private guestsChanged(): void {
+    const { participants } = this.getState();
     this.guestList = [...this.guests.values()]
       .filter((guest) => guest.stage !== 'new')
-      .map((guest) => ({
-        key: guest.key,
-        participantId:
-          guest.stage === 'in' && guest.as === 'player' ? (guest.viewer?.id ?? null) : null,
-        name: guest.name,
-        color: guest.color,
-        as: guest.as,
-        stage: guest.stage as 'waiting' | 'in',
-        status: guest.link.status,
-      }));
+      .map((guest) => {
+        const id = guest.stage === 'in' && guest.as === 'player' ? guest.viewer?.id : undefined;
+        const { name, color } = (id && participants[id]) || guest;
+        return {
+          key: guest.key,
+          participantId: id ?? null,
+          name,
+          color,
+          as: guest.as,
+          stage: guest.stage as 'waiting' | 'in',
+          status: guest.link.status,
+        };
+      });
     for (const listener of [...this.guestListeners]) listener();
   }
 
@@ -209,7 +237,7 @@ export class HostBackend extends LocalBackend {
     const { seats, removed } = this.people;
     const keys = Object.keys(seats).filter((key) => seats[key] === participantId);
     // This comes first, so that taking it back also gives them their seat back.
-    void super.dispatch({ type: 'session/removeParticipant', payload: { id: participantId } });
+    void this.dispatch({ type: 'session/removeParticipant', payload: { id: participantId } });
     this.savePeople({
       seats: Object.fromEntries(Object.entries(seats).filter(([key]) => !keys.includes(key))),
       removed: [...new Set([...removed, ...keys])],
@@ -241,19 +269,18 @@ export class HostBackend extends LocalBackend {
     return { seats: saved?.seats ?? {}, removed: saved?.removed ?? [] };
   }
 
+  /** Not a step. `undo` takes care of this list itself. */
   private savePeople(value: People): void {
-    this.quietly({ type: 'gm/extra', payload: { key: PEOPLE, value } });
+    const action = this.fromTable({ type: 'gm/extra', payload: { key: PEOPLE, value } });
+    this.setState(reduce(this.getState(), action));
   }
 
   get removedCount(): number {
     return this.people.removed.length;
   }
 
-  /** A change that undo should not know about, such as someone's connection. */
-  private quietly(input: ActionInput): void {
-    const gm = gmOf(this.getState());
-    const next = reduce(this.getState(), completeAction(input, gm?.id ?? ''));
-    if (next !== this.getState()) this.setState(next);
+  private fromTable(input: ActionInput): SessionAction {
+    return completeAction(input, gmOf(this.getState())?.id ?? '');
   }
 
   private updateParticipants(change: (person: Participant) => Participant): void {
@@ -418,11 +445,22 @@ export class HostBackend extends LocalBackend {
 
   /** Finds or creates the participant that belongs to this person. */
   private seat(guest: Guest): Id {
-    const state = this.getState();
     const { seats, removed } = this.people;
-    const person = this.seatOf(guest) ?? this.preparedSeat(guest);
-    const used = Object.values(state.participants)
-      .filter((other) => other.id !== person?.id)
+    const known = this.seatOf(guest);
+    // Who comes back keeps the name and colour they have here, because both may have changed since they joined.
+    const next: Participant = known
+      ? { ...known, via: 'remote', online: true }
+      : this.newcomer(guest, this.preparedSeat(guest));
+    if (seats[guest.key] !== next.id)
+      this.savePeople({ seats: { ...seats, [guest.key]: next.id }, removed });
+    const sitDown = this.fromTable({ type: 'session/addParticipant', payload: { participant: next } });
+    this.commit(reduce(this.getState(), sitDown), [sitDown], false);
+    return next.id;
+  }
+
+  private newcomer(guest: Guest, prepared: Participant | undefined): Participant {
+    const used = Object.values(this.getState().participants)
+      .filter((other) => other.id !== prepared?.id)
       .map((other) => other.color);
     const mine = {
       name: guest.name,
@@ -430,13 +468,7 @@ export class HostBackend extends LocalBackend {
       via: 'remote' as const,
       online: true,
     };
-    const next: Participant = person
-      ? { ...person, ...mine }
-      : createParticipant({ id: newId(), role: 'player', ...mine });
-    if (seats[guest.key] !== next.id)
-      this.savePeople({ seats: { ...seats, [guest.key]: next.id }, removed });
-    this.quietly({ type: 'session/addParticipant', payload: { participant: next } });
-    return next.id;
+    return prepared ? { ...prepared, ...mine } : createParticipant({ role: 'player', ...mine });
   }
 
   private seatOf(guest: Guest): Participant | undefined {
@@ -484,13 +516,16 @@ export class HostBackend extends LocalBackend {
     if (handled.length > REMEMBERED) handled.shift();
     let result: DispatchResult;
     try {
-      result = await super.dispatch({
-        id,
-        type,
-        payload: tidy(type, payload, this.getState()),
-        actorId: viewer.id,
-        at: Date.now(),
-      });
+      result = this.perform(
+        {
+          id,
+          type,
+          payload: tidy(type, payload, this.getState()),
+          actorId: viewer.id,
+          at: Date.now(),
+        },
+        false,
+      );
     } catch (error) {
       console.error(`"${type}" from ${guest.name} failed`, error);
       result = { ok: false, reason: 'The table could not do that.' };
@@ -507,7 +542,7 @@ export class HostBackend extends LocalBackend {
     if (!guest.actions.take(this.clock.now()))
       return { ok: false, reason: 'That was too fast. Try again.' };
     if (this.getState().phase === 'paused' && !allowedWhilePaused(type)) {
-      return { ok: false, reason: 'The game is paused.' };
+      return { ok: false, reason: 'The game master asked everyone to wait.' };
     }
     if (JSON.stringify(payload).length > ACTION_LIMIT)
       return { ok: false, reason: 'This is too large to send.' };
@@ -519,28 +554,78 @@ export class HostBackend extends LocalBackend {
     this.scheduleFlush();
   }
 
+  /* ------------------------------------------------------------------ undo */
+
+  override async dispatch(input: ActionInput): Promise<DispatchResult> {
+    return this.perform(completeAction(input, this.getViewer().id), !NEVER_TAKEN_BACK.test(input.type));
+  }
+
+  private perform(action: SessionAction, own: boolean): DispatchResult {
+    const { state, verdict, applied } = applyAction(this.getState(), action);
+    this.commit(state, applied, own);
+    return verdict;
+  }
+
+  private commit(state: SessionState, actions: readonly SessionAction[], own: boolean): void {
+    const before = this.getState();
+    if (state === before) return;
+    this.steps.push({ before, actions, own, group: own ? this.group : null });
+    if (this.steps.length > MOST_STEPS) this.steps.shift();
+    this.setState(state);
+  }
+
+  override async together<T>(run: () => Promise<T>): Promise<T> {
+    // Inside another one, it belongs to that.
+    if (this.group !== null) return run();
+    this.group = ++this.groups;
+    try {
+      return await run();
+    } finally {
+      this.group = null;
+    }
+  }
+
+  override canUndo(): boolean {
+    return this.steps.some((step) => step.own);
+  }
+
   /**
-   * Taking back a change must not send anyone away who joined since. Someone who comes back because their removal
-   * was taken back may join again.
+   * Takes back the last change that was made on this device. What players did since then on theirs happens again
+   * without it, so nobody loses a move because the game master corrects something.
    */
   override undo(): boolean {
-    const before = this.getState().participants;
+    const last = this.steps.findLastIndex((step) => step.own);
+    if (last < 0) return false;
+    const { group } = this.steps[last];
+    const goes = (step: Step, index: number) =>
+      index === last || (group !== null && step.group === group);
+    const first = this.steps.findIndex(goes);
+    const now = this.getState();
     const { seats, removed } = this.people;
-    if (!super.undo()) return false;
-    const state = this.getState();
-    const seatsThen = this.people.seats;
-    const here = Object.fromEntries(
-      Object.entries(before).filter(([, person]) => person.via === 'remote'),
-    );
+
+    const steps = this.steps.slice(0, first);
+    let state = this.steps[first].before;
+    for (let index = first; index < this.steps.length; index++) {
+      const step = this.steps[index];
+      if (goes(step, index)) continue;
+      steps.push({ ...step, before: state });
+      state = step.actions.reduce(again, state);
+    }
+    this.steps = steps;
+
+    // Connections are no steps. Whoever comes back to the table here still has to connect.
     const participants = Object.fromEntries(
-      Object.entries({ ...state.participants, ...here }).map(([id, person]) => [
-        id,
-        person.via === 'remote' && person.online && !before[id] ? { ...person, online: false } : person,
-      ]),
+      Object.entries(state.participants).map(([id, person]) => {
+        const online = now.participants[id]?.online ?? person.via === 'seat';
+        return [id, person.online === online ? person : { ...person, online }];
+      }),
     );
+    this.setState({ ...state, participants, rev: now.rev + 1, updatedAt: Date.now() });
+
+    // Someone whose removal was taken back gets their seat back, and may join again.
+    const seatsThen = this.people.seats;
     const isBack = (key: string) =>
       seats[key] === undefined && participants[seatsThen[key]] !== undefined;
-    this.setState({ ...state, participants });
     this.savePeople({
       seats: {
         ...Object.fromEntries(Object.entries(seatsThen).filter(([key]) => isBack(key))),
@@ -696,7 +781,16 @@ export class HostBackend extends LocalBackend {
   }
 }
 
-/** Talking and changing your own name or colour still works in a break. */
+/** An action that happens once more, in a slightly different past. */
+function again(state: SessionState, action: SessionAction): SessionState {
+  try {
+    return reduce(state, action);
+  } catch {
+    return state;
+  }
+}
+
+/** Talking, asking for a word and changing your own name still work while the players may only watch. */
 export function allowedWhilePaused(type: string): boolean {
-  return type.startsWith('chat/') || type.startsWith('session/');
+  return /^(chat|session)\/|^(room\/hand|table\/pause)$/.test(type);
 }

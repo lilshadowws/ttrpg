@@ -282,8 +282,13 @@ export const changeCode = (): Promise<Verdict> =>
 
 /* ----------------------------------------------------------- second window */
 
-/** Sends a window that was just opened to this table. */
+/** Sends a window that was just opened to this table. A player's second window joins like a TV does. */
 export async function showTableIn(target: Window): Promise<Verdict> {
+  const { guest } = useOnline.getState();
+  if (guest) {
+    target.location.hash = invitePath(guest.visit, 'watch');
+    return ALLOWED;
+  }
   const verdict = await hostHere();
   if (!verdict.ok || !current) {
     target.close();

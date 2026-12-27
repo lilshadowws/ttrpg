@@ -72,8 +72,7 @@ function Lost({ guest }: { guest: NonNullable<OnlineState['guest']> }) {
         </>
       ) : phase.reason === 'host' ? (
         <>
-          <strong>{host} closed the table or reloads the page.</strong> You come back in by yourself when it opens
-          again.
+          <strong>{host} closed the table or is reloading it.</strong> You come back in by yourself.
         </>
       ) : (
         <>
