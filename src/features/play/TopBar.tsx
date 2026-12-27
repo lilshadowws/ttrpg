@@ -1,9 +1,11 @@
-import { ArrowLeft, ChevronDown, Menu as MenuIcon, PanelRight, Undo2, UsersRound } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Menu as MenuIcon, PanelRight, Search, Undo2, UsersRound } from 'lucide-react';
 import { Suspense, useState } from 'react';
 import { GiCrown } from 'react-icons/gi';
 import { useNavigate } from 'react-router';
+import { openSearch } from '@/app/Search';
 import { getBackend, useBackendKind, useSession } from '@/core/session';
 import { useShellSlot } from '@/core/shell';
+import { useShortcut } from '@/core/shortcuts';
 import { Avatar, cx, IconButton, Menu, Popover, toast, type MenuItem } from '@/ui';
 import { personOf, useTable } from './context';
 import { charactersOf, seatsOf } from './lib';
@@ -22,6 +24,8 @@ export function TopBar({ panelOpen, onTogglePanel, passing, onPassing, extra }: 
     const backend = getBackend();
     toast(backend?.undo?.() ? 'Undone' : 'There is nothing to undo');
   };
+  useShortcut('mod+z', 'Undo the last change', undo, { group: 'At the table', enabled: isGm && kind !== 'client' });
+  useShortcut('p', 'Show or hide the side panel', onTogglePanel, { group: 'At the table' });
   return (
     <header className="relative z-20 flex h-15 shrink-0 items-center gap-2 bg-second px-3 text-second-ink">
       <IconButton icon={ArrowLeft} label="Leave the table" onClick={() => void navigate('/play')} className="!text-second-ink hover:!bg-white/15" />
@@ -36,6 +40,7 @@ export function TopBar({ panelOpen, onTogglePanel, passing, onPassing, extra }: 
           </Suspense>
         ))}
         <SeatSwitch />
+        <IconButton icon={Search} label="Search" onClick={openSearch} className="!text-second-ink hover:!bg-white/15" />
         {isGm && kind !== 'client' && <IconButton icon={Undo2} label="Undo the last change" onClick={undo} className="!text-second-ink hover:!bg-white/15" />}
         <Menu
           label="Table"
