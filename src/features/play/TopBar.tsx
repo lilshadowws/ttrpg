@@ -12,7 +12,7 @@ import { charactersOf, seatsOf } from './lib';
 import { pauseGame } from './Pause';
 import { PeopleDialog } from './PeopleDialog';
 import { Portrait } from './parts';
-import { RecapDialog } from './Recap';
+import { RecapDialog } from './RecapDialog';
 import { SoundButton } from './Sound';
 
 /** The table's name, who holds the device, and everything that is not part of play itself. */

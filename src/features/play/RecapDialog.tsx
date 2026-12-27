@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { fileName, saveFile } from '@/core/files';
 import { useSession } from '@/core/session';
 import { Button, Dialog, EmptyState, Markdown } from '@/ui';
-import { formatDay, formatTime, recapOf, recapText } from './recap';
+import { formatDay, formatTime, recapOf, recapText, span } from './recap';
 
 /** What happened so far: for the beginning of the next evening, and for whoever missed one. */
 export function RecapDialog({ onClose }: { onClose: () => void }) {
@@ -56,7 +56,7 @@ export function RecapDialog({ onClose }: { onClose: () => void }) {
               <section key={evening.from}>
                 <h3 className="font-display text-2xl">{formatDay(evening.from)}</h3>
                 <p className="nums text-sm text-soft">
-                  {formatTime(evening.from)} to {formatTime(evening.to)}, {evening.rolls} {evening.rolls === 1 ? 'roll' : 'rolls'}
+                  {[span(evening), evening.rolls > 0 && `${evening.rolls} ${evening.rolls === 1 ? 'roll' : 'rolls'}`].filter(Boolean).join(', ')}
                 </p>
                 <ul className="mt-3 grid gap-2">
                   {events.map((event) => (

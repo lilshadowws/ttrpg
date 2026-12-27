@@ -19,6 +19,7 @@ export {
 export { confirm, Dialog, Drawer, Explain, Menu, OverlayHost, Popover, toast, type DialogProps, type MenuItem, type Toast } from './overlays';
 export { Kbd, Pips, ProgressBar, Segmented, Tabs, type Choice } from './choices';
 export { inline, Markdown } from './Markdown';
+export { NameLinkContext, type NameLink } from './links';
 export { ErrorBoundary } from './ErrorBoundary';
 export { GameEmblem, GameTag } from './game';
 export { ago } from './time';
