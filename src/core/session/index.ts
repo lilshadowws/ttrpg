@@ -26,12 +26,14 @@ export {
   getViewer,
   onSessionEvent,
   openLocalSession,
+  registerSessionOpener,
   sendEvent,
   setBackend,
   setViewer,
   startLocalSession,
   subscribeSession,
 } from './store';
+export type { SessionOpener } from './store';
 export {
   useBackendKind,
   useIsGm,
