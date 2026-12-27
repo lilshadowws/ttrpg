@@ -1,17 +1,11 @@
 import { AudioLines, VolumeX } from 'lucide-react';
 import { useEffect } from 'react';
 import { dispatch, useSlice } from '@/core/session';
-import { usePref } from '@/core/storage';
 import { useOnline } from '@/features/online';
 import { cx, Field, IconButton, Popover, Slider } from '@/ui';
 import { useTable } from './context';
 import { SOUNDS } from './sound/scenes';
-
-const VOLUME = 'sound.ambience';
-const START = 0.5;
-
-/** How loud the sound of a scene is on this device. */
-export const useAmbienceVolume = () => usePref(VOLUME, START);
+import { useAmbienceVolume } from './volume';
 
 const load = () => import('./sound/ambience');
 let player: ReturnType<typeof load> | null = null;

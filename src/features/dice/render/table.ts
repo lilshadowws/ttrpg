@@ -126,6 +126,9 @@ export class DiceTable {
   private flights: Flight[] = [];
   private tweens: Tween[] = [];
   private hand: { lying: Lying[]; at: V3; speed: V3; target: V3; spin: number[]; offsets: V3[]; time: number } | null = null;
+  private grabbed: { lying: Lying; home: { position: V3; rotation: Q4 }; held: boolean; up: number; wait: number } | null = null;
+  /** Counts the calls of `show`, so that only the last one counts. */
+  private wish = 0;
   private shake = 0;
   private focus = { x: 0, z: 0, amount: 0 };
   private focusNow = { x: 0, z: 0, amount: 0 };
@@ -196,11 +199,16 @@ export class DiceTable {
 
   /* ----------------------------------------------------------------------------------------- showcase */
 
-  /** Lays dice out in rows, best side up, to look at before the throw. */
-  async show(dice: readonly TrayDie[]): Promise<void> {
+  /**
+   * Lays dice out in rows, best side up, to look at before the throw. `live` is for changes to a design: the dice
+   * stay where they are and only look different.
+   */
+  async show(dice: readonly TrayDie[], live = false): Promise<void> {
     const some = dice.slice(0, 40);
+    const wish = ++this.wish;
     await this.prepare(some);
-    if (this.disposed || this.flights.length || this.hand) return;
+    if (this.disposed || wish !== this.wish || this.flights.length || this.hand) return;
+    this.grabbed = null;
     const size = this.dieSize(some.length) * 1.02;
     const gap = size * 2.55;
     const extent = this.tray ? arenaExtent(this.tray.arena) : { x: 9, z: 6.5 };
@@ -212,7 +220,17 @@ export class DiceTable {
       const inRow = Math.min(columns, some.length - row * columns);
       const column = (i % columns) - (inRow - 1) / 2;
       const place = restingPose(die, size, [column * gap, 0, (row - (rows - 1) / 2) * gap * 0.98 + Math.abs(column) ** 1.7 * -0.1 + 0.3], (column * 7 * Math.PI) / 180);
-      const at = free.findIndex((l) => l.die.model === die.model);
+      let at = free.findIndex((l) => l.die.model === die.model);
+      if (at < 0 && live) {
+        at = free.findIndex((l) => l.die.model.shape.sides === die.model.shape.sides && l.die.model.kind === die.model.kind);
+        if (at >= 0) {
+          const { view: was } = free[at];
+          const view = this.field.add(die.model, was.seed);
+          Object.assign(view, { position: was.position, rotation: was.rotation, radius: was.radius, shown: 1 });
+          this.field.remove(was);
+          free[at] = { view, die };
+        }
+      }
       if (at >= 0) {
         const [old] = free.splice(at, 1);
         const from = { p: old.view.position, q: old.view.rotation, r: old.view.radius, glow: old.view.glow, dim: old.view.dim };
@@ -247,6 +265,62 @@ export class DiceTable {
     this.lying = next;
     this.focus.amount = 0;
     this.moment.intensity = 0;
+    this.field.tidy(40);
+  }
+
+  /* ------------------------------------------------------------------------------- turning one die */
+
+  /** Takes hold of the die under a point of the view, to look at it from all sides. */
+  grab(x: number, y: number): TrayDie | null {
+    const places = this.places();
+    let best = -1;
+    let near = 1.1;
+    places.forEach((p, i) => {
+      const d = Math.hypot(p.x - x, p.y - y) / p.r;
+      if (d < near) {
+        near = d;
+        best = i;
+      }
+    });
+    if (best < 0 || this.busy) return null;
+    const l = this.lying[best];
+    if (this.grabbed?.lying !== l) this.grabbed = { lying: l, home: { position: l.view.position, rotation: l.view.rotation }, held: true, up: 0, wait: 0 };
+    this.grabbed.held = true;
+    return l.die;
+  }
+
+  /** Turns the die in the fingers by a movement of the pointer in pixels. */
+  turnGrabbed(dx: number, dy: number) {
+    const g = this.grabbed;
+    if (!g) return;
+    const { camera } = this.stage;
+    const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    const up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    const turn = qMul(qAxisAngle([up.x, up.y, up.z], dx * 0.011), qAxisAngle([right.x, right.y, right.z], dy * 0.011));
+    g.lying.view.rotation = qMul(turn, g.lying.view.rotation);
+    g.up = 1;
+  }
+
+  /** Lets the die go. After a moment it lies down again as before. */
+  releaseGrabbed() {
+    if (this.grabbed) Object.assign(this.grabbed, { held: false, wait: this.grabbed.up ? 1.4 : 0 });
+  }
+
+  private moveGrabbed(delta: number) {
+    const g = this.grabbed!;
+    const { view } = g.lying;
+    if (!g.held && (g.wait -= delta) <= 0) {
+      g.up = 0;
+      const k = 1 - Math.exp(-delta * 9);
+      view.rotation = qSlerp(view.rotation, g.home.rotation, k);
+      if (Math.abs(view.position[1] - g.home.position[1]) < 0.004) {
+        Object.assign(view, g.home);
+        this.grabbed = null;
+        return;
+      }
+    }
+    const [x, y, z] = g.home.position;
+    view.position = lerp(view.position, [x, y + g.up * view.radius * 0.9, z], 1 - Math.exp(-delta * 12));
   }
 
   /* --------------------------------------------------------------------------------------------- throw */
@@ -256,6 +330,8 @@ export class DiceTable {
     const motion: Motion = options.motion ?? 'full';
     const dice = trayDice(options.look, result.dice.slice(0, MAX_SHOWN + 10)).slice(0, MAX_SHOWN);
     if (!this.tray || this.disposed) return;
+    this.wish++;
+    this.grabbed = null;
     this.finish();
     if (!dice.length) {
       this.clear();
@@ -661,6 +737,7 @@ export class DiceTable {
       }
     }
     if (this.hand) this.moveHeld(delta);
+    if (this.grabbed) this.moveGrabbed(delta);
     for (const f of [...this.flights]) this.fly(f, delta);
     this.moveCamera(delta, time);
     this.field.update(time);
