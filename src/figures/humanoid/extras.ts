@@ -15,6 +15,7 @@ import {
 import { seeded } from '@/core/random';
 import { add3 } from './body';
 import type { Tones } from './head';
+import { shade } from './color';
 import type { Frame } from './frame';
 import type { HumanoidLook } from './types';
 
@@ -386,7 +387,7 @@ export function wings(look: HumanoidLook, f: Frame, t: Tones, fine: boolean): Pa
     if (kind === 'feathered') {
       const arm = [j1, j2, j3, flip(add3(back, [0.6, 0.3, -0.24], k), m)];
       add(
-        { color, rough: 0.7, tex: 'feathers' },
+        { color, rough: 0.7, tex: 'hair' },
         sweep(arm, [0.036 * k, 0.034 * k, 0.026 * k, 0.012 * k], { sides: 7, steps: 4 }),
       );
       // Three rows of feathers, the longest at the hand.
@@ -415,20 +416,13 @@ export function wings(look: HumanoidLook, f: Frame, t: Tones, fine: boolean): Pa
           const l = len * (0.5 + 0.75 * u) * k;
           const lean = -0.12 + 0.95 * u ** 1.5;
           const d: V3 = [m * Math.sin(lean), -Math.cos(lean), -0.14];
-          const tone = z === 0 ? 0.86 : 1;
-          void tone;
           add(
-            {
-              color: z > 0.02 ? color : z === 0 && look.skin.second ? color : color,
-              rough: 0.72,
-              tex: 'feathers',
-            },
-            sweep([r, add3(r, d, l * 0.55), add3(r, d, l)], [w * 0.5 * k, w * k, w * 0.35 * k], {
-              sides: 6,
-              steps: 2,
-              flat: 0.22,
-              up: [0, 0, 1],
-            }),
+            { color: shade(color, z === 0 ? 0.8 : z < 0.025 ? 0.92 : 1), rough: 0.62, tex: 'hair' },
+            sweep(
+              [r, add3(r, d, l * 0.4), add3(r, d, l * 0.82), add3(r, d, l)],
+              [w * 0.55 * k, w * k, w * 0.92 * k, w * 0.3 * k],
+              { sides: 6, steps: fine ? 3 : 2, flat: 0.2, up: [0, 0, 1] },
+            ),
             chain[seg].name,
           );
         }

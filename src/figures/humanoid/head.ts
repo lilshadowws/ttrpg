@@ -1,6 +1,16 @@
-import { type Look, orb, place, type Shape, type Solid, spike, sweep, type V3 } from '../sculpt';
+import {
+  type Look,
+  orb,
+  place,
+  probe,
+  type Shape,
+  type Solid,
+  spike,
+  sweep,
+  type V3,
+} from '../sculpt';
 import { add3 } from './body';
-import type { Frame } from './frame';
+import { clamp, type Frame } from './frame';
 import type { EarShape, HumanoidLook } from './types';
 
 /** Where the painted face goes, in model units, seen from the front. */
@@ -87,40 +97,83 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean): Hea
     ballEyes: false,
     paintMouth: true,
   };
-  /** Glossy eyeballs with iris and pupil, one per side. */
-  const eyes = (at: V3, r: number, dir: V3, sleepy = 0.2) => {
+  /**
+   * Glossy eyeballs with iris and pupil, one per side. They sit in the surface of the head built so
+   * far, inside lids with an almond-shaped opening. `out` lifts them, for frogs.
+   */
+  const eyes = (at: V3, r: number, dir: V3, sleepy = 0.2, out = 0, lids = true) => {
     face.ballEyes = true;
     const e = look.face;
-    const size = r * (1 + 0.22 * e.eyeSize);
+    const size = r * (1 + 0.22 * e.eyeSize) * rx;
+    const l = Math.hypot(...dir);
+    const d: V3 = [dir[0] / l, dir[1] / l, dir[2] / l];
+    const skull = probe(shapes.filter((s) => s.layer === 'head'));
+    const hit = skull(add3(at, d, 1.4 * rx), [-d[0], -d[1], -d[2]], 3 * rx) ?? at;
+    const c = add3(hit, d, size * (out - 0.34));
+    const yaw = Math.atan2(d[0], d[2]);
+    const pitch = -Math.asin(d[1]);
     for (const m of [1, -1] as const) {
-      const c: V3 = m === 1 ? at : mirrorX(at);
-      const d: V3 = m === 1 ? dir : mirrorX(dir);
       const iris = m === -1 && e.eyeColor2 ? e.eyeColor2 : e.eyeColor;
       solids.push({
         color: '#ffffff',
         rough: 0.06,
         glow: e.eyeGlow,
         bone: 'head',
-        geo: eyeball(c, d, size * rx, iris, e.eyeWhite, e.pupils, fine),
+        geo: eyeball(
+          m === 1 ? c : mirrorX(c),
+          m === 1 ? d : mirrorX(d),
+          size,
+          iris,
+          e.eyeWhite,
+          e.pupils,
+          fine,
+        ),
       });
-      shapes.push({
+    }
+    if (!lids) return;
+    const shut = e.eyes === 'sleepy' ? 0.35 : e.eyes === 'narrow' || e.eyes === 'fierce' ? 0.22 : 0;
+    shapes.push(
+      {
         ...skin,
         kind: 'ball',
-        at: add3(c, d, -size * rx * 0.24),
-        r: size * rx * 1.12,
-        blend: 0.12 * rx,
-      } as Shape);
-    }
-    // The upper lid.
-    shapes.push({
-      ...skin,
-      kind: 'ball',
-      at: add3(at, [dir[0] * 0.05, 0.36 + (0.5 - sleepy) * 0.3, dir[2] * 0.05], size * rx),
-      r: size * rx * 1.04,
-      scale: [1, 0.62, 1],
-      blend: 0.05 * rx,
-      mirror: true,
-    } as Shape);
+        at: c,
+        r: size * 1.17,
+        blend: 0.1 * rx,
+        mirror: true,
+      } as Shape,
+      {
+        ...skin,
+        op: 'cut',
+        kind: 'ball',
+        at: add3(add3(c, d, size * 1.02), [0, -size * 0.24 * (sleepy + shut), 0]),
+        r: [size * 0.92, size * (0.8 - 0.4 * clamp(sleepy + shut)), size * 0.74],
+        rot: [pitch, yaw, 0],
+        blend: 0.022 * rx,
+        mirror: true,
+      } as Shape,
+    );
+  };
+
+  /** A thin dark line that hugs the head built so far, for wide mouths. */
+  const crease = (pts: readonly V3[], r: number) => {
+    const skull = probe(shapes.filter((s) => s.layer === 'head' && s.op !== 'cut'));
+    const mid = p(0, -0.1, 0);
+    const line = pts.map((q): V3 => {
+      const out: V3 = [q[0] - mid[0], 0, q[2] - mid[2]];
+      const l = Math.hypot(...out) || 1;
+      const d: V3 = [out[0] / l, 0, out[2] / l];
+      return skull(add3(q, d, rx), [-d[0], 0, -d[2]], 2.4 * rx) ?? q;
+    });
+    solids.push({
+      color: '#2a1a18',
+      rough: 0.7,
+      bone: 'head',
+      geo: sweep(
+        line,
+        line.map((_, i) => (i === 0 || i === line.length - 1 ? 0.3 : 1) * r * rx),
+        { sides: 5, steps: 4 },
+      ),
+    });
   };
 
   // The neck runs into the head on every shape.
@@ -277,24 +330,19 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean): Hea
       ball(p(0, -0.1, 0.05), [wide, 0.72, 1.06], 0.3);
       ball(p(0, -0.34, 0.16), [wide * 0.96, 0.52, 1.06], 0.26, second);
       ball(p(0.62, 0.44, 0.3), 0.42, 0.24, M);
-      eyes(p(0.68, 0.52, 0.44), 0.36, [0.56, 0.16, 0.8], 0.1);
-      const mouth = [
-        p(-wide * 0.98, -0.12, 0.34),
-        p(-wide * 0.72, -0.27, 0.82),
-        p(0, -0.3, 1.12),
-        p(wide * 0.72, -0.27, 0.82),
-        p(wide * 0.98, -0.12, 0.34),
-      ];
-      shapes.push({
-        ...t.dark,
-        layer: 'head',
-        bone: 'head',
-        op: 'cut',
-        kind: 'tube',
-        pts: mouth,
-        r: mouth.map(() => 0.03 * rx),
-        blend: 0.03 * rx,
-      } as Shape);
+      eyes(p(0.68, 0.52, 0.44), 0.36, [0.56, 0.16, 0.8], 0.1, 0.06);
+      crease(
+        [
+          p(-wide * 0.98, -0.1, 0.3),
+          p(-wide * 0.82, -0.24, 0.7),
+          p(-wide * 0.44, -0.29, 1.0),
+          p(0, -0.3, 1.12),
+          p(wide * 0.44, -0.29, 1.0),
+          p(wide * 0.82, -0.24, 0.7),
+          p(wide * 0.98, -0.1, 0.3),
+        ],
+        0.03,
+      );
       ball(p(0.13, -0.02, 1.08), 0.032, 0.02, { ...t.dark, op: 'cut', ...M });
       face.none = true;
       break;
@@ -366,21 +414,16 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean): Hea
       ball(p(0.4, -0.34, 0.3), 0.42 * (1 + 0.2 * h.jaw), 0.3, M);
       ball(p(0, -0.42, reach + 0.18), [0.46, 0.3, 0.3], 0.12, { ...t.flesh, layer: 'head' });
       ball(p(0.2, -0.36, reach + 0.46), [0.085, 0.07, 0.07], 0.04, { ...t.dark, op: 'cut', ...M });
-      const lip = [
-        p(-0.34, -0.6, reach + 0.12),
-        p(0, -0.64, reach + 0.38),
-        p(0.34, -0.6, reach + 0.12),
-      ];
-      shapes.push({
-        ...t.dark,
-        layer: 'head',
-        bone: 'head',
-        op: 'cut',
-        kind: 'tube',
-        pts: lip,
-        r: lip.map(() => 0.022 * rx),
-        blend: 0.02 * rx,
-      } as Shape);
+      crease(
+        [
+          p(-0.5, -0.54, reach - 0.1),
+          p(-0.3, -0.6, reach + 0.24),
+          p(0, -0.62, reach + 0.38),
+          p(0.3, -0.6, reach + 0.24),
+          p(0.5, -0.54, reach - 0.1),
+        ],
+        0.022,
+      );
       limb(p(0.22, 0.26, 0.76), p(0.62, 0.22, 0.4), 0.12 * (1 + 0.4 * h.brow), 0.12, 0.14, M);
       eyes(p(0.53, 0.06, 0.6), 0.18, [0.6, 0.02, 0.8], 0.35);
       face.none = true;
@@ -478,14 +521,20 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean): Hea
         blend: 0,
         mirror: true,
       } as Shape);
-      eyes(p(0.36, 0.05, 0.7), 0.2, [0, 0, 1], -1);
+      eyes(p(0.36, 0.05, 0.7), 0.2, [0, 0, 1], 0, 0.1, false);
       face.none = true;
       break;
     }
     case 'mushroom': {
       ball(p(0, -0.18, 0.0), [0.86, 0.74, 0.84], 0.3);
       ball(p(0, -0.55, 0.06), [0.7, 0.42, 0.68], 0.3);
-      const cap = { ...t.second, layer: 'cap', bone: 'head' } as const;
+      const cap = {
+        ...t.skin,
+        color: look.hair.color,
+        rough: 0.42,
+        layer: 'cap',
+        bone: 'head',
+      } as const;
       const r = 1.75 + 0.3 * h.brow;
       shapes.push({
         ...cap,
@@ -522,7 +571,7 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean): Hea
           -0.06 + Math.cos(a) * Math.cos(e) * r,
         );
         shapes.push({
-          ...t.skin,
+          ...t.second,
           layer: 'cap',
           bone: 'head',
           kind: 'ball',
@@ -599,9 +648,13 @@ function eyeball(
   pupil: string,
   fine: boolean,
 ) {
-  const rings = fine ? 22 : 12;
-  const sides = fine ? 28 : 14;
-  const g = orb(r, rings, sides);
+  // Only the part that can be seen, with rings right at the edges of pupil and iris.
+  const E = 0.03;
+  const edges = fine
+    ? [0, 0.1, 0.2, 0.3, 0.33 - E / 2, 0.33 + E / 2, 0.42, 0.52, 0.62, 0.7 - E, 0.7, 0.76, 0.79]
+    : [0, 0.33 - E, 0.33 + E, 0.7 - E, 0.72, 0.8];
+  const angles = [...edges.map((v) => Math.asin(v)), 1.1, 1.35, 1.65, 2.0];
+  const sides = fine ? 44 : 14;
   const l = Math.hypot(...dir);
   const z: V3 = [dir[0] / l, dir[1] / l, dir[2] / l];
   const xl = Math.hypot(z[0], z[2]) || 1;
@@ -610,6 +663,7 @@ function eyeball(
   const position: number[] = [];
   const normal: number[] = [];
   const color: number[] = [];
+  const index: number[] = [];
   const hex = (s: string) => {
     const n = Number.parseInt(s.replace('#', ''), 16);
     return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255].map(
@@ -618,33 +672,43 @@ function eyeball(
   };
   const ci = hex(iris);
   const cw = hex(white);
-  for (let i = 0; i < g.position.length; i += 3) {
-    // The pole of the ball (its +Y) becomes the direction of sight.
-    const [px, py, pz] = [g.position[i]! / r, g.position[i + 1]! / r, g.position[i + 2]! / r];
-    const n: V3 = [
-      x[0] * px + z[0] * py + y[0] * pz,
-      x[1] * px + z[1] * py + y[1] * pz,
-      x[2] * px + z[2] * py + y[2] * pz,
-    ];
-    position.push(c[0] + n[0] * r, c[1] + n[1] * r, c[2] + n[2] * r);
-    normal.push(...n);
-    const out = Math.hypot(px, pz);
-    let k = cw;
-    if (py > 0) {
-      const slit =
-        pupil === 'slit'
-          ? Math.hypot(px * 3.4, pz * 0.8)
-          : pupil === 'square'
-            ? Math.max(Math.abs(px) * 0.8, Math.abs(pz) * 2.4)
-            : out;
-      if (pupil !== 'none' && slit < 0.32 && out < 0.66) k = [0.004, 0.003, 0.006];
-      else if (out < 0.7)
-        k = [ci[0] * (0.55 + out * 0.9), ci[1] * (0.55 + out * 0.9), ci[2] * (0.55 + out * 0.9)];
-      else if (out < 0.76) k = [ci[0] * 0.18, ci[1] * 0.18, ci[2] * 0.18];
+  angles.forEach((a, i) => {
+    for (let j = 0; j < sides; j++) {
+      const t = (j / sides) * Math.PI * 2;
+      const px = Math.sin(a) * Math.cos(t);
+      const py = Math.sin(a) * Math.sin(t);
+      const pz = Math.cos(a);
+      const n: V3 = [
+        x[0] * px + y[0] * py + z[0] * pz,
+        x[1] * px + y[1] * py + z[1] * pz,
+        x[2] * px + y[2] * py + z[2] * pz,
+      ];
+      position.push(c[0] + n[0] * r, c[1] + n[1] * r, c[2] + n[2] * r);
+      normal.push(...n);
+      const out = Math.sin(a);
+      let k = cw;
+      if (pz > 0) {
+        const hole =
+          pupil === 'slit'
+            ? Math.hypot(px * 2.6, py * 0.62)
+            : pupil === 'square'
+              ? Math.max(Math.abs(px) * 0.8, Math.abs(py) * 2.2)
+              : out;
+        if (pupil !== 'none' && hole < 0.33 && out < 0.66) k = [0.004, 0.003, 0.006];
+        else if (out < 0.705)
+          k = [ci[0] * (0.55 + out * 0.9), ci[1] * (0.55 + out * 0.9), ci[2] * (0.55 + out * 0.9)];
+        else if (out < 0.77) k = [ci[0] * 0.18, ci[1] * 0.18, ci[2] * 0.18];
+      }
+      color.push(...k);
+      if (i > 0) {
+        const m = (j + 1) % sides;
+        const a0 = (i - 1) * sides + j;
+        const a1 = (i - 1) * sides + m;
+        index.push(a0, a0 + sides, a1 + sides, a0, a1 + sides, a1);
+      }
     }
-    color.push(...k);
-  }
-  return { position, normal, index: g.index, color };
+  });
+  return { position, normal, index, color };
 }
 
 function ears(

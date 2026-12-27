@@ -38,6 +38,9 @@ export function playRoll(result: RollResult): Promise<void> {
   return promise;
 }
 
+/** Settles when the throw of this roll lies still. Undefined when nobody shows it, so nothing has to wait. */
+export const rollShown = (id: string): Promise<void> | undefined => seen.get(id);
+
 /** Marks a roll as shown without showing it, such as the old entries of a log. */
 export function skipRoll(id: string) {
   if (!seen.has(id)) seen.set(id, Promise.resolve());

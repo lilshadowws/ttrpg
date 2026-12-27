@@ -230,6 +230,16 @@
   dialog {
     margin: auto;
   }
+  /* They open on top of the page but inherit from where they stand in it, so start from scratch. */
+  dialog,
+  [popover] {
+    pointer-events: auto;
+    cursor: auto;
+    font-size: 1rem;
+    font-weight: 400;
+    text-align: start;
+    white-space: normal;
+  }
   dialog::backdrop {
     background: rgb(0 0 0 / 0.55);
   }
@@ -275,14 +285,19 @@
   scrollbar-width: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  ::before,
-  ::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
+/* Set from the comfort settings, which follow the computer's own setting unless the person says otherwise. */
+[data-calm] :is(*, ::before, ::after) {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+[data-contrast] :is(:root, .cloth, .paper),
+[data-contrast] {
+  --ui-soft: var(--ui-ink);
+  --ui-faint: var(--ui-ink);
+  --ui-line: color-mix(in oklab, var(--ui-ink) 55%, transparent);
+  --ui-line-strong: var(--ui-ink);
 }
 
 @media print {

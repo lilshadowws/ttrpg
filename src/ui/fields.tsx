@@ -2,7 +2,7 @@ import { Minus, Plus, Search, X } from 'lucide-react';
 import { createContext, useContext, useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { cx } from './cx';
 
-const FieldContext = createContext<{ id: string; describedBy?: string; invalid?: boolean } | null>(null);
+const FieldContext = createContext<{ id: string | undefined; describedBy?: string; invalid?: boolean } | null>(null);
 const useField = () => useContext(FieldContext);
 
 /** A label, an input and its help. The input inside is linked to the label on its own. */
@@ -12,21 +12,30 @@ export function Field({
   error,
   children,
   className,
+  group,
 }: {
   label: ReactNode;
   hint?: ReactNode;
   error?: ReactNode;
   children: ReactNode;
   className?: string;
+  /** For several controls under one name, such as a row of chips. */
+  group?: boolean;
 }) {
   const id = useId();
   const note = error ?? hint;
   return (
-    <FieldContext value={{ id, describedBy: note ? `${id}-note` : undefined, invalid: Boolean(error) }}>
-      <div className={cx('grid content-start gap-1.5', className)}>
-        <label htmlFor={id} className="font-semibold">
-          {label}
-        </label>
+    <FieldContext value={{ id: group ? undefined : id, describedBy: note ? `${id}-note` : undefined, invalid: Boolean(error) }}>
+      <div className={cx('grid content-start gap-1.5', className)} {...(group && { role: 'group', 'aria-labelledby': `${id}-label` })}>
+        {group ? (
+          <span id={`${id}-label`} className="font-semibold">
+            {label}
+          </span>
+        ) : (
+          <label htmlFor={id} className="font-semibold">
+            {label}
+          </label>
+        )}
         {children}
         {note && (
           <p id={`${id}-note`} className={cx('text-sm', error ? 'text-bad' : 'text-faint')}>

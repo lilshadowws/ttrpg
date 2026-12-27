@@ -16,14 +16,14 @@ export const rngFrom = (next: () => number): Rng => ({
 
 /**
  * Dice that show the given values in order, for tests and for rolls typed in from a real table.
- * Once the list is used up, the rest is rolled.
+ * A 0 in the list is a die that was left open: it is rolled. So is everything after the end of the list.
  */
 export function fixedRng(values: readonly number[]): Rng {
   let i = 0;
   return {
     die(sides) {
       const value = values[i++];
-      return value === undefined
+      return value === undefined || !(value >= 1)
         ? fairRng.die(sides)
         : Math.min(sides, Math.max(1, Math.round(value)));
     },
