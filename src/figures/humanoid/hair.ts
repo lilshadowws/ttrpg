@@ -36,6 +36,8 @@ interface Lock {
   flat?: number;
   /** Bends the tip, away from (+) or toward (-) the head. */
   flip?: number;
+  /** Falls close to the neck and behind the shoulders. */
+  hug?: boolean;
 }
 
 export function hair(
@@ -141,6 +143,16 @@ export function hair(
           Math.sin(phase + i * 1.9) * o.wave * rx * 0.6,
         ]);
       if (o.flip && i >= steps - 2) q = add3(q, [n[0], 0.4, n[2]], o.flip * rx * 0.3);
+      if (o.hug && q[1] < cy - 0.05 * ry) {
+        const side = (q[0] - cx) / rx;
+        const most = 1.04 - i * 0.03;
+        q = [
+          cx + Math.max(-most, Math.min(most, side)) * rx,
+          q[1],
+          Math.min(q[2], cz + (Math.abs(o.az) < 0.95 ? 0.5 : 0.12) * rz) -
+            0.13 * rz * (n[2] > -0.6 ? 1 : 0.2),
+        ];
+      }
       q = collide(q, 0.05 * rx);
       pts.push(q);
     }
@@ -396,6 +408,7 @@ export function hair(
         len: len + rnd() * 0.3,
         w: 0.27,
         lift: 0.18,
+        hug: true,
         wave,
         flip: style === 'bob' ? -0.35 : 0.1,
       }));
@@ -403,6 +416,7 @@ export function hair(
         len: len * 0.9 + rnd() * 0.3,
         w: 0.24,
         lift: 0.1,
+        hug: true,
         wave,
         flip: style === 'bob' ? -0.35 : 0.1,
       }));

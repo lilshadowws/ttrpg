@@ -37,7 +37,7 @@ export function torso(
       ...base,
       kind: 'ball',
       at: [0, f.chestY, -0.004 * f.T],
-      r: [f.chestW + puff, 0.128 * f.B + puff, f.chestW * d + puff],
+      r: [f.chestW + puff, 0.12 * f.B + puff, f.chestW * d + puff],
       bone: 'chest',
       blend: 0,
     },
@@ -55,12 +55,12 @@ export function torso(
     {
       ...base,
       kind: 'limb',
-      a: [-f.shoulder[0] * 0.78, f.shoulder[1] + 0.002, -0.004],
-      b: [f.shoulder[0] * 0.78, f.shoulder[1] + 0.002, -0.004],
-      ra: 0.04 * f.T * (0.85 + 0.15 * f.bulk) + puff,
-      rb: 0.04 * f.T * (0.85 + 0.15 * f.bulk) + puff,
+      a: [-f.shoulder[0] * 0.74, f.shoulder[1] + 0.002, -0.004],
+      b: [f.shoulder[0] * 0.74, f.shoulder[1] + 0.002, -0.004],
+      ra: 0.042 * f.T * (0.85 + 0.15 * f.bulk) + puff,
+      rb: 0.042 * f.T * (0.85 + 0.15 * f.bulk) + puff,
       bone: 'chest',
-      blend: 0.06 * f.T,
+      blend: 0.1 * f.T,
     },
   ];
   if (from === 'pelvis') {
@@ -109,14 +109,15 @@ export function torso(
     shapes.push({
       ...base,
       kind: 'ball',
-      at: [f.chestW * 0.42, f.chestY + 0.038 * f.B, f.chestW * d * 0.58],
+      at: [f.chestW * 0.44, f.chestY + 0.05 * f.B, f.chestW * d * 0.66],
       r: [
-        f.chestW * 0.46 + puff,
-        0.052 * f.B + puff,
-        f.chestW * 0.36 * (0.8 + 0.4 * f.muscle) + puff,
+        f.chestW * 0.5 + puff,
+        0.046 * f.B + puff,
+        f.chestW * 0.24 * (0.8 + 0.4 * f.muscle) + puff,
       ],
+      rot: [0, 0.35, -0.12],
       bone: 'chest',
-      blend: 0.016 * f.T,
+      blend: 0.03 * f.T,
       mirror: true,
     });
   }
@@ -156,9 +157,9 @@ export function arms(
       ...base,
       kind: 'ball',
       at: add3(f.shoulder, [0, 0.002, 0]),
-      r: f.rUpper * 1.22 + 0.004 * f.T + puff,
+      r: f.rUpper * 1.1 + 0.003 * f.T + puff,
       bone: 'upper.L',
-      blend: 0.045 * f.T,
+      blend: 0.075 * f.T,
     });
   }
   const upperEnd = Math.min(1, to * 2);
@@ -174,7 +175,7 @@ export function arms(
       bone: 'upper.L',
       blend: 0.03 * f.T,
     });
-    if (f.muscle > 0.1 && upperEnd >= 0.9 && puff < 0.02) {
+    if (f.muscle > 0.1 && upperEnd >= 0.9 && layer === 'body') {
       const m = mix3(f.shoulder, f.elbow, 0.5);
       out.push({
         ...base,

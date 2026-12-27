@@ -156,7 +156,7 @@ uniform float uGrey;
 // x: height for the bumps, y: brightness, z: change in roughness, w: how strong the bumps are.
 vec4 figureDetail( vec3 p, vec3 n ) {
 	if ( vTex == 1 ) { // scales
-		vec4 v = texture( uDetail, p * vec3( 4.4, 3.4, 4.4 ) );
+		vec4 v = texture( uDetail, p * vec3( 8.4, 6.6, 8.4 ) );
 		float dome = smoothstep( 0.02, 0.5, v.a );
 		return vec4( dome * 0.8 + v.g * 0.5, mix( 0.55, 1.12, dome ) * ( 0.88 + 0.24 * v.b ), -0.16 * dome, 0.0042 );
 	}
@@ -167,7 +167,7 @@ vec4 figureDetail( vec3 p, vec3 n ) {
 		return vec4( s, 0.66 + 0.7 * s, 0.12, 0.0052 );
 	}
 	if ( vTex == 3 ) { // feathers
-		vec4 v = texture( uDetail, p * vec3( 3.0, 1.5, 3.0 ) );
+		vec4 v = texture( uDetail, p * vec3( 6.0, 3.0, 6.0 ) );
 		float barb = texture( uDetail, p * vec3( 14.0, 3.0, 14.0 ) ).r;
 		float dome = smoothstep( 0.0, 0.45, v.a );
 		return vec4( dome + barb * 0.25, mix( 0.6, 1.1, dome ) * ( 0.84 + 0.32 * barb ), 0.02, 0.0045 );
@@ -188,12 +188,12 @@ vec4 figureDetail( vec3 p, vec3 n ) {
 	if ( vTex == 6 ) { // cloth
 		vec3 w = abs( n );
 		vec2 q = w.z > max( w.x, w.y ) ? p.xy : ( w.x > w.y ? p.zy : p.xz );
-		q *= 420.0;
+		q *= 640.0;
 		vec2 fw = fwidth( q );
 		float fade = 1.0 - smoothstep( 1.2, 3.0, max( fw.x, fw.y ) );
 		float weave = ( sin( q.x ) * sin( q.y ) * 0.5 + 0.5 );
 		float fold = texture( uDetail, p * vec3( 1.6, 0.7, 1.6 ) ).r;
-		return vec4( weave * 0.12 * fade + fold * 1.4, mix( 1.0, 0.86 + 0.28 * weave, fade ) * ( 0.86 + 0.28 * fold ), 0.08, 0.0042 );
+		return vec4( weave * 0.12 * fade + fold * 1.4, mix( 1.0, 0.92 + 0.16 * weave, fade ) * ( 0.86 + 0.28 * fold ), 0.08, 0.0042 );
 	}
 	if ( vTex == 7 ) { // slime
 		float a = texture( uDetail, p * 0.9 ).r;
@@ -242,7 +242,7 @@ vec4 figureDetail( vec3 p, vec3 n ) {
 
 const FRAGMENT_COLOR = /* glsl */ `
 vec4 figureD = figureDetail( vRest, normalize( vRestNormal ) );
-float figureAo = vTint.a;
+float figureAo = 0.24 + 0.76 * vTint.a;
 {
 	float bright = mix( 1.0, figureD.y, uDetailAmount );
 	// Deep creases pick up a darker, richer tone, the way a wash settles on a painted miniature.

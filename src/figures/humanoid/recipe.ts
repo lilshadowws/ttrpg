@@ -15,7 +15,8 @@ import { clamp, type Frame, lerp, measure, skeleton } from './frame';
 import { type Carry, CARRY, gear } from './gear';
 import { type FaceMap, head, type Tones } from './head';
 import { hair } from './hair';
-import { coversHair, girth, hat, mixHex, outfit, shade } from './outfit';
+import { mixHex, shade } from './color';
+import { coversHair, girth, hat, outfit } from './outfit';
 import type { HumanoidLook, SkinTexture } from './types';
 
 export type Detail = 'preview' | 'board';
@@ -640,8 +641,24 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail): Recipe {
   const top = head(bare, f, t, fine);
   shapes.push(...top.shapes);
   solids.push(...top.solids);
-  const locks = hair(bare, f, fine, coversHair(look.outfit.hat));
-  shapes.push(...locks.shapes, ...cap.shapes);
+  const under = coversHair(look.outfit.hat);
+  const locks = hair(bare, f, fine, under);
+  shapes.push(...locks.shapes);
+  if (under && look.outfit.hat !== 'hood' && locks.shapes.some((s) => s.layer === 'hair')) {
+    // Nothing may poke through the hat.
+    shapes.push({
+      color: look.hair.color,
+      layer: 'hair',
+      op: 'cut',
+      kind: 'box',
+      at: [0, f.skull[1] + f.skullR[1] * 1.42, 0],
+      size: [f.skullR[0] * 4, f.skullR[1] * 2, f.skullR[2] * 4],
+      round: 0,
+      bone: 'head',
+      blend: 0.01 * T,
+    });
+  }
+  shapes.push(...cap.shapes);
   solids.push(...locks.solids, ...cap.solids, ...g.solids);
 
   const extra = [

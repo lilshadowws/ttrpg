@@ -485,7 +485,13 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean): Hea
     case 'mushroom': {
       ball(p(0, -0.18, 0.0), [0.86, 0.74, 0.84], 0.3);
       ball(p(0, -0.55, 0.06), [0.7, 0.42, 0.68], 0.3);
-      const cap = { ...t.second, layer: 'cap', bone: 'head' } as const;
+      const cap = {
+        ...t.skin,
+        color: look.hair.color,
+        rough: 0.42,
+        layer: 'cap',
+        bone: 'head',
+      } as const;
       const r = 1.75 + 0.3 * h.brow;
       shapes.push({
         ...cap,
@@ -522,7 +528,7 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean): Hea
           -0.06 + Math.cos(a) * Math.cos(e) * r,
         );
         shapes.push({
-          ...t.skin,
+          ...t.second,
           layer: 'cap',
           bone: 'head',
           kind: 'ball',

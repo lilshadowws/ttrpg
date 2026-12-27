@@ -1,7 +1,9 @@
 import { seeded } from '@/core/random';
 import {
+  along,
   type Bone,
   block,
+  lathe,
   extrude,
   gem,
   hoop,
@@ -19,6 +21,7 @@ import {
 import { linearRgb } from '../sculpt/field';
 import { add3, arms, legs, mix3, torso, traps } from './body';
 import { chainWeights } from './extras';
+import { lighten, mixHex, shade } from './color';
 import { clamp, type Frame, lerp } from './frame';
 import type { HumanoidLook } from './types';
 
@@ -150,6 +153,8 @@ interface SkirtOptions {
   trimAt?: number;
   ragged?: number;
   thick?: number;
+  /** Half the width of a stripe down the front, in the trim's colour. */
+  stripe?: number;
 }
 
 function skirt(f: Frame, fine: boolean, seed: number, o: SkirtOptions): Solid {
@@ -159,11 +164,14 @@ function skirt(f: Frame, fine: boolean, seed: number, o: SkirtOptions): Solid {
   const phase = rnd() * 6.28;
   const g = girth(f, top);
   const T = f.T;
-  // Where the legs are at the hem.
+  // Where the legs are at the hem, with room for trousers.
   const t = clamp((f.hip[1] - hem) / (f.hip[1] - f.ankle[1]));
-  const legX = lerp(f.hip[0], f.ankle[0], t) + lerp(f.rThigh, f.rCalf, clamp(t * 1.4));
+  const thigh = f.rThigh * (f.knee[2] > 0.03 * T ? 1.2 : 1.05) + 0.012 * T;
+  const legX = lerp(f.hip[0], f.ankle[0], t) + lerp(thigh, f.rCalf + 0.01 * T, clamp(t * 1.4));
+  const legFront =
+    lerp(0, f.knee[2], clamp(t * 2)) + lerp(thigh, f.rKnee + 0.012 * T, clamp(t * 1.8));
   const hip = girth(f, f.pelvisY);
-  const hx = Math.max(hip.x, f.hip[0] + f.rThigh) + puff;
+  const hx = Math.max(hip.x, f.hip[0] + thigh) + puff;
   const from = open > 0 ? Math.PI + open : 0;
   const to = open > 0 ? Math.PI * 3 - open : Math.PI * 2;
   const nu = fine ? 48 : 22;
@@ -178,9 +186,9 @@ function skirt(f: Frame, fine: boolean, seed: number, o: SkirtOptions): Solid {
       const down = v < hipV ? 0 : (v - hipV) / (1 - hipV);
       const w = v < hipV ? smooth(0, 1, v / hipV) : 1;
       const x0 = lerp(g.x + puff, hx, w);
-      const z0 = lerp((c > 0 ? g.front : g.back) + puff, hip.back + puff, w);
+      const z0 = lerp((c > 0 ? g.front : g.back) + puff, Math.max(hip.back, thigh) + puff, w);
       const wide = Math.max(legX + puff, hx) + spread * T;
-      const deep = Math.max(hip.back, f.rThigh) + puff + spread * T * 0.9;
+      const deep = Math.max(hip.back, thigh, c > 0 ? legFront : 0) + puff + spread * T * 0.9;
       const curve = down ** 0.9;
       const fold =
         Math.sin(a * folds + phase + Math.sin(a * 2 + phase) * 1.2) *
@@ -199,7 +207,14 @@ function skirt(f: Frame, fine: boolean, seed: number, o: SkirtOptions): Solid {
     thick * T,
   );
   const trimY = hem + (top - hem) * (o.trimAt ?? 0.07);
-  const painted = o.trim ? dye(geo, (q) => (q[1] < trimY ? o.trim! : look.color)) : geo;
+  const stripe = (o.stripe ?? 0) * T;
+  const painted = o.trim
+    ? dye(geo, (q) =>
+        q[1] < trimY || (q[2] > 0 && Math.abs(q[0]) < stripe * (1 + (top - q[1]) * 0.7))
+          ? o.trim!
+          : look.color,
+      )
+    : geo;
   return {
     ...look,
     ...(o.trim ? { color: '#ffffff' } : {}),
@@ -339,20 +354,32 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
       mirror: true,
     } as Shape);
     if (cuff) {
-      const wide = kind === 'wide';
-      add({
-        ...cuff,
-        layer,
-        op: 'paint',
-        kind: 'cone',
-        a: add3(end, f.armDir, -(wide ? 0.03 : 0.022) * T),
-        b: add3(end, f.armDir, 0.03 * T),
-        ra: 0.13 * T,
-        rb: 0.13 * T,
-        bone: 'fore.L',
-        blend: 0.003 * T,
-        mirror: true,
-      } as Shape);
+      const r = lerp(f.rFore, f.rWrist, clamp((to - 0.65) / 0.35)) + puff + flare;
+      const wide = kind === 'wide' ? 0.03 : 0.024;
+      both(
+        (m) => {
+          const e: V3 = [m * end[0], end[1], end[2]];
+          const d: V3 = [m * f.armDir[0], f.armDir[1], 0];
+          const n = fine ? 22 : 12;
+          const ringOf = (h: number, k: number): [number, number] => [r * k + 0.004 * T, h * T];
+          return along(
+            lathe(
+              [
+                [r * 0.6, 0.013 * T],
+                ringOf(0.013, 1.0),
+                ringOf(0.009, 1.03),
+                ringOf(-wide + 0.004, kind === 'wide' ? 0.9 : 1.02),
+                ringOf(-wide, kind === 'wide' ? 0.86 : 0.98),
+              ].reverse() as [number, number][],
+              n,
+            ),
+            e,
+            add3(e, d),
+          );
+        },
+        cuff,
+        to > 0.5 ? 'fore' : 'upper',
+      );
     }
     cover.arms = Math.max(cover.arms, to - 0.06);
   };
@@ -488,6 +515,29 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
         { sides: 6, steps: 3, flat: 0.26, up: [0, 0, 1] },
       ),
     });
+  };
+  /** A flat strip that follows the front of the body from one point to another. */
+  const strip = (
+    l: Look,
+    [x0, y0]: readonly [number, number],
+    [x1, y1]: readonly [number, number],
+    w0: number,
+    w1: number,
+    puff: number,
+  ) => {
+    const geo = sheet(
+      (u, v) => {
+        const y = lerp(y1, y0, v);
+        const x = lerp(x1, x0, v) + (u - 0.5) * 2 * lerp(w1, w0, v) * T;
+        const g = girth(f, y);
+        const s = clamp(x / (g.x + puff * T), -0.98, 0.98);
+        return [x, y, Math.sqrt(1 - s * s) * (g.front + puff * T) + 0.002 * T];
+      },
+      fine ? 6 : 3,
+      fine ? 16 : 7,
+      0.006 * T,
+    );
+    solids.push({ ...l, bone: 'chest', geo });
   };
   const bottoms = (l: Look, second: Look) => {
     switch (o.bottoms) {
@@ -696,7 +746,33 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
   switch (o.style) {
     case 'none':
       // A plain loincloth keeps everyone decent.
-      pelvis(cloth(o.primary), 0.006 * T, 'trousers');
+      add(
+        ...torso(f, main, { puff: 0.009 * T, layer: 'trousers' }),
+        ...legs(f, main, { puff: 0.009 * T, layer: 'trousers', to: 0.09 }),
+        {
+          ...main,
+          layer: 'trousers',
+          op: 'cut',
+          kind: 'box',
+          at: [0, f.waistY - 0.03 * f.B + 0.5 * T, 0],
+          size: [2 * T, T, 2 * T],
+          round: 0.002 * T,
+          bone: 'hips',
+          blend: 0.004 * T,
+        },
+      );
+      if (o.bottoms === 'none') {
+        for (const side of [1, -1] as const)
+          solids.push(
+            panel(f, fine, main, {
+              top: f.waistY - 0.03 * f.B,
+              hem: lerp(f.hip[1], knee, 0.5),
+              width: 0.05 * T * f.bulk,
+              side,
+              puff: 0.02 * T,
+            }),
+          );
+      }
       if (look.body.chest > 0.04) {
         add(
           {
@@ -790,17 +866,10 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
           folds: 11,
           trim: o.second,
           puff: 0.018,
+          stripe: 0.034,
         }),
       );
-      solids.push(
-        panel(f, fine, trim, {
-          top: f.chestY + 0.075 * f.B,
-          hem: 0.05 * T,
-          width: 0.034 * T,
-          side: 1,
-          puff: 0.03 * T,
-        }),
-      );
+      strip(trim, [0, f.waistY + 0.004 * T], [0, f.neckY + 0.008 * T], 0.034, 0.034, 0.018);
       collar(trim, 0.014, 0.014);
       cover.legs = 0.7;
       break;
@@ -819,19 +888,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
           puff: 0.011,
         }),
       );
-      add({
-        ...trim,
-        layer: 'shirt',
-        op: 'paint',
-        kind: 'limb',
-        a: [0, f.waistY - 0.02 * f.B, girth(f, f.waistY).front],
-        b: [0, f.chestY + 0.06 * f.B, girth(f, f.chestY).front],
-        ra: 0.024 * T,
-        rb: 0.05 * T,
-        scale: [1, 1, 2],
-        bone: 'chest',
-        blend: 0.002 * T,
-      } as Shape);
+      strip(trim, [0, f.waistY + 0.012 * f.B], [0, f.neckY - 0.02 * f.B], 0.012, 0.036, 0.013);
       cover.legs = 0.7;
       break;
     case 'gambeson': {
@@ -1096,6 +1153,36 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
           thick: 0.016,
         }),
       );
+      {
+        const spots: { at: V3; out: V3; bone: string }[] = [];
+        const n = fine ? 20 : 11;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2;
+          const y = f.chestY + 0.052 * f.B + (Math.sin(a) > 0 ? 0.03 * f.B * Math.sin(a) : 0);
+          const g = girth(f, y);
+          const z = Math.cos(a);
+          spots.push({
+            at: [
+              Math.sin(a) * g.x * 1.02,
+              y - 0.012 * T,
+              z * ((z > 0 ? g.front : g.back) + 0.018 * T),
+            ],
+            out: [Math.sin(a), -0.5, z],
+            bone: 'chest',
+          });
+          const low = girth(f, f.waistY - 0.03 * f.B);
+          spots.push({
+            at: [
+              Math.sin(a) * (low.x + 0.02 * T),
+              f.waistY - 0.045 * f.B,
+              z * ((z > 0 ? low.front : low.back) + 0.02 * T),
+            ],
+            out: [Math.sin(a), -0.9, z],
+            bone: 'hips',
+          });
+        }
+        shag(solids, l, spots, 0.055 * T, seed + 19);
+      }
       strap(lea, [-f.chestW * 0.75, f.shoulderY, 0], [f.chestW * 0.75, f.waistY, 0], 0.03);
       break;
     }
@@ -1108,34 +1195,19 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
       );
       sleeves(main, 0.019 * T, 'shirt', trim, o.sleeves === 'none' ? 'long' : o.sleeves);
       // Open down the front, with lapels.
-      add(
-        {
-          ...main,
-          layer: 'shirt',
-          op: 'cut',
-          kind: 'cone',
-          a: [0, f.waistY - 0.1 * f.B, f.chestW * 1.1],
-          b: [0, f.neckY + 0.06 * T, f.chestW * 0.6],
-          ra: 0.026 * T,
-          rb: 0.062 * T,
-          scale: [1, 1, 3],
-          bone: 'chest',
-          blend: 0.004 * T,
-        },
-        {
-          ...trim,
-          layer: 'shirt',
-          op: 'paint',
-          kind: 'cone',
-          a: [0, f.waistY - 0.1 * f.B, f.chestW * 1.1],
-          b: [0, f.neckY + 0.06 * T, f.chestW * 0.6],
-          ra: 0.044 * T,
-          rb: 0.088 * T,
-          scale: [1, 1, 3],
-          bone: 'chest',
-          blend: 0.002 * T,
-        },
-      );
+      add({
+        ...main,
+        layer: 'shirt',
+        op: 'cut',
+        kind: 'cone',
+        a: [0, f.waistY - 0.1 * f.B, f.chestW * 1.1],
+        b: [0, f.neckY + 0.06 * T, f.chestW * 0.6],
+        ra: 0.026 * T,
+        rb: 0.062 * T,
+        scale: [1, 1, 3],
+        bone: 'chest',
+        blend: 0.004 * T,
+      });
       solids.push(
         skirt(f, fine, seed, {
           look: main,
@@ -1150,6 +1222,15 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
           thick: 0.011,
         }),
       );
+      for (const m of [1, -1])
+        strip(
+          trim,
+          [m * 0.046 * T, f.waistY - 0.004 * f.B],
+          [m * 0.072 * T, f.neckY - 0.004 * T],
+          0.014,
+          0.024,
+          0.024,
+        );
       collar(main, 0.02, 0.022);
       break;
     case 'wraps': {
@@ -1212,7 +1293,26 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
         undefined,
         o.sleeves === 'none' ? 'short' : o.sleeves,
       );
-      add(...torso(f, hide(o.primary), { puff: 0.02 * T, layer: 'shirt', smooth: true }));
+      add(...torso(f, hide(o.primary), { puff: 0.02 * T, layer: 'shirt', smooth: true }), {
+        ...main,
+        layer: 'shirt',
+        op: 'cut',
+        kind: 'box',
+        at: [0, f.pelvisY + 0.01 * f.B - 0.5 * T, 0],
+        size: [2 * T, T, 2 * T],
+        round: 0.002 * T,
+        bone: 'hips',
+        blend: 0.004 * T,
+      });
+      for (const m of [1, -1])
+        strip(
+          trim,
+          [m * 0.03 * T, f.pelvisY + 0.012 * f.B],
+          [m * 0.074 * T, f.neckY - 0.012 * T],
+          0.007,
+          0.008,
+          0.022,
+        );
       add(
         {
           ...main,
@@ -1551,6 +1651,36 @@ function closed(points: readonly V3[], r: number): RawGeometry {
   });
 }
 
+/** Tufts that break up the outline of a pelt. */
+function shag(
+  solids: Solid[],
+  l: Look,
+  spots: readonly { at: V3; out: V3; bone: string }[],
+  len: number,
+  seed: number,
+) {
+  const rnd = seeded(seed);
+  for (const { at, out, bone } of spots) {
+    const n = Math.hypot(...out) || 1;
+    const k = len * (0.75 + rnd() * 0.6);
+    const d: V3 = [out[0] / n + (rnd() - 0.5) * 0.5, out[1] / n, out[2] / n + (rnd() - 0.5) * 0.5];
+    const mid = add3(at, d, k * 0.55);
+    const tip: V3 = [at[0] + d[0] * k, at[1] + d[1] * k - k * 0.55, at[2] + d[2] * k];
+    solids.push({
+      ...l,
+      color: shade(l.color, 0.82 + rnd() * 0.34),
+      tex: 'hair',
+      bone,
+      geo: sweep([add3(at, d, -k * 0.25), mid, tip], [k * 0.26, k * 0.24, k * 0.02], {
+        sides: 5,
+        steps: 2,
+        flat: 0.6,
+        up: out,
+      }),
+    });
+  }
+}
+
 function shoulderPieces(
   look: HumanoidLook,
   f: Frame,
@@ -1564,7 +1694,7 @@ function shoulderPieces(
   if (kind === 'none') return;
   const c = add3(f.shoulder, [0.012 * T, 0.014 * T, 0]);
   if (kind === 'fur') {
-    const l = pelt(o.capeColor || o.second);
+    const l = pelt(o.cape === 'none' ? shade(o.leather, 1.15) : o.capeColor);
     shapes.push(
       {
         ...l,
@@ -1607,6 +1737,25 @@ function shoulderPieces(
         blend: 0.02 * T,
       },
     );
+    const spots: { at: V3; out: V3; bone: string }[] = [];
+    const rows = fine ? 3 : 2;
+    for (const m of [1, -1]) {
+      for (let r = 0; r < rows; r++) {
+        const n = fine ? 9 : 5;
+        for (let i = 0; i < n; i++) {
+          const a = (i / (n - 1) - 0.5) * 3.6 + (r % 2) * 0.2;
+          const h = 0.7 - r * 0.62;
+          const out: V3 = [m * Math.cos(a) * Math.cos(h), Math.sin(h), Math.sin(a) * Math.cos(h)];
+          const R = f.rUpper + 0.036 * T;
+          spots.push({
+            at: [m * c[0] + out[0] * R, c[1] + out[1] * R, out[2] * R],
+            out,
+            bone: m === 1 ? 'upper.L' : 'upper.R',
+          });
+        }
+      }
+    }
+    shag(solids, l, spots, 0.05 * T, look.seed + 17);
     return;
   }
   const l = kind === 'leather' ? hide(o.leather) : steel(o.metal);
@@ -2582,23 +2731,4 @@ function feather(solids: Solid[], a: V3, b: V3, w: number, color: string) {
     bone: 'head',
     geo: sweep([a, m, b], [w * 0.3, w, w * 0.1], { sides: 6, steps: 5, flat: 0.2, up: [1, 0, 0] }),
   });
-}
-
-/** Multiplies a colour's brightness. */
-export function shade(hex: string, k: number): string {
-  const n = Number.parseInt(hex.replace('#', '').padEnd(6, '0').slice(0, 6), 16);
-  const c = [16, 8, 0].map((s) => clamp(((n >> s) & 255) * k, 0, 255));
-  return `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
-}
-export const lighten = (hex: string) => mixHex(hex, '#fff6e4', 0.55);
-export function mixHex(a: string, b: string, t: number): string {
-  const p = (h: string) => Number.parseInt(h.replace('#', '').padEnd(6, '0').slice(0, 6), 16);
-  const [x, y] = [p(a), p(b)];
-  return `#${[16, 8, 0]
-    .map((s) =>
-      Math.round(lerp((x >> s) & 255, (y >> s) & 255, t))
-        .toString(16)
-        .padStart(2, '0'),
-    )
-    .join('')}`;
 }
