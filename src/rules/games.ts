@@ -41,11 +41,11 @@ export const GAMES: GameMeta[] = [
     gameMasterTitle: 'Game Master',
     coreDice: 'd12',
     dice: ['d2', 'd4', 'd6', 'd8', 'd10', 'd12', 'd20'],
-    levels: { min: 1, max: 10, label: 'Level' },
+    levels: { min: 1, max: 10, label: 'Feats' },
     theme: { primary: '#1fa79c', secondary: '#ffb787', accent: '#ff7a6b', surface: '#0f2430', ink: '#eefaf7' },
-    coverage: 'mechanics-only',
+    coverage: 'core',
     coverageNote:
-      'The way the game plays is here in our own words, with starter enemies, gear and spells made for this app. The book is not free to share, so its own Kin, Ways, feats and monsters are for you to type in from your copy.',
+      'You can play right away: nine Kin, nine Ways, and feats, spells, gear, places and 65 foes that we made for this app. The book is not free to share, so its own feats, spells and monsters are for you to type in from your copy.',
     licence: TWILIGHT_SWORD,
   },
   {

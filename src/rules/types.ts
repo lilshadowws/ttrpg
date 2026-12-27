@@ -155,13 +155,16 @@ export interface Feature {
   text: string;
   level?: number;
   source?: string; // "Wizard", "Elf"
-  /**
-   * Limited uses, shown as pips on the sheet. `per` is what gives them back: "rest", "short rest", "long rest",
-   * "session", "scene", "day", "dawn". A rest in `PlayRules.rests` names in `restores` what it brings back.
-   */
-  uses?: { max: number; per: string };
+  /** Limited uses, shown as pips on the sheet. `per` is what gives them back. */
+  uses?: { max: number; per: Refresh };
   roll?: RollSpec;
 }
+
+/**
+ * What gives a used-up thing back. "rest" means any rest, "short rest" and "long rest" only that kind.
+ * A rest lists in `restores` every one of these words that it covers, so compare for equality and nothing else.
+ */
+export type Refresh = 'rest' | 'short rest' | 'long rest' | 'scene' | 'session' | 'day' | 'dawn' | (string & {});
 
 export interface CollectionDef {
   id: string; // "classes", "spells", "domain-cards", "weapons"
@@ -269,11 +272,22 @@ export interface DerivedSheet {
   gameId: GameId;
   level: number;
   headline: string; // "Level 1 Elf Wizard"
-  traits: { id: string; label: string; short: string; score?: number; modifier: number; help: string; roll: RollSpec }[];
+  traits: {
+    id: string;
+    label: string;
+    short: string;
+    score?: number;
+    modifier: number;
+    /** What to print large, where that is not the modifier with its sign: "7" in a game where you roll under it. */
+    shown?: string;
+    help: string;
+    roll: RollSpec;
+  }[];
   /** Things that go up and down in play. The sheet stores the current value under the same id. */
   vitals: Vital[];
   stats: { id: string; label: string; value: string; detail?: string; help: string }[]; // AC, Evasion, Speed...
-  skills: { id: string; label: string; trait: string; modifier: number; trained: 0 | 0.5 | 1 | 2; roll: RollSpec }[];
+  /** `shown` as for `traits`: what to print instead of the modifier. */
+  skills: { id: string; label: string; trait: string; modifier: number; shown?: string; trained: 0 | 0.5 | 1 | 2; roll: RollSpec }[];
   attacks: { id: string; name: string; attack?: RollSpec; damage?: RollSpec; range: string; text: string }[];
   features: Feature[];
   /** Heading and help for `skills`, when the game calls them something else ("Experiences", "Moves"). */
@@ -297,6 +311,30 @@ export interface DerivedSheet {
   size: Size;
   /** Others that come along and can stand on the board: an animal companion, a familiar. */
   companions?: Entity[];
+  /** What this character may choose to do in a rest, by the id of the rest in `PlayRules.rests`. */
+  restMoves?: Record<string, RestChoice>;
+}
+
+/** "Pick two of these." The rolls already have the numbers of this character in them. */
+export interface RestChoice {
+  /** How many moves may be taken. Left out: as many as the character can pay for. */
+  pick?: number;
+  /** The same move may be taken twice. */
+  repeat?: boolean;
+  moves: RestMove[];
+}
+export interface RestMove {
+  id: string;
+  label: string; // "Tend to your wounds"
+  help: string;
+  /**
+   * What it does to the vitals of the sheet. "all" makes one as good as new. A number or a roll makes it that much
+   * better: fewer marks in the "damage" style, more points in the "pool" style, never past the end. "same" repeats
+   * the result of the roll before it.
+   */
+  gives: { vital: string; amount: 'all' | 'same' | number | RollSpec }[];
+  /** What it uses up: a Hit Die, one of the vitals of the sheet. */
+  cost?: { vital: string; amount: number };
 }
 
 export interface Vital {
@@ -309,7 +347,8 @@ export interface Vital {
   display: 'bar' | 'pips';
   color: string;
   help: string;
-  recovers?: string; // "Long rest"
+  /** Goes back to `start` by itself after this. Things a player has to spend a rest move on have none. */
+  recovers?: Refresh;
 }
 
 /* ---------------------------------------------------- entities on the board */
@@ -409,10 +448,13 @@ export interface PlayRules {
   turnHelp: string;
   /** Initiative roll for a creature with this modifier, when the game has one. */
   initiative?: RollSpec;
+  /** Who goes first: the highest number (when this is left out) or the lowest. */
+  initiativeOrder?: 'high' | 'low';
   grid: { feetPerSquare: number; ranges: { id: string; label: string; feet: number; help: string }[] };
   /** Table-wide counters, such as the GM's Fear or a doom clock. */
   tableResources: { id: string; label: string; owner: 'game-master' | 'party'; start: number; max: number; help: string }[];
-  rests: { id: string; label: string; help: string; restores: string[] }[];
+  /** `restores` names everything that comes back by itself, in the words of `Refresh`. */
+  rests: { id: string; label: string; help: string; restores: Refresh[] }[];
   difficulties: { label: string; value: number }[];
   /** What a player can do on a turn, as short cards. */
   actions: { id: string; name: string; summary: string; text: string }[];
@@ -441,8 +483,74 @@ export interface RulesetData {
   rollTypes: RollType[];
   play: PlayRules;
   guide: Guide;
+  /** Ideas at the roll of a die for whoever runs the game. */
+  tables?: RollTable[];
+  /** Names that fit the game, for a hero or for somebody you just met. */
+  names?: NameList[];
+  /** Ready to run, from the first sentence to the last fight. */
+  adventures?: Adventure[];
   /** True when the options come from a content pack that is not loaded yet. */
   needsPack?: boolean;
+}
+
+/** Roll the dice and read the row: weather, treasure, people on the road. */
+export interface RollTable {
+  id: string;
+  name: string; // "What is in the chest?"
+  help: string;
+  group: string; // "Treasure", "Travel", "People"
+  roll: RollSpec;
+  rows: { from: number; to: number; text: string; ref?: { collection: string; id: string } }[];
+}
+
+export interface NameList {
+  id: string;
+  label: string; // "Kedi"
+  /** The ids of the options it belongs to: a species, a class. */
+  for?: string[];
+  first: string[];
+  last?: string[];
+}
+
+/** A first adventure. Everything in it is our own. */
+export interface Adventure {
+  id: string;
+  name: string;
+  summary: string; // one sentence for the list
+  level: number;
+  players: string; // "3 to 5"
+  minutes: number;
+  /** What the game master knows and the players don't. Markdown. */
+  background: string;
+  /** What to get ready: read this, print that. */
+  prepare: string[];
+  /** Read out loud before the first scene. */
+  opening: string;
+  scenes: Scene[];
+  people: { id: string; name: string; role: string; wants: string; voice: string; model?: ModelHint; entity?: string }[];
+  /** Heroes to start with right away. */
+  heroes: { id: string; name: string; pitch: string; choices: Choices }[];
+  /** Where the story can go next. */
+  hooks: string[];
+}
+
+export interface Scene {
+  id: string;
+  title: string;
+  kind: 'talk' | 'explore' | 'puzzle' | 'fight' | 'rest' | 'ending';
+  minutes: number;
+  readAloud: string;
+  /** For the game master only. Markdown. */
+  notes: string;
+  /** Rolls that are likely to come up. */
+  checks: { label: string; when: string; roll: RollSpec; success: string; failure: string }[];
+  /** Who stands on the board. `perHero` adds one for that many heroes: 1 = one each, 2 = one for every two. */
+  foes: { entity: string; count: number; perHero?: number; note?: string }[];
+  /** Words for finding a preset board: "tavern", "river", "graveyard". */
+  boardTags: string[];
+  treasure?: string;
+  /** Where it can go from here. */
+  next: { label: string; scene: string }[];
 }
 
 /** What `loadRuleset(gameId)` resolves to. */
@@ -514,6 +622,9 @@ export interface ContentPack {
   entities: Entity[];
   environments?: Environment[];
   conditions?: Condition[];
+  tables?: RollTable[];
+  names?: NameList[];
+  adventures?: Adventure[];
   /** Shown on the credits page while the pack is loaded. */
   licence?: Licence;
   /** Where the options come from, when it is more than one place. Keys match RuleOption.source. */
