@@ -6,8 +6,6 @@
  * never see these changes, and the textures themselves are not copied.
  */
 
-import type {
-  Vector3} from 'three';
 import {
   DataTexture,
   DataUtils,
@@ -22,11 +20,20 @@ import {
   type MeshStandardMaterial,
   type Object3D,
   type Mesh,
+  type Vector3,
 } from 'three';
 import { propMaterial, type PropMaterial } from '@/figures/props/materials';
 import { cloneWithPatches, patchMaterial, surface, type SurfaceName, type SurfaceOptions } from '@/three';
 import { noise2 } from '../model/rng';
 import { clearLine, type PlacedLight, type SightGrid } from '../model/sight';
+
+/** What one figure can change about its own look. */
+export interface FigureState extends Record<string, IUniform> {
+  /** 1 solid, 0 gone. Drawn as fine grain, so nothing has to be sorted. */
+  bdFade: IUniform<number>;
+  /** A colour laid over the whole figure (rgb) and how much of it (a). */
+  bdFlash: IUniform<Vector4>;
+}
 
 export interface LookUniforms extends Record<string, IUniform> {
   bdSize: IUniform<Vector2>;
@@ -199,7 +206,7 @@ export class BoardLook {
   }
 
   /** Lights a figure like the rest of the board. Its own shader changes stay. */
-  dress(object: Object3D) {
+  dress(object: Object3D, state: FigureState = { bdFade: { value: 1 }, bdFlash: { value: new Vector4() } }) {
     object.traverse((child) => {
       const mesh = child as Mesh;
       if (!mesh.isMesh) return;
@@ -208,7 +215,7 @@ export class BoardLook {
         wrapped.add(material);
         const compile = material.onBeforeCompile.bind(material);
         const key = material.customProgramCacheKey.bind(material);
-        const { uniforms } = this;
+        const uniforms = { ...this.uniforms, ...state };
         material.onBeforeCompile = (shader, renderer) => {
           compile(shader, renderer);
           Object.assign(shader.uniforms, uniforms);
@@ -216,8 +223,10 @@ export class BoardLook {
             edits.reduce((text, [find, to]) => text.replace(find, () => to.replaceAll('$&', find)), source);
           shader.vertexShader = edit(shader.vertexShader, VERTEX);
           shader.fragmentShader = edit(shader.fragmentShader, [
-            ['#include <common>', `$&\n${LOOK_COMMON}\nvarying vec3 vBdPos;\nvarying vec3 vBdNormal;`],
+            ['#include <common>', `$&\n${LOOK_COMMON}\nvarying vec3 vBdPos;\nvarying vec3 vBdNormal;\nuniform float bdFade;\nuniform vec4 bdFlash;`],
+            ['#include <map_fragment>', 'if ( bdFade < 0.995 && bdHash( floor( gl_FragCoord.xy ) ) > bdFade ) discard;\n$&'],
             ['#include <lights_fragment_end>', LAMPS],
+            ['#include <opaque_fragment>', 'outgoingLight = mix( outgoingLight, bdFlash.rgb, bdFlash.a );\n$&'],
           ]);
         };
         material.customProgramCacheKey = () => `${key()}|board-figure`;
