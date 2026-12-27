@@ -16,7 +16,7 @@ import {
 } from 'three';
 import { buildFigure, type Figure, type FigureSpec } from '@/figures';
 import { lathe } from '@/figures/sculpt/solids';
-import { patchMaterial, type Stage } from '@/three';
+import { patchMaterial } from '@/three';
 import type { Id, Point, Scene, Side, Token } from '../model/types';
 import { reachOf } from '../model/movement';
 import type { HeightField } from './field';
@@ -129,18 +129,19 @@ export class FigureLayer {
   readonly group = new Group();
   readonly labels: Labels;
   private readonly look: BoardLook;
-  private readonly stage: Stage;
   private readonly nodes = new Map<Id, Node>();
   private readonly queue: { node: Node; spec: FigureSpec; key: string }[] = [];
   private building = false;
   private disposed = false;
   selected = new Set<Id>();
   hovered: Id | null = null;
-  /** Shows every name, not only the one under the pointer. */
-  names = false;
+  /** Seen straight from above, figures lie down on their bases, so that you see them and not only their hats. */
+  flat = false;
+  /** Turn of the camera, for lying figures. */
+  yaw = 0;
+  private lying = 0;
 
-  constructor(stage: Stage, look: BoardLook, labels: Labels) {
-    this.stage = stage;
+  constructor(look: BoardLook, labels: Labels) {
     this.look = look;
     this.labels = labels;
     this.group.name = 'figures';
@@ -391,6 +392,8 @@ export class FigureLayer {
 
   update(delta: number, time: number, field: HeightField) {
     const turnRate = 1 - Math.exp(-delta * 10);
+    this.lying += ((this.flat ? 1 : 0) - this.lying) * (1 - Math.exp(-delta * 7));
+    if (Math.abs(this.lying - (this.flat ? 1 : 0)) < 0.002) this.lying = this.flat ? 1 : 0;
     for (const node of this.nodes.values()) {
       const { token } = node.view;
       let walking = false;
@@ -460,7 +463,21 @@ export class FigureLayer {
       // A pawn has no animations, so it simply tips over.
       const pawn = node.view.token.figure?.builder === undefined || node.view.token.figure.builder === 'pawn';
       node.tilt += ((node.fallen && pawn ? 1.45 : 0) - node.tilt) * (1 - Math.exp(-delta * 7));
+      node.holder.rotation.order = 'YXZ';
       node.holder.rotation.x = node.tilt;
+      node.holder.position.x = node.holder.position.z = 0;
+      if (this.lying > 0) {
+        // Feet towards the lower edge of the screen, face to the camera.
+        let turn = (this.yaw - node.facing) % (Math.PI * 2);
+        if (turn > Math.PI) turn -= Math.PI * 2;
+        if (turn < -Math.PI) turn += Math.PI * 2;
+        node.holder.rotation.y = node.facing + turn * this.lying;
+        node.holder.rotation.x = node.tilt * (1 - this.lying) - 1.2 * this.lying;
+        const back = node.height * 0.42 * this.lying;
+        node.holder.position.x = Math.sin(this.yaw) * back;
+        node.holder.position.z = Math.cos(this.yaw) * back;
+        node.holder.position.y += 0.12 * this.lying * node.height;
+      }
       this.stemFor(node);
 
       const chosen = this.selected.has(node.id);
@@ -475,7 +492,6 @@ export class FigureLayer {
       const top = node.fallen ? 0.45 : node.height + 0.16;
       this.labels.place(node.id, node.x, node.y + node.lift + top, node.z, node.fade > 0.25 && !node.gone);
     }
-    void this.stage;
   }
 
   /** The clear rod that holds up a flyer, as on a real miniature. */

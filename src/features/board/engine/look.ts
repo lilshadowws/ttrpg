@@ -314,7 +314,7 @@ export class LampMap {
   readonly light = halfTexture(1, 1);
   readonly way = byteTexture(1, 1);
   /** Brightness of all lamps together. */
-  gain = 7;
+  gain = 4.6;
   private width = 1;
   private depth = 1;
   private pools: Pool[] = [];
@@ -486,6 +486,13 @@ export class ViewMap {
     for (let i = 0; i < this.goal.length; i++) this.goal[i] = cells ? (cells[i] ? 1 : 0) : 1;
     if (instant) this.now.set(this.goal);
     this.moving = true;
+  }
+
+  /** Cells the players have ever seen, as '0' and '1'. Null when there is no fog. */
+  setKnown(cells: string | null) {
+    const data = (this.texture.image as unknown as { data: Uint8Array }).data;
+    for (let i = 0; i < this.goal.length; i++) data[i * 4 + 1] = !cells || cells[i] === '1' ? 255 : 0;
+    this.texture.needsUpdate = true;
   }
 
   update(delta: number) {

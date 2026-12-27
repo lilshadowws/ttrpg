@@ -103,11 +103,11 @@ if ( lqKind < 0.5 ) {
   float plate = smoothstep( 0.52, 0.66, flow );
   float grain = bdNoise( q * 9.0 );
   vec3 crust = vec3( 0.045, 0.028, 0.026 ) * ( 0.6 + 0.9 * grain );
-  float heat = clamp( vein * 1.1 + ( 1.0 - plate ) * 0.62 + ( grain - 0.5 ) * 0.2, 0.0, 1.0 );
+  float heat = clamp( vein * 1.0 + ( 1.0 - plate ) * 0.4 + ( grain - 0.5 ) * 0.2, 0.0, 1.0 );
   float shore = 1.0 - smoothstep( 0.0, 0.14, lqDepth );
   heat = clamp( heat + ( lqFlat ? shore * 0.5 : 0.25 ), 0.0, 1.0 );
   diffuseColor.rgb = crust;
-  lqGlow = mix( vec3( 0.55, 0.03, 0.0 ), mix( vec3( 1.0, 0.19, 0.012 ), vec3( 1.0, 0.62, 0.13 ), smoothstep( 0.72, 1.0, heat ) ), smoothstep( 0.18, 0.75, heat ) ) * pow( heat, 1.7 ) * 5.2;
+  lqGlow = mix( vec3( 0.55, 0.03, 0.0 ), mix( vec3( 1.0, 0.19, 0.012 ), vec3( 1.0, 0.62, 0.13 ), smoothstep( 0.72, 1.0, heat ) ), smoothstep( 0.18, 0.75, heat ) ) * pow( heat, 1.9 ) * 2.5;
   lqGlow *= 0.9 + 0.1 * sin( lqT * 0.8 + warp.x * 9.0 );
   lqBend = ( vec2( bdNoise( q * 5.0 ), bdNoise( q * 5.0 + 4.0 ) ) - 0.5 ) * plate;
 } else if ( lqKind < 3.5 ) {
