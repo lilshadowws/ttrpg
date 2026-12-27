@@ -20,7 +20,7 @@ const VARIANT: Record<ButtonVariant, string> = {
   primary: 'bg-accent text-accent-ink shadow-card hover:brightness-108 active:brightness-95',
   secondary: 'bg-raised text-ink hover:bg-line active:bg-raised',
   ghost: 'text-soft hover:bg-raised hover:text-ink',
-  danger: 'paper bg-bad-soft !text-bad hover:brightness-95',
+  danger: 'paper bg-bad-soft text-bad hover:brightness-95',
 };
 const SIZE: Record<ButtonSize, string> = {
   sm: 'h-9 gap-1.5 px-3 text-sm',
