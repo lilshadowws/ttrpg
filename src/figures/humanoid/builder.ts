@@ -8,6 +8,7 @@ import {
   MeshStandardMaterial,
   type Texture,
   TorusGeometry,
+  Vector3,
 } from 'three';
 import { patchMaterial } from '@/three/patch';
 import {
@@ -211,6 +212,8 @@ export interface HumanoidFigure extends Figure {
   settle(time?: number): void;
   sculpture: SculptMesh;
   face?: Mesh;
+  /** Writes the middle of the head in world space and returns how high the head is, for close-ups. */
+  headPoint(target: Vector3): number;
 }
 
 export function isHumanoid(figure: Figure): figure is HumanoidFigure {
@@ -353,6 +356,15 @@ export async function buildHumanoid(
     settle: (time) => {
       rig.settle(time);
       blink?.(false);
+    },
+    headPoint(target) {
+      const { skull, headH } = rest.frame;
+      const bone = sculpture.bones.head!;
+      bone.updateWorldMatrix(true, false);
+      target
+        .set(skull[0] - headAt[0], skull[1] - headAt[1], skull[2] - headAt[2])
+        .applyMatrix4(bone.matrixWorld);
+      return headH * bone.getWorldScale(new Vector3()).y;
     },
     update(delta, time) {
       if (disposed) return;
