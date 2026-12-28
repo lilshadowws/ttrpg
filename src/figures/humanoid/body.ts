@@ -13,6 +13,7 @@ export const add3 = (a: V3, b: V3, k = 1): V3 => [
   a[1] + b[1] * k,
   a[2] + b[2] * k,
 ];
+const sub3 = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 export interface Wear {
   /** How far the surface lies outside the skin. */
@@ -30,6 +31,53 @@ export function torso(
   o: Wear & { from?: 'pelvis' | 'waist'; smooth?: boolean } = {},
 ): Shape[] {
   const { puff = 0, layer = 'body', from = 'pelvis', smooth = false } = o;
+  if (f.hulls && layer !== 'body') {
+    const bottom = from === 'pelvis' ? f.hip[1] - 0.075 * f.T : f.waistY - 0.03 * f.B;
+    return [
+      {
+        ...look,
+        layer,
+        kind: 'hull',
+        volume: f.hulls.trunk,
+        puff: puff * 0.72 + 0.002 * f.T,
+        between: [
+          [0, f.neckY + 0.1 * f.T, 0],
+          [0, bottom, 0],
+        ],
+        bone: 'spine',
+        blend: 0,
+      },
+      // The neckline: high at the nape, low at the throat.
+      {
+        ...look,
+        layer,
+        op: 'cut',
+        kind: 'box',
+        at: [0, f.neckY + 0.215 * f.T, 0.05 * f.T],
+        size: [0.36 * f.T * f.bulk, 0.4 * f.T, 0.6 * f.T],
+        round: 0.02 * f.T,
+        rot: [0.42, 0, 0],
+        bone: 'chest',
+        blend: 0.008 * f.T,
+      },
+      // Cloth is a shell there, so inside the neckline there is skin and not more cloth. Thinner than the grid it
+      // would tear.
+      {
+        ...look,
+        layer,
+        op: 'cut',
+        kind: 'hull',
+        volume: f.hulls.trunk,
+        puff: -1.6 * f.hulls.trunk.cell,
+        between: [
+          [0, f.neckY + 0.12 * f.T, 0],
+          [0, f.neckY - 0.1 * f.T, 0],
+        ],
+        bone: 'chest',
+        blend: 0,
+      },
+    ];
+  }
   const d = f.depth;
   const base = { ...look, layer };
   const c = f.chestW;
@@ -128,6 +176,7 @@ export function torso(
 /** Collar muscles and neck. The neck itself belongs to the head, so that they share one fine mesh. */
 export function traps(f: Frame, look: Look, o: Wear = {}): Shape[] {
   const { puff = 0, layer = 'body' } = o;
+  if (f.hulls && layer !== 'body') return [];
   return [
     {
       ...look,
@@ -151,6 +200,24 @@ export function arms(
   o: Wear & { to?: number; from?: number; flare?: number } = {},
 ): Shape[] {
   const { puff = 0, layer = 'body', to = 1, from = 0, flare = 0 } = o;
+  if (f.hulls && layer !== 'body') {
+    const start = from <= 0 ? -0.3 : from;
+    return [
+      {
+        ...look,
+        layer,
+        mirror: true,
+        kind: 'hull',
+        volume: f.hulls.arms,
+        puff: puff * 0.8 + 0.001 * f.T,
+        flare,
+        side: 1,
+        between: [add3(f.shoulder, sub3(f.wrist, f.shoulder), start), add3(f.shoulder, sub3(f.wrist, f.shoulder), to)],
+        bone: from < 0.5 ? 'upper.L' : 'fore.L',
+        blend: 0,
+      },
+    ];
+  }
   const base = { ...look, layer, mirror: true };
   const out: Shape[] = [];
   if (from <= 0) {
@@ -227,6 +294,26 @@ export function legs(
   o: Wear & { from?: number; to?: number; shape?: LegShape } = {},
 ): Shape[] {
   const { puff = 0, layer = 'body', from = 0, to = 1, shape = 'human' } = o;
+  if (f.hulls && layer !== 'body' && shape === 'human') {
+    const y = (t: number) => (t < 0.5 ? lerp(f.hip[1], f.knee[1], t * 2) : lerp(f.knee[1], f.ankle[1], t * 2 - 1));
+    return [
+      {
+        ...look,
+        layer,
+        mirror: true,
+        kind: 'hull',
+        volume: f.hulls.legs,
+        puff: puff * 0.8 + 0.001 * f.T,
+        side: 1,
+        between: [
+          [f.knee[0], from <= 0 ? f.pelvisY + 0.04 * f.T : y(from), 0],
+          [f.knee[0], y(to), 0],
+        ],
+        bone: from < 0.5 ? 'thigh.L' : 'shin.L',
+        blend: 0,
+      },
+    ];
+  }
   const base = { ...look, layer, mirror: true };
   const out: Shape[] = [];
   const beast = shape === 'hooves' || shape === 'bird';
@@ -238,8 +325,8 @@ export function legs(
       kind: 'limb',
       a: mix3(f.hip, f.knee, a),
       b: mix3(f.hip, f.knee, b),
-      ra: lerp(f.rThigh * (beast ? 1.18 : 1), f.rKnee * 1.12, a) + puff,
-      rb: lerp(f.rThigh * (beast ? 1.18 : 1), f.rKnee * 1.12, b) + puff,
+      ra: lerp(f.rThigh * (beast && !f.hulls ? 1.18 : 1), f.rKnee * 1.12, a) + puff,
+      rb: lerp(f.rThigh * (beast && !f.hulls ? 1.18 : 1), f.rKnee * 1.12, b) + puff,
       bone: 'thigh.L',
       blend: 0.045 * f.T,
     });
@@ -329,6 +416,8 @@ export function feet(
   }
   if (shape === 'bird' || shape === 'frog') {
     const web = shape === 'frog';
+    // Broad webbed feet point outwards, or they would run into each other.
+    const out = web ? 0.4 : 0;
     const root: V3 = web ? [x, y, z] : [f.toe[0], 0.03 * f.T, 0];
     shapes.push({
       ...base,
@@ -340,11 +429,11 @@ export function feet(
       blend: 0.02 * f.T,
     });
     for (const [i, a] of [-0.5, 0, 0.5].entries()) {
-      const len = s * (web ? 2.5 : 1.9) * (i === 1 ? 1.08 : 1);
+      const len = s * (web ? 2.2 : 1.9) * (i === 1 ? 1.08 : 1);
       const tip: V3 = [
-        root[0] + Math.sin(a) * len,
+        root[0] + Math.sin(a + out) * len,
         0.014 * f.T,
-        (web ? 0.01 : 0) + Math.cos(a) * len,
+        (web ? 0.01 : 0) + Math.cos(a + out) * len,
       ];
       shapes.push({
         ...base,
@@ -376,14 +465,14 @@ export function feet(
     }
     if (web) {
       const fan = (a: number, l: number): V3 => [
-        root[0] + Math.sin(a) * l,
+        root[0] + Math.sin(a + out) * l,
         0.01 * f.T,
-        0.01 + Math.cos(a) * l,
+        0.01 + Math.cos(a + out) * l,
       ];
       shapes.push({
         ...base,
         kind: 'plate',
-        pts: [[root[0], 0.01 * f.T, 0], fan(-0.5, s * 2.1), fan(0, s * 2.2), fan(0.5, s * 2.1)],
+        pts: [[root[0], 0.01 * f.T, 0], fan(-0.5, s * 1.85), fan(0, s * 1.95), fan(0.5, s * 1.85)],
         thick: 0.012 * f.T,
         blend: 0.012 * f.T,
       });
@@ -401,6 +490,26 @@ export function feet(
     return { shapes, solids };
   }
   const beast = shape === 'paws' || shape === 'claws';
+  if (beast && y > 0.12 * f.T) {
+    // On its toes: the long middle foot, then a broad paw with four toes and a dew claw.
+    const [bx, , bz] = f.toe;
+    shapes.push(
+      { ...base, kind: 'limb', a: f.ankle, b: [bx, 0.05 * f.T, bz], ra: f.rAnkle * 1.12, rb: f.rAnkle * 1.02, blend: 0.03 * f.T },
+      { ...base, kind: 'ball', at: [x, y + 0.006 * f.T, z - 0.012 * f.T], r: [f.rAnkle * 0.8, f.rAnkle * 1.1, f.rAnkle * 0.95], blend: 0.02 * f.T },
+      { ...base, kind: 'ball', at: [bx, 0.034 * f.T, bz + s * 0.42], r: [s * 0.66, 0.036 * f.T, s * 0.82], blend: 0.03 * f.T },
+    );
+    for (let i = 0; i < 4; i++) {
+      const t = i / 3 - 0.5;
+      const mid = 1 - Math.abs(t) * 0.55;
+      const px = bx + t * s * 1.24;
+      const pz = bz + s * (0.72 + 0.62 * mid);
+      const r = s * 0.235;
+      shapes.push({ ...base, kind: 'tube', pts: [[bx + t * s * 0.9, 0.03 * f.T, bz + s * 0.45], [px, r * 1.25, pz - r * 0.6], [px + t * r * 0.4, r * 0.8, pz + r * 0.5]], r: [r * 0.9, r * 1.06, r * 0.9], blend: s * 0.07 });
+      const l = shape === 'claws' ? 0.52 : 0.3;
+      both((m) => sweep([[m * px, r * 1.0, pz + r * 1.05], [m * (px + t * 0.1 * s), r * 0.9, pz + r * 1.2 + s * l * 0.5], [m * (px + t * 0.16 * s), r * 0.1, pz + r * 1.1 + s * l]], [s * 0.105, s * 0.075, s * 0.008], { sides: fine ? 8 : 5, steps: fine ? 3 : 1 }), claw);
+    }
+    return { shapes, solids };
+  }
   shapes.push(
     {
       ...base,

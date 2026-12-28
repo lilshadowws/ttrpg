@@ -8,29 +8,37 @@ import {
   MeshStandardMaterial,
   type Texture,
   TorusGeometry,
+  Vector2,
   Vector3,
 } from 'three';
 import { patchMaterial } from '@/three/patch';
 import {
   createFigureMaterial,
+  type FigureUniforms,
   geometryOf,
   makeMesh,
-  sculpt,
   type SculptData,
   type SculptMesh,
 } from '../sculpt';
 import type { Figure, FigureBuilder, FigureOptions, FigureSpec } from '../types';
 import { Rig } from './animate';
-import { type FaceTextures, paintFace } from './face';
-import { type Detail, humanoidRecipe, type Recipe } from './recipe';
+import { type FaceTextures, paintFace, paintRealFace } from './face';
+import { lidGeometry } from './beast';
+import { type EyeFlash, makeEye } from './real/eyes';
+import { makeFlex } from './real/flex';
+import { dropPlates, makePlates } from './real/plates';
+import { linenOf } from './real/shape';
+import { addSkin, type SkinUniforms } from './real/skinMaterial';
+import { type Built, make } from './make';
+import type { Fur } from './real/fur';
+import { dropFur, dropStrands, type Hair, makeFur, makeHair } from './real/strandMaterial';
+import type { Strands } from './real/strands';
+import { clamp } from './frame';
+import type { Detail, Recipe } from './recipe';
 import { completeLook } from './species';
 import type { HumanoidLook } from './types';
 
 type Rest = Omit<Recipe, 'input'>;
-interface Built {
-  data: SculptData;
-  rest: Rest;
-}
 
 // ------------------------------------------------------------------------------------ Sculpting jobs
 
@@ -50,12 +58,12 @@ function getWorker(): Worker | null {
   }
   if (worker) {
     worker.onmessage = (
-      event: MessageEvent<{ id: number; data?: SculptData; rest?: Rest; error?: string }>,
+      event: MessageEvent<{ id: number; data?: SculptData; rest?: Rest; strands?: Strands; fur?: Fur; plates?: Fur; error?: string }>,
     ) => {
-      const { id, data, rest, error } = event.data;
+      const { id, data, rest, strands, fur, plates, error } = event.data;
       const job = waiting.get(id);
       waiting.delete(id);
-      if (data && rest) job?.resolve({ data, rest });
+      if (data && rest) job?.resolve({ data, rest, ...(strands ? { strands } : {}), ...(fur ? { fur } : {}), ...(plates ? { plates } : {}) });
       else job?.reject(new Error(error ?? 'The figure could not be built'));
     };
     worker.onerror = () => {
@@ -68,22 +76,17 @@ function getWorker(): Worker | null {
   return worker;
 }
 
-function sculptHere(look: HumanoidLook, detail: Detail): Built {
-  const { input, ...rest } = humanoidRecipe(look, detail);
-  return { data: sculpt(input), rest };
-}
-
-async function run(look: HumanoidLook, detail: Detail): Promise<Built> {
+async function run(look: HumanoidLook, detail: Detail, solid: boolean): Promise<Built> {
   const w = getWorker();
-  if (!w) return sculptHere(look, detail);
+  if (!w) return make(look, detail, solid);
   const id = ++jobs;
   try {
     return await new Promise<Built>((resolve, reject) => {
       waiting.set(id, { resolve, reject });
-      w.postMessage({ id, look, detail });
+      w.postMessage({ id, look, detail, solid });
     });
   } catch (error) {
-    if (error instanceof Error && error.message === 'worker') return sculptHere(look, detail);
+    if (error instanceof Error && error.message === 'worker') return make(look, detail, solid);
     throw error;
   }
 }
@@ -91,12 +94,15 @@ async function run(look: HumanoidLook, detail: Detail): Promise<Built> {
 // ------------------------------------------------------------------------------------ Shared results
 
 /** Faces are painted, so most changes to a face do not need a new shape. */
-function shapeKey(look: HumanoidLook, detail: Detail): string {
+function shapeKey(look: HumanoidLook, detail: Detail, solid: boolean): string {
   const { face, ...rest } = look;
   const painted =
     look.head.shape === 'human' || look.head.shape === 'shade' || look.head.shape === 'mushroom';
   return JSON.stringify([
     detail,
+    solid,
+    // Brows and lashes are strands, so they belong to the shape.
+    look.head.shape === 'human' ? [face.brows, face.lashes] : 0,
     { ...rest, pose: '' },
     painted
       ? 0
@@ -108,6 +114,7 @@ function shapeKey(look: HumanoidLook, detail: Detail): string {
           face.pupils,
           face.eyeGlow,
           face.eyeCount,
+          face.eyes,
         ],
   ]);
 }
@@ -175,6 +182,7 @@ function faceGeometry(
 
 const DARK = new MeshStandardMaterial({ color: '#26231f', roughness: 0.85 });
 const RIM = new CylinderGeometry(0.955, 1, 1, 48);
+const TIE = new TorusGeometry(1, 0.32, 10, 28);
 const HOOP = new TorusGeometry(0.97, 0.035, 10, 48).rotateX(Math.PI / 2);
 
 function makeBase(
@@ -221,6 +229,32 @@ export interface HumanoidFigure extends Figure {
   reach(): { top: number; radius: number };
 }
 
+/** The rest of the figure can flash and turn grey, so loose pieces have to follow. */
+function flashing(skin: MeshStandardMaterial, figure: Pick<FigureUniforms, 'uFlash' | 'uFlashAmount' | 'uGrey'>) {
+  patchMaterial(skin, {
+    id: 'face:v1',
+    uniforms: {
+      uFlash: figure.uFlash,
+      uFlashAmount: figure.uFlashAmount,
+      uGrey: figure.uGrey,
+    },
+    fragment: [
+      [
+        '#include <common>',
+        '$&\nuniform vec3 uFlash;\nuniform float uFlashAmount;\nuniform float uGrey;',
+      ],
+      [
+        '#include <map_fragment>',
+        '$&\ndiffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ), uGrey );',
+      ],
+      [
+        '#include <emissivemap_fragment>',
+        '$&\ntotalEmissiveRadiance = mix( totalEmissiveRadiance, uFlash, uFlashAmount );',
+      ],
+    ],
+  });
+}
+
 export function isHumanoid(figure: Figure): figure is HumanoidFigure {
   return 'sculpture' in figure;
 }
@@ -232,13 +266,19 @@ export async function buildHumanoid(
 ): Promise<HumanoidFigure> {
   const look = completeLook(raw);
   const detail = options.detail ?? 'board';
-  const key = shapeKey(look, detail);
+  const solid = options.solid ?? false;
+  const key = shapeKey(look, detail, solid);
   const built = await shapes.take(
     key,
-    () => run(look, detail),
-    (b) => geometryOf(b.data).dispose(),
+    () => run(look, detail, solid),
+    (b) => {
+      geometryOf(b.data).dispose();
+      dropStrands(b.strands);
+      dropFur(b.fur);
+      dropPlates(b.plates);
+    },
   );
-  const { data, rest } = built;
+  const { data, rest, strands } = built;
   const size = detail === 'preview' ? 768 : 128;
   const faceKey = rest.face
     ? JSON.stringify([
@@ -260,6 +300,28 @@ export async function buildHumanoid(
     : undefined;
 
   const material = createFigureMaterial();
+  let skin: SkinUniforms | undefined;
+  let made: FaceTextures | undefined;
+  if (data.canon) {
+    made = rest.eyes && !rest.eyes[0]?.dir ? paintRealFace(look, detail === 'preview' ? 1024 : 256) : undefined;
+    const roots = new Color(look.hair.color);
+    skin = {
+      uBlink: { value: 0 },
+      uMuscle: { value: new Float32Array(24) },
+      uShake: { value: new Float32Array(72) },
+      uFace: { value: made?.color ?? null },
+      uFaceFine: { value: made?.gloss ?? null },
+      uHasFace: { value: made ? 1 : 0 },
+      uAge: { value: look.face.age },
+      uCanon: { value: rest.frame.headH / 2.33 },
+      uRoots: { value: roots },
+      uScalp: { value: strands?.scalp ?? 0 },
+      uShadow: { value: look.hair.beard === 'none' ? 0 : 0.8 },
+      uUnder: { value: new Color(linenOf(look)) },
+      uWear: { value: new Vector2(rest.under?.torso ? 1 : 0, rest.under?.hips ? 1 : 0) },
+    };
+    addSkin(material, skin);
+  }
   const sculpture = makeMesh(data, material);
   const group = new Group();
   const inner = new Group();
@@ -290,28 +352,7 @@ export async function buildHumanoid(
         : {}),
     });
     // The rest of the figure can flash and turn grey, so the face has to follow.
-    patchMaterial(skin, {
-      id: 'face:v1',
-      uniforms: {
-        uFlash: material.figure.uFlash,
-        uFlashAmount: material.figure.uFlashAmount,
-        uGrey: material.figure.uGrey,
-      },
-      fragment: [
-        [
-          '#include <common>',
-          '$&\nuniform vec3 uFlash;\nuniform float uFlashAmount;\nuniform float uGrey;',
-        ],
-        [
-          '#include <map_fragment>',
-          '$&\ndiffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ), uGrey );',
-        ],
-        [
-          '#include <emissivemap_fragment>',
-          '$&\ntotalEmissiveRadiance = mix( totalEmissiveRadiance, uFlash, uFlashAmount );',
-        ],
-      ],
-    });
+    flashing(skin, material.figure);
     face = new Mesh(g, skin);
     face.receiveShadow = true;
     face.renderOrder = 1;
@@ -322,6 +363,78 @@ export async function buildHumanoid(
       for (const t of textures) t.offset.set(closed ? 0.5 : 0, 0);
     };
     own.push(g, skin, ...textures);
+  }
+
+  if (made) own.push(made);
+  const lids: { mesh: Mesh; shut: number }[] = [];
+  const eyes = (rest.eyes ?? []).map(({ at, r, dir, tilt = 0, up = 0.5, low = 0.4, lid }, i) => {
+    const eye = makeEye(look, i as 0 | 1, material.figure as unknown as EyeFlash, dir !== undefined);
+    eye.position.set(at[0] - headAt[0], at[1] - headAt[1], at[2] - headAt[2]);
+    eye.scale.setScalar(r);
+    if (dir) {
+      eye.up.set(0, 1, 0);
+      eye.lookAt(eye.position.x + dir[0], eye.position.y + dir[1], eye.position.z + dir[2]);
+      eye.rotateZ(tilt);
+      const skin = new MeshStandardMaterial({ color: lid ?? look.skin.color, roughness: 0.46 });
+      flashing(skin, material.figure);
+      for (const [from, to] of [[up, 1.9], [-low, -1.5]] as const) {
+        const { position, normal, index } = lidGeometry(from, to, true);
+        const g = new BufferGeometry();
+        g.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
+        g.setAttribute('normal', new BufferAttribute(new Float32Array(normal), 3));
+        g.setIndex(Array.from(index));
+        const mesh = new Mesh(g, skin);
+        mesh.castShadow = mesh.receiveShadow = true;
+        eye.add(mesh);
+        // They meet a little below the middle.
+        lids.push({ mesh, shut: from + low * 0.6 });
+        own.push(g);
+      }
+      own.push(skin);
+    }
+    sculpture.bones.head!.add(eye);
+    own.push(eye.material);
+    return eye;
+  });
+  let locks: Hair | undefined;
+  const chest = data.bones.find((b) => b.name === 'chest')!.at;
+  if (strands) {
+    locks = makeHair(strands, headAt, chest, material.figure);
+    sculpture.bones.head!.add(locks.mesh);
+    own.push(locks);
+    for (const { at, along, r } of strands.ties) {
+      const tie = new Mesh(TIE, new MeshStandardMaterial({ color: look.outfit.second, roughness: 0.7 }));
+      tie.position.set(at[0] - headAt[0], at[1] - headAt[1], at[2] - headAt[2]);
+      tie.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(...along));
+      tie.scale.setScalar(r);
+      tie.castShadow = true;
+      sculpture.bones.head!.add(tie);
+      own.push(tie.material);
+    }
+  }
+  if (built.fur) {
+    const fur = makeFur(built.fur, sculpture.mesh, material.figure);
+    inner.add(fur.mesh);
+    own.push(fur);
+  }
+  if (built.plates) {
+    const plates = makePlates(built.plates, sculpture.mesh, material.figure, 0.4);
+    inner.add(plates.mesh);
+    own.push(plates);
+  }
+  const flex = skin && makeFlex(sculpture.bones, data.bones, rest.frame.armDir, rest.frame.headH / 2.33, look.body.muscle, 0.6 + 0.6 * clamp(look.body.belly), skin.uMuscle.value, skin.uShake.value);
+  /** Everything soft follows the bones: muscles and hair. */
+  const comb = (delta: number) => {
+    flex?.update(delta);
+    locks?.follow(sculpture.bones.head!, sculpture.bones.chest!, delta);
+  };
+  if (skin && eyes.length) {
+    const { uBlink } = skin;
+    blink = (closed) => {
+      uBlink.value = closed ? 1 : 0;
+      for (const l of lids) l.mesh.rotation.x = closed ? l.shut : 0;
+      if (locks) locks.blink.value = uBlink.value;
+    };
   }
 
   const T = scale;
@@ -344,6 +457,7 @@ export async function buildHumanoid(
   );
   rig.pose(look.pose);
   rig.settle();
+  comb(0);
 
   let nextBlink = 1 + (look.seed % 7) * 0.6;
   let shut = false;
@@ -360,6 +474,7 @@ export async function buildHumanoid(
     setPose: (pose) => rig.pose(pose),
     settle: (time) => {
       rig.settle(time);
+      comb(0);
       blink?.(false);
     },
     headPoint(target) {
@@ -377,18 +492,22 @@ export async function buildHumanoid(
       const at = new Vector3();
       let top = 0;
       let radius = 0;
+      // Tails, wings and capes may run out of the picture a little. The hero should not get small because of them.
+      const joints = mesh.geometry.getAttribute('skinIndex');
+      const trailing = data.bones.map((b) => (/^(tail|wing|cape)/.test(b.name) ? 0.6 : 1));
       mesh.updateWorldMatrix(true, true);
       // Every seventh point is close enough, and quick.
       for (let i = 0; i < points.count; i += 7) {
         mesh.applyBoneTransform(i, at.fromBufferAttribute(points, i));
         top = Math.max(top, at.y);
-        radius = Math.max(radius, Math.hypot(at.x, at.z));
+        radius = Math.max(radius, Math.hypot(at.x, at.z) * trailing[joints.getX(i)]!);
       }
       return { top, radius };
     },
     update(delta, time) {
       if (disposed) return;
       rig.update(delta, time);
+      comb(delta);
       material.figure.uFlashAmount.value = rig.flash * rig.flash * 0.7;
       const to = rig.down ? 0.55 : 0;
       if (Math.abs(to - grey) > 0.002) {

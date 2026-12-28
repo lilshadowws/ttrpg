@@ -1,3 +1,4 @@
+import { REFERENCES } from '../books';
 import type { ContentPack, DamageHit, DamageResult, DamageTarget, Entity, RuleOption, Ruleset, RulesetData } from '../types';
 import { adventuresFor } from '../adventures';
 import { GAMES } from '../games';
@@ -29,6 +30,7 @@ const BASICS: RuleOption[] = (basics as { id: string; name: string; kind: string
 
 const DATA: RulesetData = {
   meta: GAMES.find((game) => game.id === GAME)!,
+  references: REFERENCES['dungeon-world'],
   sources: { 'dungeon-world': { label: 'Dungeon World', licence: DUNGEON_WORLD }, app: { label: 'This app', licence: OWN } },
   collectionDefs: [
     { id: 'classes', label: 'Classes', singular: 'Class', help: 'Eight of them. Each is in the group only once.', facets: [{ key: 'damage', label: 'Damage', type: 'choice' }] },

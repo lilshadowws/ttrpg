@@ -2,7 +2,7 @@ import { ArrowLeft, Printer } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router';
-import { usePref } from '@/core/storage';
+import { useAssetUrl, usePref } from '@/core/storage';
 import { completeLook, figureSpec } from '@/figures/humanoid';
 import type { GameMeta } from '@/rules/types';
 import { Button, Checkbox, cx, LinkButton, Notice, Segmented, Spinner, Switch } from '@/ui';
@@ -14,7 +14,9 @@ import { bagPieces, fightPieces, type Paper, textPieces } from './content';
 import { Measure, MM, type Piece, useHeights } from './flow';
 import { CARD_TEXT, type CardFace, CardPages, cardPieces, cardsOf, columnWidth, FigurePage, FOOT, FrontPage, HEAD, MARGIN, PAPER, type Pictures, TextPage } from './Pages';
 import { type Measured, paginate } from './paginate';
+import { OFFICIAL, OfficialPages } from '../official/sheets';
 import './print.css';
+import '../official/official.css';
 
 type Part = 'sheet' | 'text' | 'cards' | 'figure';
 const PARTS: { id: Part; label: string; help: string }[] = [
@@ -31,6 +33,9 @@ export default function PrintStudio({ game }: { game: GameMeta }) {
   const only = search.get('pages');
   const [paperId, setPaperId] = usePref('print-paper', navigator.language === 'en-US' || navigator.language === 'en-CA' ? 'letter' : 'a4');
   const [marked, setMarked] = useState(false);
+  const [style, setStyle] = usePref<'official' | 'cards'>('sheet-style', 'official');
+  const official = style === 'official' ? OFFICIAL[game.id] : undefined;
+  const portrait = useAssetUrl(character.portrait);
   const [chosen, setChosen] = useState<Part[]>(only === 'figure' ? ['figure'] : ['sheet', 'text', 'figure']);
   const size = PAPER.find((one) => one.id === paperId) ?? PAPER[0]!;
   const hasCards = sheet.powers.some((group) => group.ids.length > 0);
@@ -64,11 +69,12 @@ export default function PrintStudio({ game }: { game: GameMeta }) {
     };
     const words = parts.includes('text') ? text : [];
     // The first page fills up with abilities where the numbers leave room.
-    const front = parts.includes('sheet') ? { left: on([...left, ...words]), right: on(right) } : { left: { page: [], rest: words }, right: { page: [], rest: [] } };
+    // The official-style pages have their own boxes for everything else.
+    const front = parts.includes('sheet') && !official ? { left: on([...left, ...words]), right: on(right) } : { left: { page: [], rest: words }, right: { page: [], rest: [] } };
     const more = [...front.right.rest, ...front.left.rest];
     const pages = more.length ? paginate(measured(more), { first: full, rest: full, columns: 2, gap: 0 }).map((columns) => columns.map((keys) => keys.map((key) => byKey.get(key)!))) : [];
     return { left: front.left.page, right: front.right.page, pages };
-  }, [column.heights, all, left, right, text, size, parts.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [column.heights, all, left, right, text, size, parts.join(), official]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const faces = useMemo<CardFace[]>(() => {
     if (!small.heights) return [];
@@ -83,7 +89,8 @@ export default function PrintStudio({ game }: { game: GameMeta }) {
 
   const pages: ReactNode = flow && (
     <>
-      {parts.includes('sheet') && <FrontPage paper={paper} game={game} size={size} pictures={pictures} left={flow.left} right={flow.right} />}
+      {parts.includes('sheet') && official && <OfficialPages desk={{ ...paper, live: false, ...(portrait ? { portrait } : {}), ...(pictures.body ? { body: pictures.body } : {}) }} game={game} size={size} />}
+      {parts.includes('sheet') && !official && <FrontPage paper={paper} game={game} size={size} pictures={pictures} left={flow.left} right={flow.right} />}
       {flow.pages.map((columns, i) => (
         <TextPage key={i} columns={columns} size={size} paper={paper} game={game} />
       ))}
@@ -91,7 +98,7 @@ export default function PrintStudio({ game }: { game: GameMeta }) {
       {parts.includes('figure') && <FigurePage paper={paper} game={game} size={size} pictures={pictures} />}
     </>
   );
-  const count = (parts.includes('sheet') ? 1 : 0) + (flow?.pages.length ?? 0) + (parts.includes('cards') ? Math.ceil(faces.length / 9) : 0) + (parts.includes('figure') ? 1 : 0);
+  const count = (parts.includes('sheet') ? (official?.pages({ ...paper, live: false }).length ?? 1) : 0) + (flow?.pages.length ?? 0) + (parts.includes('cards') ? Math.ceil(faces.length / 9) : 0) + (parts.includes('figure') ? 1 : 0);
   const painting = (parts.includes('sheet') || parts.includes('figure')) && !pictures.done;
   const room = wide ? width - 340 - 96 : width - 32;
   const zoom = Math.min(1.25, Math.max(0.3, room / (size.width * MM)));
@@ -120,6 +127,22 @@ export default function PrintStudio({ game }: { game: GameMeta }) {
             </Checkbox>
           ))}
         </fieldset>
+        {OFFICIAL[game.id] && (
+          <div className="grid gap-2">
+            <span className="font-semibold">Layout</span>
+            <Segmented
+              full
+              label="Layout"
+              value={style}
+              onChange={setStyle}
+              options={[
+                { value: 'official', label: 'Official style' },
+                { value: 'cards', label: 'Our own' },
+              ]}
+            />
+            <p className="text-sm text-soft">Official style: the same boxes in the same places as {OFFICIAL[game.id]!.after}.</p>
+          </div>
+        )}
         <div className="grid gap-2">
           <span className="font-semibold">Paper</span>
           <Segmented full label="Paper" value={size.id} onChange={setPaperId} options={PAPER.map(({ id, label }) => ({ value: id, label }))} />

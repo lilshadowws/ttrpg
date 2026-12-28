@@ -5,6 +5,7 @@ import { keyFacts } from '../creator/facets';
 import { isName, shownValue, signed } from '../model';
 import { skillGroups, skillName } from '../sheet/parts';
 import { isOpen, isSlot, vitalNow } from '../sheet/state';
+import { sourceLine, sourceOf } from '../Source';
 import type { Piece } from './flow';
 import { pieces } from './paginate';
 
@@ -168,8 +169,9 @@ export function bagPieces(paper: Paper): Piece[] {
 export function textPieces(paper: Paper, powers: boolean): Piece[] {
   const { sheet, ruleset, character } = paper;
   const out: Piece[] = [];
-  const long = (key: string, title: string, aside: string | undefined, text: string, uses?: { max: number; per: string }) => {
+  const long = (key: string, title: string, aside: string | undefined, text: string, uses?: { max: number; per: string }, source?: string) => {
     const parts = pieces(text);
+    const from = source && <p style={{ fontSize: '6.9pt', color: 'var(--ui-soft)', lineHeight: 1.25 }}>{source}</p>;
     const foot = (last: boolean) => ({ paddingBottom: last ? '2.6mm' : '1.1mm' });
     out.push({
       key,
@@ -188,6 +190,7 @@ export function textPieces(paper: Paper, powers: boolean): Piece[] {
             </p>
           )}
           {parts[0] && <Markdown className="!gap-1.5">{parts[0]}</Markdown>}
+          {parts.length <= 1 && from}
         </div>
       ),
     });
@@ -197,6 +200,7 @@ export function textPieces(paper: Paper, powers: boolean): Piece[] {
         node: (
           <div style={foot(i === parts.length - 2)}>
             <Markdown className="!gap-1.5">{part}</Markdown>
+            {i === parts.length - 2 && from}
           </div>
         ),
       }),
@@ -204,14 +208,14 @@ export function textPieces(paper: Paper, powers: boolean): Piece[] {
   };
   if (sheet.features.length) {
     out.push({ key: 'features-title', node: <Heading>What you can do</Heading>, withNext: true });
-    sheet.features.forEach((feature, i) => long(`feature-${feature.id}-${i}`, feature.name, feature.source, feature.text, feature.uses));
+    sheet.features.forEach((feature, i) => long(`feature-${feature.id}-${i}`, feature.name, feature.source, feature.text, feature.uses, feature.reference && sourceLine(feature.reference)));
   }
   if (powers) {
     for (const group of sheet.powers) {
       const options = optionsOf(ruleset, group);
       if (!options.length) continue;
       out.push({ key: `power-title-${group.label}`, node: <Heading>{group.label}</Heading>, withNext: true });
-      options.forEach((option, i) => long(`power-${group.label}-${option.id}-${i}`, option.name, keyFacts(ruleset, group.collection, option).join(' · '), textOf(option)));
+      options.forEach((option, i) => long(`power-${group.label}-${option.id}-${i}`, option.name, keyFacts(ruleset, group.collection, option).join(' · '), textOf(option), undefined, sourceLine(sourceOf(ruleset, group.collection, option))));
     }
   }
   const lists = sheet.proficiencies.filter((one) => one.values.length);

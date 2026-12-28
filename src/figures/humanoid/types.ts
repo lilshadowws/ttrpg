@@ -68,6 +68,7 @@ export type HeadShape =
   | 'human'
   | 'cat'
   | 'dragon'
+  | 'lizard'
   | 'frog'
   | 'turtle'
   | 'ape'

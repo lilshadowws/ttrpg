@@ -4,6 +4,7 @@ import type { DerivedSheet, Feature, RuleOption, Ruleset } from '@/rules/types';
 import { Button, cx, Disclosure, Explain, IconButton, Markdown, Pips } from '@/ui';
 import { shownValue } from '../model';
 import { isOpen } from '../sheet/state';
+import { SourceNote, sourceOf } from '../Source';
 import { keyFacts } from './facets';
 
 const DIFFICULTY = ['', 'Easy to play', 'Takes some practice', 'For experienced players'];
@@ -54,6 +55,7 @@ export function OptionDetails({
         </Markdown>
       )}
       {features && features.length > 0 && <FeatureList features={features} />}
+      <SourceNote full reference={sourceOf(ruleset, collection, option)} className="border-t border-line pt-3" />
       {onChoose && !selected && (
         <Button variant="primary" icon={Check} full onClick={onChoose}>
           Choose {option.name}

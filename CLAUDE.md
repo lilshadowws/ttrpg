@@ -31,6 +31,8 @@ The stand-in pages are there to be replaced.
 
 - **Chosen game**: `useActiveGame()` (name, colours, instant) and `useRuleset(gameId)` (all data, suspends) from
   `@/core/game`. Every list, picker and preset is filtered by the chosen game. The field is always called `gameId`.
+- **Source notes**: every rule says which printed book it is from, or that it is ours. `referenceOf(ruleset, 'spells', spell)` from `@/rules`
+  gives `{ kind, line, note, from }`, and every feature on a sheet has it as `feature.reference`. The books are in `src/rules/books.ts`.
 - **Saved records**: `collection<T>('characters')` with `list/get/put/save/remove/subscribe`, or the hooks
   `useCollection` and `useDoc`, from `@/core/storage`. Records are plain JSON with
   `{ id, name, gameId?, createdAt, updatedAt }`. Pictures go in `putAsset(blob)`, records keep the id, and

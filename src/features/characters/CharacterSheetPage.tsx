@@ -2,16 +2,19 @@ import { ArrowLeft, BedDouble, BookHeart, Box, Copy, Download, EllipsisVertical,
 import { type ComponentProps, lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { GiKnapsack } from 'react-icons/gi';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { OFFICIAL } from './official/sheets';
+import { OnScreen } from './official/OnScreen';
 import { gameMeta, useActiveGameId, useRuleset } from '@/core/game';
-import { useAssetUrl, useDoc } from '@/core/storage';
+import { useAssetUrl, useDoc, usePref } from '@/core/storage';
 import type { Character } from '@/core/types/character';
 import type { Rest } from '@/features/play/rest';
 import type { GameMeta } from '@/rules/types';
-import { Button, cx, LinkButton, Menu, Spinner, Tabs } from '@/ui';
+import { Button, cx, LinkButton, Menu, Segmented, Spinner, Tabs } from '@/ui';
 import { PackNotice } from '../settings/PackNotice';
 import { Missing } from './CharacterCreatorPage';
 import { copyHero, removeHero, saveHeroes } from './library';
 import { levelField } from './model';
+import { AgainButton } from './sheet/Again';
 import { HitButton } from './sheet/Hit';
 import { Attacks, Block, Conditions, EdgeSwitch, Features, Notes, Powers, Proficiencies, Skills, Stats, skillGroups, Story, Things, Traits, Vitals } from './sheet/parts';
 import { RestAlone } from './sheet/RestAlone';
@@ -57,13 +60,15 @@ function Loaded({ character, game }: { character: Character; game: GameMeta }) {
 type Section = 'now' | 'powers' | 'things' | 'story';
 
 function Sheet({ game }: { game: GameMeta }) {
-  const { ruleset, sheet } = useSheet();
+  const { character, ruleset, sheet, rechoose } = useSheet();
   const root = useRef<HTMLDivElement>(null);
   const { width } = useBox(root);
   const [section, setSection] = useState<Section>('now');
   const [part, setPart] = useState<'powers' | 'features' | 'things' | 'story'>(sheet.powers.length ? 'powers' : sheet.features.length ? 'features' : 'things');
   const phone = width > 0 && width < 720;
   const columns = width >= 1180 ? 3 : 2;
+  const official = OFFICIAL[game.id];
+  const [style, setStyle] = usePref<'official' | 'cards'>('sheet-style', 'official');
 
   if (phone) {
     return (
@@ -171,7 +176,45 @@ function Sheet({ game }: { game: GameMeta }) {
     <div ref={root} className="mx-auto max-w-[1720px] px-6 py-7 lg:px-9">
       <Header game={game} />
       <PackNotice ruleset={ruleset} className="mt-5" />
-      <div className={cx('mt-7 grid items-start gap-5', columns === 3 ? 'grid-cols-[21.5rem_minmax(0,1fr)_minmax(0,1.12fr)]' : 'grid-cols-[21.5rem_minmax(0,1fr)]')}>
+      {official && (
+        <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3">
+          <Segmented
+            label="How the sheet looks"
+            value={style}
+            onChange={setStyle}
+            options={[
+              { value: 'official', label: 'Like the official sheet' },
+              { value: 'cards', label: 'As cards' },
+            ]}
+          />
+          {style === 'official' && (
+            <>
+              <EdgeSwitch />
+              <Conditions />
+              <HitButton />
+              {sheet.powers.length > 0 && <AgainButton character={character} ruleset={ruleset} onSave={rechoose} />}
+            </>
+          )}
+        </div>
+      )}
+      {official && style === 'official' && width > 0 && (
+        <div className="mt-6 grid gap-6">
+          <OnScreen game={game} width={width - 72} />
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(24rem,1fr))] items-start gap-5">
+            <Card>
+              <Block title="Things you carry">
+                <Things />
+              </Block>
+            </Card>
+            <Card>
+              <Block title="Notes">
+                <Notes />
+              </Block>
+            </Card>
+          </div>
+        </div>
+      )}
+      <div className={cx(official && style === 'official' ? 'hidden' : 'mt-7 grid items-start gap-5', columns === 3 ? 'grid-cols-[21.5rem_minmax(0,1fr)_minmax(0,1.12fr)]' : 'grid-cols-[21.5rem_minmax(0,1fr)]')}>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
           <Card>
             <Vitals />

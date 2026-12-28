@@ -58,7 +58,11 @@ export default function CreditsPage() {
           </p>
         </Sheet>
         <Sheet title="Figures, surfaces and sounds">
-          <p>All 3D figures, dice, trays, boards, surfaces and sounds are made by the app itself while it runs. None of them are taken from elsewhere.</p>
+          <p>
+            The bodies of the heroes start from one body made by the <Out href="https://static.makehumancommunity.org">MakeHuman</Out> and MPFB teams, with facial expressions by
+            Mika Suominen. They gave it to everyone under <Out href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</Out>. Peoples, faces, hair, fur, scales,
+            clothes and all other figures, dice, trays, boards, surfaces and sounds are made by the app itself while it runs.
+          </p>
         </Sheet>
       </div>
     </Page>

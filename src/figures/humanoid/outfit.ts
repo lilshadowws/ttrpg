@@ -23,7 +23,7 @@ import { linearRgb } from '../sculpt/field';
 import { add3, arms, legs, mix3, torso, traps } from './body';
 import { chainWeights } from './extras';
 import { lighten, mixHex, shade } from './color';
-import { clamp, type Frame, lerp } from './frame';
+import { clamp, type Frame, lerp, onToes } from './frame';
 import type { HumanoidLook } from './types';
 
 /** Parts of the body that nobody can see under these clothes. They are left out to save time. */
@@ -57,6 +57,15 @@ const smooth = (a: number, b: number, v: number) => {
 
 /** Half width, front and back depth of the trunk at a height. */
 export function girth(f: Frame, y: number): { x: number; front: number; back: number } {
+  if (f.trunk) {
+    const rows = f.trunk;
+    let i = 1;
+    while (i < rows.length - 1 && rows[i]![0] < y) i++;
+    const a = rows[i - 1]!;
+    const b = rows[i]!;
+    const t = clamp((y - a[0]) / (b[0] - a[0]));
+    return { x: lerp(a[1], b[1], t), front: lerp(a[2], b[2], t), back: lerp(a[3], b[3], t) };
+  }
   const belly =
     f.belly > 0.02
       ? f.waistW * (0.2 + 0.36 * f.belly) + f.waistW * (0.86 + 0.42 * f.belly) * 0.92
@@ -320,13 +329,30 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
     );
   };
   const beast = ['hooves', 'bird', 'paws', 'claws', 'frog'].includes(look.extras.legs);
-  const hoofed = look.extras.legs === 'hooves' || look.extras.legs === 'bird';
+  const hoofed = onToes(look);
   const knee = f.knee[1];
   const mid = lerp(f.hip[1], knee, 0.62);
   const ankle = f.ankle[1] + 0.02 * T;
 
   /** Puffed pelvis for trousers and loincloths. */
-  const pelvis = (l: Look, puff: number, layer: string) =>
+  const pelvis = (l: Look, puff: number, layer: string) => {
+    if (f.hulls) {
+      const y = f.hip[1] - 0.09 * T;
+      add({
+        ...l,
+        layer,
+        kind: 'hull',
+        volume: f.hulls.trunk,
+        puff: puff * 0.72 + 0.001 * T,
+        between: [
+          [0, f.waistY - 0.01 * T, 0],
+          [0, y, 0],
+        ],
+        bone: 'hips',
+        blend: 0,
+      });
+      return;
+    }
     add(
       {
         ...l,
@@ -348,6 +374,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
         mirror: true,
       },
     );
+  };
   const arm = /upper|fore|hand/;
   /** A rolled hem that follows the clothes around the neck. */
   const collar = (l: Look, r = 0.011, layer = 'shirt') => {
@@ -360,6 +387,24 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
     const n = fine ? 28 : 14;
     // The seam is at the back.
     const turn = (i: number) => (i / n) * Math.PI * 2 + Math.PI;
+    if (f.hulls) {
+      // On a real body the hem lies where the tilted cut of the neckline (see `torso`) meets the garment.
+      const plane = (z: number) => f.neckY + 0.0324 * T - (z + 0.0316 * T) * 0.447;
+      let ring = Array.from({ length: n }, (_, i): V3 => {
+        const a = turn(i);
+        const [x, z] = [Math.sin(a), Math.cos(a)];
+        let far = 0.03 * T;
+        while (far < 0.2 * T && hit([x * far, plane(z * far), z * far], [0, 1, 0], 1e-5)) far += 0.003 * T;
+        return [x * far, plane(z * far), z * far];
+      });
+      for (let k = 0; k < 2; k++)
+        ring = ring.map((q, i): V3 => {
+          const [b, c] = [ring[(i + 1) % n]!, ring[(i + n - 1) % n]!];
+          return [0, 1, 2].map((m) => q[m]! * 0.5 + b[m]! * 0.25 + c[m]! * 0.25) as unknown as V3;
+        });
+      solids.push({ ...l, bone: 'chest', geo: closed(ring, r * 0.74 * T, fine ? 10 : 5) });
+      return;
+    }
     let height = Array.from({ length: n }, (_, i) => {
       const a = turn(i);
       const from: V3 = [Math.sin(a) * end, f.neckY + 0.12 * T, Math.cos(a) * end - 0.006 * T];
@@ -1304,6 +1349,18 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
         bone: 'chest',
         blend: 0.004 * T,
       });
+      // The skirt of the coat hangs from the waist, so its body ends there.
+      add({
+        ...main,
+        layer: 'shirt',
+        op: 'cut',
+        kind: 'box',
+        at: [0, f.waistY - 0.012 * f.B - 0.25 * T, 0],
+        size: [f.hipW * 2.9, 0.5 * T, T],
+        round: 0.002 * T,
+        bone: 'hips',
+        blend: 0.003 * T,
+      });
       solids.push(
         skirt(f, fine, seed, {
           look: main,
@@ -1360,7 +1417,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
               : lerp(low, f.waistY + 0.005 * T, (i - 5) / (n - 5));
           const x =
             i <= 5 ? m * lerp(0.052, 0.012, i / 5) * T : lerp(0.012, -0.04, (i - 5) / (n - 5)) * T;
-          pts.push([x, y, cover3(x + m * 0.012 * T, y, 1, 0.013) + (m === 1 ? 0.002 : -0.003) * T]);
+          pts.push([x, y, cover3(x + m * 0.012 * T, y, 1, 0.013) + (m === 1 ? 0.007 : 0.003) * T]);
         }
         solids.push({
           ...trim,
@@ -1409,8 +1466,8 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
           trim,
           [m * 0.03 * T, f.pelvisY + 0.012 * f.B],
           [m * 0.074 * T, f.neckY - 0.012 * T],
-          0.007,
-          0.008,
+          0.012,
+          0.013,
           0.022,
         );
       add(
@@ -1571,15 +1628,16 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
     if (o.boots !== 'sandals') {
       const top0 = o.boots === 'shoes' ? 0.95 : o.boots === 'boots' ? 0.74 : 0.6;
       add(
-        ...legs(f, l, { puff: 0.013 * T, layer: 'boots.L', from: top0, to: 1 }),
+        // On a real body the boot is a last of the foot itself, with a rounded cap over the toes.
+        ...legs(f, l, { puff: 0.013 * T, layer: 'boots.L', from: top0, to: f.hulls ? 1.5 : 1 }),
         {
           ...l,
           layer: 'boots.L',
           kind: 'limb',
-          a: [f.ankle[0], 0.036 * T, f.ankle[2] - 0.006 * T],
-          b: [f.toe[0], 0.03 * T, f.toe[2] - s * 0.3],
-          ra: s * 0.52,
-          rb: s * 0.6,
+          a: f.hulls ? [lerp(f.ankle[0], f.toe[0], 0.55), 0.026 * T, lerp(f.ankle[2], f.toe[2], 0.5)] : [f.ankle[0], 0.036 * T, f.ankle[2] - 0.006 * T],
+          b: f.hulls ? [f.toe[0] - 0.006 * T, 0.024 * T, f.toe[2] - s * 0.34] : [f.toe[0], 0.03 * T, f.toe[2] - s * 0.3],
+          ra: s * (f.hulls ? 0.46 : 0.52),
+          rb: s * (f.hulls ? 0.5 : 0.6),
           scale: [1, 0.94, 1],
           bone: 'foot.L',
           blend: 0.035 * T,

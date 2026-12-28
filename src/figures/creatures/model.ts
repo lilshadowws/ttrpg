@@ -259,6 +259,8 @@ export class Model {
             return { ...c, pts: c.pts.map(p), r: c.r.map((v) => least(v * size, c)) };
           case 'plate':
             return { ...c, pts: c.pts.map(p), thick: Math.max(c.thick * size, cell * 1.5) };
+          case 'hull':
+            return c;
         }
       }),
       solids: this.solids.map((s) => ({ ...s, geo: { ...(s.geo as RawGeometry), position: Array.from((s.geo as RawGeometry).position, (v) => v * size) } })),

@@ -89,7 +89,7 @@ export function writeStl(parts: readonly Float32Array[], title: string): ArrayBu
 }
 
 async function standing(spec: FigureSpec): Promise<Figure> {
-  const figure = await buildFigure(spec, { detail: 'preview' });
+  const figure = await buildFigure(spec, { detail: 'preview', solid: true });
   if (isHumanoid(figure)) figure.settle();
   return figure;
 }

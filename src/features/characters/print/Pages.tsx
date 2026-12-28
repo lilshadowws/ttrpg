@@ -5,6 +5,7 @@ import { Markdown } from '@/ui';
 import { keyFacts } from '../creator/facets';
 import { identityOf, shownValue } from '../model';
 import { optionsOf, type Paper, textOf } from './content';
+import { sourceLine, sourceOf } from '../Source';
 import type { Piece } from './flow';
 import { pieces } from './paginate';
 
@@ -160,6 +161,7 @@ export interface CardData {
   title: string;
   facts: string;
   group: string;
+  source: string;
   text: string;
 }
 
@@ -170,6 +172,7 @@ export const cardsOf = (paper: Paper): CardData[] =>
       title: option.name,
       facts: keyFacts(paper.ruleset, group.collection, option, 4).join(' · '),
       group: group.label,
+      source: sourceLine(sourceOf(paper.ruleset, group.collection, option)),
       text: textOf(option),
       id: `${group.collection}-${option.id}`,
     })),
@@ -216,7 +219,7 @@ export function CardPages({ faces, size, paper, game }: { faces: CardFace[]; siz
               ))}
             </div>
             <p style={{ display: 'flex', justifyContent: 'space-between', fontSize: '6.2pt', lineHeight: 1, color: 'var(--ui-faint)' }}>
-              <span>{character.name}</span>
+              <span>{face.card.source}</span>
               <span>{face.of > 1 ? `${face.part} of ${face.of}` : face.card.group}</span>
             </p>
           </article>

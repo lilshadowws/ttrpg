@@ -1,3 +1,4 @@
+import { REFERENCES } from '../books';
 import type { ContentPack, DamageHit, DamageResult, DamageTarget, Entity, Ruleset, RulesetData } from '../types';
 import { adventuresFor } from '../adventures';
 import { GAMES } from '../games';
@@ -17,6 +18,7 @@ import { TABLES } from './tables';
 
 const DATA: RulesetData = {
   meta: GAMES.find((game) => game.id === GAME)!,
+  references: REFERENCES.cairn,
   sources: { cairn: { label: 'Cairn', licence: CAIRN }, app: { label: 'This app', licence: OWN } },
   collectionDefs: [
     { id: 'backgrounds', label: 'Backgrounds', singular: 'Background', help: 'What a hero did before. It says what they know.', facets: [] },

@@ -13,6 +13,7 @@ import {
   type V3,
 } from '../sculpt';
 import { seeded } from '@/core/random';
+import { isBeast } from './beast';
 import { add3 } from './body';
 import type { Tones } from './head';
 import { shade } from './color';
@@ -624,7 +625,8 @@ export function shell(look: HumanoidLook, f: Frame, t: Tones, fine: boolean): Pa
 }
 
 /** Small decorations. */
-export function bits(look: HumanoidLook, f: Frame, t: Tones, fine: boolean): Parts {
+/** `onHead` moves a place near the head onto its surface, because animal skulls are not round. */
+export function bits(look: HumanoidLook, f: Frame, t: Tones, fine: boolean, onHead?: (at: V3) => V3): Parts {
   const out = parts();
   const rnd = seeded(look.seed + 5);
   const [cx, cy, cz] = f.skull;
@@ -655,7 +657,7 @@ export function bits(look: HumanoidLook, f: Frame, t: Tones, fine: boolean): Par
       );
     }
   }
-  if (has('whiskers') && fine) {
+  if (has('whiskers') && fine && !isBeast(look.head.shape)) {
     for (const m of [1, -1]) {
       for (const i of [-1, 0, 1]) {
         out.solids.push({
@@ -709,8 +711,8 @@ export function bits(look: HumanoidLook, f: Frame, t: Tones, fine: boolean): Par
         hoop(0.12 * rx, 0.026 * rx, 14, 5),
         p(
           0,
-          look.head.shape === 'cow' ? -0.62 : -0.44,
-          look.head.shape === 'cow' ? 1.62 + 0.24 * look.head.snout : 1.08,
+          look.head.shape === 'cow' ? -0.36 : -0.44,
+          look.head.shape === 'cow' ? 1.62 + 0.22 * look.head.snout : 1.08,
         ),
         [Math.PI / 2, 0, 0],
       ),
@@ -720,7 +722,8 @@ export function bits(look: HumanoidLook, f: Frame, t: Tones, fine: boolean): Par
     for (let i = 0; i < n; i++) {
       const s = i / (n - 1);
       const a = 0.5 - s * 2.5;
-      const r = p(0, Math.cos(a) * 0.98 + 0.05, Math.sin(a) * 0.98);
+      const at = p(0, Math.cos(a) * 0.98 + 0.05, Math.sin(a) * 0.98);
+      const r = onHead?.(at) ?? at;
       const d: V3 = [0, Math.cos(a) * 0.8 + 0.25, Math.sin(a) - 0.5];
       const l = (0.34 + 0.26 * Math.sin(s * Math.PI)) * rx;
       const c = has('fins') ? t.second : t.horn;

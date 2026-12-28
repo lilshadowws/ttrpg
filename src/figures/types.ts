@@ -43,6 +43,8 @@ export interface Figure {
 export interface FigureOptions {
   /** 'preview' is one large figure on screen, 'board' many small ones. Default 'board'. */
   detail?: 'preview' | 'board';
+  /** Hair and fur as solid shapes instead of strands, for 3D printers and files. Default false. */
+  solid?: boolean;
   /** Stands on a round miniature base. Default false. */
   base?: boolean;
   /** Colour of the ring on the base. */
