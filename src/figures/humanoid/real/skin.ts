@@ -36,6 +36,7 @@ export function underwear(x: number, y: number, z: number, wear: { bareTorso: bo
 
 const TEETH: Look = { color: '#efe6d2', rough: 0.22 };
 const TONGUE: Look = { color: '#a8474c', rough: 0.3 };
+const LINEN = lookOf({ color: '#d9cfbd' });
 const byte = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255)));
 
 /** Where fine triangles pay off: eyes, lips, nose and ears first, then the rest of the face and the hands. */
@@ -131,6 +132,7 @@ export function skinMesh(body: BodyData, fit: FittedBody, look: HumanoidLook, we
       let l = base;
       let tex = plain ? 15 : base.tex;
       let puff = 0;
+      let cloth = 0;
       if (part === 'body') {
         let hand = 0;
         for (let k = 0; k < joints.length; k++) if (handSlots[k]) hand += weights[i * joints.length + k]!;
@@ -139,11 +141,16 @@ export function skinMesh(body: BodyData, fit: FittedBody, look: HumanoidLook, we
           l = glove;
           tex = glove.tex;
           puff = wear.glovePuff;
-        } else if (under > 0) puff = 0.0045 * f.T * under;
+        } else if (under > 0) {
+          puff = 0.0045 * f.T * under;
+          cloth = under;
+        }
       }
       for (let k = 0; k < 3; k++) out.position.push(mesh.position[i * 3 + k]! + mesh.normal[i * 3 + k]! * puff);
       out.normal.push(mesh.normal[i * 3]!, mesh.normal[i * 3 + 1]!, mesh.normal[i * 3 + 2]!);
-      out.color.push(l.red, l.green, l.blue);
+      // The shader paints underwear with a crisp edge. Files that are saved from the figure only have these colours.
+      const dyed = cloth > 0.5 ? LINEN : l;
+      out.color.push(dyed.red, dyed.green, dyed.blue);
       out.surf.push(byte(l.rough), byte(l.metal), byte(l.glow), tex);
       out.canon!.push(x, y, z);
       out.blink!.push(lids[i * 3]!, lids[i * 3 + 1]!, lids[i * 3 + 2]!);

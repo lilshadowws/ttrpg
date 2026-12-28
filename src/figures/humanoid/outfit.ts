@@ -1349,6 +1349,18 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
         bone: 'chest',
         blend: 0.004 * T,
       });
+      // The skirt of the coat hangs from the waist, so its body ends there.
+      add({
+        ...main,
+        layer: 'shirt',
+        op: 'cut',
+        kind: 'box',
+        at: [0, f.waistY - 0.012 * f.B - 0.25 * T, 0],
+        size: [f.hipW * 2.9, 0.5 * T, T],
+        round: 0.002 * T,
+        bone: 'hips',
+        blend: 0.003 * T,
+      });
       solids.push(
         skirt(f, fine, seed, {
           look: main,
@@ -1405,7 +1417,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
               : lerp(low, f.waistY + 0.005 * T, (i - 5) / (n - 5));
           const x =
             i <= 5 ? m * lerp(0.052, 0.012, i / 5) * T : lerp(0.012, -0.04, (i - 5) / (n - 5)) * T;
-          pts.push([x, y, cover3(x + m * 0.012 * T, y, 1, 0.013) + (m === 1 ? 0.002 : -0.003) * T]);
+          pts.push([x, y, cover3(x + m * 0.012 * T, y, 1, 0.013) + (m === 1 ? 0.007 : 0.003) * T]);
         }
         solids.push({
           ...trim,
@@ -1454,8 +1466,8 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
           trim,
           [m * 0.03 * T, f.pelvisY + 0.012 * f.B],
           [m * 0.074 * T, f.neckY - 0.012 * T],
-          0.007,
-          0.008,
+          0.012,
+          0.013,
           0.022,
         );
       add(

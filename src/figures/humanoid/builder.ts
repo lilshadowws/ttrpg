@@ -491,12 +491,15 @@ export async function buildHumanoid(
       const at = new Vector3();
       let top = 0;
       let radius = 0;
+      // Tails, wings and capes may run out of the picture a little. The hero should not get small because of them.
+      const joints = mesh.geometry.getAttribute('skinIndex');
+      const trailing = data.bones.map((b) => (/^(tail|wing|cape)/.test(b.name) ? 0.6 : 1));
       mesh.updateWorldMatrix(true, true);
       // Every seventh point is close enough, and quick.
       for (let i = 0; i < points.count; i += 7) {
         mesh.applyBoneTransform(i, at.fromBufferAttribute(points, i));
         top = Math.max(top, at.y);
-        radius = Math.max(radius, Math.hypot(at.x, at.z));
+        radius = Math.max(radius, Math.hypot(at.x, at.z) * trailing[joints.getX(i)]!);
       }
       return { top, radius };
     },

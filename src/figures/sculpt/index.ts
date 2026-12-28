@@ -1,5 +1,5 @@
 import { compile, type Field, lookOf, mirrored, sphereOf, TEXTURES } from './field';
-import { bakeOcclusion, buriedIn, emptyMesh, type LayerMesh, meshLayer, paintOnto, tuckUnder } from './mesher';
+import { bakeOcclusion, buriedIn, emptyMesh, type LayerMesh, meshLayer, paintOnto, smoothJoints, tuckUnder } from './mesher';
 import type { RawGeometry, SculptData, SculptInput, Shape, Solid } from './types';
 
 export type * from './types';
@@ -56,6 +56,9 @@ export function sculpt(input: SculptInput): SculptData {
   for (const { name, field } of layers) {
     const size = cells[name] ?? cell;
     const part = meshLayer(field, size, weld);
+    if (groups.get(name)!.some((s) => s.kind === 'hull')) smoothJoints(part, 4);
+    const over = layers.filter((l) => input.beneath?.[name]?.includes(l.name)).map((l) => l.field);
+    if (over.length) tuckUnder(part, over, size * 1.6, size * 0.35);
     if (cull && layers.length > 1) {
       const others = layers.filter((l) => l.name !== name).map((l) => l.field);
       dropHidden(part, buriedIn(part, others, size * 0.6));

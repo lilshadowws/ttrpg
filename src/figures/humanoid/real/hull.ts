@@ -153,6 +153,15 @@ export function makeHulls(body: BodyData, position: Float32Array, normal: ArrayL
     const t = smooth(cell * 1.6, cell * 3.2, flat);
     whole[g] = lerp(p, Math.sign(p) * flat, t);
   }
+  // In narrow hollows, such as over the collar bones, the nearest corner can be the wrong one. Distances change
+  // slowly from place to place, so whatever stands out from all its neighbours is a mistake.
+  for (let round = 0; round < 3; round++) {
+    const old = whole.slice();
+    for (let g = sz; g < size - sz; g++) {
+      const mean = (old[g - 1]! + old[g + 1]! + old[g - sy]! + old[g + sy]! + old[g - sz]! + old[g + sz]!) / 6;
+      whole[g] = clamp(old[g]!, mean - cell * 0.3, mean + cell * 0.3);
+    }
+  }
 
   const names = [...new Set(body.bones.map(jointOf))];
   const slot = body.bones.map((b) => names.indexOf(jointOf(b)));
@@ -202,7 +211,10 @@ export function makeHulls(body: BodyData, position: Float32Array, normal: ArrayL
 
   const make = (keep: (i: number) => number, slope: number, bottom: number, fold: (x: number, y: number, z: number) => number, times: number): Volume => {
     let d: Float32Array = new Float32Array(size);
-    for (let g = 0; g < size; g++) d[g] = Math.max(whole[g]!, keep(near[g]!) * 0.14 * T);
+    // Neighbours can follow corners of different limbs, so where one garment ends is evened out first.
+    for (let g = 0; g < size; g++) d[g] = keep(near[g]!) * 0.14 * T;
+    d = blur(d, 3).slice();
+    for (let g = 0; g < size; g++) d[g] = Math.max(whole[g]!, d[g]!);
     if (slope < 1) hang(d, slope, bottom);
     d = blur(d, times).slice();
     for (let z = 0; z < n[2]; z++)

@@ -6,7 +6,6 @@ import {
   type RawGeometry,
   type Shape,
   type Solid,
-  spike,
   sweep,
   type V3,
 } from '../sculpt';
@@ -70,7 +69,6 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean, real
   const [rx, ry, rz] = f.skullR;
   const p = (x: number, y: number, z: number): V3 => [cx + x * rx, cy + y * ry, cz + z * rz];
   const skin = { ...t.skin, layer: 'head', bone: 'head' };
-  const second = { ...t.second, layer: 'head', bone: 'head' };
   const shapes: Shape[] = [];
   const solids: Solid[] = [];
   const ball = (at: V3, r: V3 | number, blend: number, more: Partial<Shape> = {}) =>
@@ -165,28 +163,6 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean, real
     );
   };
 
-  /** A thin dark line that hugs the head built so far, for wide mouths. */
-  const crease = (pts: readonly V3[], r: number) => {
-    const skull = probe(shapes.filter((s) => s.layer === 'head' && s.op !== 'cut'));
-    const mid = p(0, -0.1, 0);
-    const line = pts.map((q): V3 => {
-      const out: V3 = [q[0] - mid[0], 0, q[2] - mid[2]];
-      const l = Math.hypot(...out) || 1;
-      const d: V3 = [out[0] / l, 0, out[2] / l];
-      return skull(add3(q, d, rx), [-d[0], 0, -d[2]], 2.4 * rx) ?? q;
-    });
-    solids.push({
-      color: '#2a1a18',
-      rough: 0.7,
-      bone: 'head',
-      geo: sweep(
-        line,
-        line.map((_, i) => (i === 0 || i === line.length - 1 ? 0.3 : 1) * r * rx),
-        { sides: 5, steps: 4 },
-      ),
-    });
-  };
-
   // The neck runs into the head on every sculpted shape. A real body has its own.
   if (!real) shapes.push({
     ...skin,
@@ -209,11 +185,7 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean, real
     face.ballEyes = true;
     if (!fine) {
       // From afar the eyes are part of the figure.
-      for (const [i, s] of sockets.entries()) {
-        const iris = i % 2 && look.face.eyeColor2 ? look.face.eyeColor2 : look.face.eyeColor;
-        solids.push({ color: '#ffffff', rough: 0.06, glow: look.face.eyeGlow, bone: 'head', geo: eyeball(s.at, s.dir, s.r, iris, mixHex(look.face.eyeWhite, '#20140e', 0.8), look.face.pupils, false) });
-        for (const [from, to] of [[s.up, 1.9], [-s.low, -1.5]] as const) solids.push({ color: s.lid, rough: 0.5, bone: 'head', geo: turned(lidGeometry(from, to, false), s) });
-      }
+      solids.push(...solidEyes(sockets, look, false));
     }
   }
   switch (real || sockets ? 'real' : h.shape) {
@@ -446,6 +418,18 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean, real
     }
   }
   return { shapes, solids, face, ...(sockets && fine ? { eyes: sockets } : {}), ...(settle ? { settle } : {}) };
+}
+
+/** Eyes as plain painted balls, for small figures, printers and files. */
+export function solidEyes(eyes: readonly (Pick<BeastEye, 'at' | 'r'> & Partial<BeastEye>)[], look: HumanoidLook, fine: boolean): Solid[] {
+  return eyes.flatMap((s, i) => {
+    const iris = i % 2 && look.face.eyeColor2 ? look.face.eyeColor2 : look.face.eyeColor;
+    const white = s.dir ? mixHex(look.face.eyeWhite, '#20140e', 0.8) : look.face.eyeWhite;
+    const ball = { color: '#ffffff', rough: 0.06, glow: look.face.eyeGlow, bone: 'head', geo: eyeball(s.at, s.dir ?? [0, 0, 1], s.r, iris, white, look.face.pupils, fine) };
+    const { dir, up = 0.5, low = 0.4, lid = look.skin.color, tilt = 0 } = s;
+    if (!dir) return [ball];
+    return [ball, ...([[up, 1.9], [-low, -1.5]] as const).map(([from, to]) => ({ color: lid, rough: 0.5, bone: 'head', geo: turned(lidGeometry(from, to, fine), { ...s, dir, up, low, lid, tilt }) }))];
+  });
 }
 
 /** Puts a lid that was made around the origin, looking along +Z, onto its eye. */

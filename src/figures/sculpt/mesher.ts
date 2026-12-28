@@ -554,6 +554,48 @@ export function bakeOcclusion(part: LayerMesh, layers: readonly Field[], reach: 
   part.ao = ao;
 }
 
+/** Evens out which joints the corners of a garment follow, so that no single corner is pulled out of its place. */
+export function smoothJoints(part: LayerMesh, rounds: number) {
+  const count = part.position.length / 3;
+  const { index } = part;
+  const start = new Int32Array(count + 1);
+  for (const i of index) start[i + 1]! += 2;
+  for (let i = 0; i < count; i++) start[i + 1]! += start[i]!;
+  const next = new Int32Array(index.length * 2);
+  const fill = start.slice();
+  for (let t = 0; t < index.length; t += 3)
+    for (let k = 0; k < 3; k++) {
+      const a = index[t + k]!;
+      next[fill[a]!++] = index[t + ((k + 1) % 3)]!;
+      next[fill[a]!++] = index[t + ((k + 2) % 3)]!;
+    }
+  const sum = new Map<number, number>();
+  for (let r = 0; r < rounds; r++) {
+    const joint = part.skinIndex.slice();
+    const share = part.skinWeight.slice();
+    for (let i = 0; i < count; i++) {
+      const from = start[i]!;
+      const to = start[i + 1]!;
+      if (from === to) continue;
+      sum.clear();
+      const take = (v: number, w: number) => {
+        for (let k = 0; k < 4; k++) {
+          const s = share[v * 4 + k]! * w;
+          if (s > 0) sum.set(joint[v * 4 + k]!, (sum.get(joint[v * 4 + k]!) ?? 0) + s);
+        }
+      };
+      take(i, 0.35);
+      for (let k = from; k < to; k++) take(next[k]!, 0.65 / (to - from));
+      const best = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4);
+      const all = best.reduce((s, b) => s + b[1], 0) || 1;
+      for (let k = 0; k < 4; k++) {
+        part.skinIndex[i * 4 + k] = best[k]?.[0] ?? 0;
+        part.skinWeight[i * 4 + k] = (best[k]?.[1] ?? 0) / all;
+      }
+    }
+  }
+}
+
 /** Tucks a mesh in under the shapes it should lie beneath: points that stick out by less than `reach` go just below. */
 export function tuckUnder(part: LayerMesh, others: readonly Field[], reach: number, below: number) {
   const list = new Int32Array(Math.max(1, ...others.map((F) => F.count)));

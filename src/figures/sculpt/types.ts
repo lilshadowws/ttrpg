@@ -176,6 +176,8 @@ export interface SculptInput {
   skin?: (boneIndex: (name: string) => number) => SkinSheet;
   /** Layers that lie on the skin without hiding it, such as hair. */
   loose?: readonly string[];
+  /** Layers that others lie on, such as a shirt under a vest. What sticks out by a little is tucked in. */
+  beneath?: Readonly<Record<string, readonly string[]>>;
   /** How far skin may stick out of clothes before it counts as bare, and how far below it is tucked. */
   tuck?: { reach: number; below: number };
 }

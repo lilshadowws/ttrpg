@@ -193,7 +193,7 @@ vec4 figureDetail( vec3 p, vec3 n ) {
 		vec3 w = abs( n );
 		vec2 q = w.z > max( w.x, w.y ) ? p.xy : ( w.x > w.y ? p.zy : p.xz );
 		// Woven threads, over and under, thinner and thicker along their way.
-		q = q * 420.0 + texture( uDetail, p * 6.0 ).rg * 0.6;
+		q = q * 760.0 + texture( uDetail, p * 6.0 ).rg * 0.6;
 		vec2 fw = fwidth( q );
 		float fade = 1.0 - smoothstep( 0.25, 0.75, max( fw.x, fw.y ) );
 		float over = mod( floor( q.x ) + floor( q.y ), 2.0 );

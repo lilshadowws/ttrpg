@@ -20,7 +20,7 @@ import { makeHulls } from './real/hull';
 import { feminine, weightsOf } from './real/shape';
 import { smoothNormals } from './real/tessellate';
 import { skinMesh } from './real/skin';
-import { type FaceMap, head, type Tones } from './head';
+import { type FaceMap, head, solidEyes, type Tones } from './head';
 import { hair } from './hair';
 import { mixHex, shade } from './color';
 import { coversHair, girth, hat, outfit } from './outfit';
@@ -580,7 +580,7 @@ function markings(look: HumanoidLook, f: Frame, t: Tones, fine: boolean): Shape[
  * With `body` the figure has real anatomy under its clothes. Without it everything is sculpted from simple shapes.
  * With `strandy` the hair is left out, because strands will grow there (see `real/strands.ts`).
  */
-export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyData, strandy = false): Recipe {
+export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyData, strandy = false, solid = false): Recipe {
   const fine = detail === 'preview';
   const realHead = body !== undefined && look.head.shape === 'human';
   const realHands = body !== undefined && (realHead || ['shade', 'mushroom', 'ape', 'cow', 'wolf', 'rat', 'skull', 'insect'].includes(look.head.shape));
@@ -691,6 +691,8 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyDa
   const top = head(bare, f, t, fine, realHead && fit ? { lip: fit.lip } : undefined);
   shapes.push(...top.shapes);
   solids.push(...top.solids);
+  const sight = cap.hidesFace ? undefined : realHead ? fit?.eyes : top.eyes;
+  if (solid && sight) solids.push(...solidEyes(sight, look, true));
   const under = coversHair(look.outfit.hat);
   const locks = hair(bare, f, fine, under, look.outfit.hat === 'hood');
   shapes.push(...locks.shapes);
@@ -779,6 +781,7 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyDa
       sleeve: cell * 1.1,
     },
     weld: 0.055 * T,
+    beneath: { under: ['trousers', 'shirt', 'plate'] },
     ...(body && fit
       ? {
           skin: (boneIndex: (name: string) => number) =>
@@ -840,7 +843,7 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyDa
       off: look.gear.main === 'lute' ? 'empty' : CARRY[look.gear.off],
     },
     chains: { tail: chain('tail'), cape: chain('cape'), wings: chain('wing') },
-    ...(realHead && fit && !cap.hidesFace ? { eyes: fit.eyes } : top.eyes && !cap.hidesFace ? { eyes: top.eyes } : {}),
+    ...(sight && !solid ? { eyes: sight } : {}),
     height: f.H,
     ...(body ? { under: { torso: !cover.torso && feminine(look) > 0.3, hips: cover.legs < 0.3 } } : {}),
     radius: clamp(Math.max(f.shoulder[0] * 1.5, 0.22 * T), 0.16, 1.2),

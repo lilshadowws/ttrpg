@@ -20,7 +20,7 @@ export interface Built {
 export async function make(look: HumanoidLook, detail: Detail, solid: boolean): Promise<Built> {
   const body = await loadBody().catch(() => undefined);
   const strandy = body !== undefined && !solid && isStrandy(look);
-  const { input, ...rest } = humanoidRecipe(look, detail, body, strandy);
+  const { input, ...rest } = humanoidRecipe(look, detail, body, strandy, solid);
   const data = sculpt(input);
   const strands = strandy && !rest.covered ? growStrands(look, rest.frame, data, detail === 'preview') : undefined;
   const fur = solid ? undefined : growFur(data, rest.frame, look, detail === 'preview');
