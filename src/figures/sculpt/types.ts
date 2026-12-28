@@ -179,7 +179,7 @@ export interface SculptInput {
   /** Layers that others lie on, such as a shirt under a vest. What sticks out by a little is tucked in. */
   beneath?: Readonly<Record<string, readonly string[]>>;
   /** How far skin may stick out of clothes before it counts as bare, and how far below it is tucked. */
-  tuck?: { reach: number; below: number };
+  tuck?: { reach: number; below: number; /** Skin this deep under clothes is left out. */ drop?: number };
 }
 
 /** Plain lists, as the mesher makes them. */

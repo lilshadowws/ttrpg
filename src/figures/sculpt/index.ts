@@ -49,14 +49,14 @@ export function sculpt(input: SculptInput): SculptData {
     const over = layers.filter((l) => !input.loose?.includes(l.name)).map((l) => l.field);
     const tuck = input.tuck ?? { reach: cell, below: cell * 0.3 };
     for (const { name, field } of layers) if (['body', 'hands', 'head'].includes(name)) paintOnto(part, field, (tex) => tex === TEXTURES.indexOf('cloth'));
-    dropHidden(part, buriedIn(part, over, tuck.below * 3));
+    dropHidden(part, buriedIn(part, over, input.tuck?.drop ?? tuck.below * 3));
     tuckUnder(part, over, tuck.reach, tuck.below);
     parts.push(part);
   }
   for (const { name, field } of layers) {
     const size = cells[name] ?? cell;
     const part = meshLayer(field, size, weld);
-    if (groups.get(name)!.some((s) => s.kind === 'hull')) smoothJoints(part, 4);
+    if (groups.get(name)!.some((s) => s.kind === 'hull')) smoothJoints(part, input.tuck?.drop ? 2 : 4);
     const over = layers.filter((l) => input.beneath?.[name]?.includes(l.name)).map((l) => l.field);
     if (over.length) tuckUnder(part, over, size * 1.6, size * 0.35);
     if (cull && layers.length > 1) {

@@ -60,14 +60,15 @@ export function torso(
         bone: 'chest',
         blend: 0.008 * f.T,
       },
-      // Cloth is a thin shell there, so inside the neckline there is skin and not more cloth.
+      // Cloth is a shell there, so inside the neckline there is skin and not more cloth. Thinner than the grid it
+      // would tear.
       {
         ...look,
         layer,
         op: 'cut',
         kind: 'hull',
         volume: f.hulls.trunk,
-        puff: -0.004 * f.T,
+        puff: -1.6 * f.hulls.trunk.cell,
         between: [
           [0, f.neckY + 0.12 * f.T, 0],
           [0, f.neckY - 0.1 * f.T, 0],

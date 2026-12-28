@@ -10,7 +10,7 @@ import {
   type V3,
 } from '../sculpt';
 import { add3, arms, feet, hands, legs, mix3, torso, traps } from './body';
-import type { BeastEye } from './beast';
+import { type BeastEye, isBeast } from './beast';
 import { bits, parts, shell, tail, wings } from './extras';
 import { clamp, type Frame, lerp, measure, skeleton } from './frame';
 import { type Carry, CARRY, gear, handFor } from './gear';
@@ -751,7 +751,7 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyDa
   const cell = (fine ? 0.0104 : 0.021) * size;
   const small = (fine ? 0.0074 : 0.0155) * size;
   // Animal heads have lips, nostrils and folds that a coarse grid would lose.
-  const head0 = top.eyes ? 0.005 * size : small;
+  const head0 = isBeast(look.head.shape) ? (fine ? 0.005 : 0.0092) * size : small;
   const input: SculptInput = {
     bones,
     shapes,
@@ -760,7 +760,7 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyDa
     cells: {
       head: head0,
       jaw: head0,
-      nose: top.eyes ? 0.0036 * size : small,
+      nose: top.eyes ? 0.0036 * size : head0,
       beak: head0,
       hands: (fine ? 0.0056 : 0.0135) * size,
       hat: small * 1.15,
@@ -805,7 +805,7 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyDa
               boneIndex,
             ),
           loose: ['hair', 'beard', 'knot', 'spade'],
-          tuck: { reach: 0.016 * T, below: 0.004 * T },
+          tuck: fine ? { reach: 0.016 * T, below: 0.004 * T } : { reach: 0.024 * T, below: 0.008 * T, drop: 0.004 * T },
         }
       : {}),
   };
