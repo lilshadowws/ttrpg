@@ -89,6 +89,10 @@ emissive bloom, volumetric light and colour grading. Desktop first, with quality
   `mapping: 'triplanar'` for built shapes without good UVs and `'world'` for floors and walls. Tintable ones take any `color`.
 - Glow: `emissive` with `emissiveIntensity` above 1 blooms. No fake glow sprites.
 - Many of the same: `scatter(rules)` with `instanced(geometry, material, places)`, `Batch` to merge still meshes, `grassField`, `pebbles`, `crystals`.
+- `<StageView rich>` is for a large view that stays open for hours, such as the board: soft shadows, contact shading from medium quality on,
+  and care for the graphics card (at most about 60 pictures a second, 30 while nobody touches anything, shadows 30 times a second).
+  With automatic quality every view first draws coarser and then steps a level down when the card is busy. `stage.effort` tells how much it does.
+- `stage.setSky(look)` after `setMood` gives a procedural sky in high dynamic range that is seen, mirrored and lights the scene.
 - In the air: `createMotes({ kind: 'dust' | 'embers' | 'fireflies' | 'snow' | 'rain' | 'magic' })`.
 - Own shaders: `patchMaterial(material, patch)`, never `onBeforeCompile` directly, or the patches replace each other.
 - `/#/lab?mood=dungeon&floor=obsidian&view=nature&quality=high` shows it all. Software rendering is slow: use `quality=low` in tests.

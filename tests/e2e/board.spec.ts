@@ -98,3 +98,55 @@ test('the board is drawn in 3D with everybody on it', async ({ page }) => {
   expect(picture.byteLength).toBeGreaterThan(40_000);
   expectNoProblems(page);
 });
+
+test('a hero comes onto the board with the button', async ({ browser }) => {
+  test.setTimeout(300_000);
+  const context = await browser.newContext({ viewport: { width: 1200, height: 700 }, deviceScaleFactor: 0.5 });
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    localStorage.setItem('ttrpg.graphics.quality', '"low"');
+    localStorage.setItem('ttrpg.game', '"dnd5e-2024"');
+  });
+  watch(page);
+  await table(page);
+  await putBoard(page, 'tavern', 'The Kettle and Crow');
+  const heroes = page.getByRole('region', { name: 'Heroes' }).getByRole('listitem');
+  await expect(heroes).toHaveCount(2);
+
+  // Somebody from the list of finished heroes joins.
+  await page.getByRole('button', { name: /^Add hero/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add a hero to the board' });
+  await dialog.locator('section').filter({ has: page.getByRole('heading', { name: 'Ready heroes' }) }).getByRole('listitem').getByRole('button').last().click();
+  await expect(dialog).toBeHidden({ timeout: 60_000 });
+  await expect(heroes).toHaveCount(3);
+  expectNoProblems(page);
+  await context.close();
+});
+
+test('a new board starts with a river, and a path is drawn over it', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const context = await browser.newContext({ viewport: { width: 1100, height: 700 }, deviceScaleFactor: 0.5 });
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    localStorage.setItem('ttrpg.graphics.quality', '"low"');
+    localStorage.setItem('ttrpg.game', '"dnd5e-2024"');
+  });
+  watch(page);
+  await page.goto('/#/boards');
+  await page.getByRole('button', { name: 'New board' }).click();
+  await page.getByRole('button', { name: 'River' }).click();
+  await page.getByRole('button', { name: 'Draw on it' }).click();
+  await page.waitForURL(/#\/boards\/.+/);
+  const undo = page.getByRole('button', { name: /^Undo/ });
+  await expect(undo).toBeDisabled();
+  await page.getByRole('toolbar', { name: 'Drawing tools' }).getByRole('button', { name: 'Paths' }).click();
+  await page.waitForTimeout(2000);
+  await page.mouse.move(480, 330);
+  await page.mouse.down();
+  await page.mouse.move(560, 350, { steps: 3 });
+  await page.mouse.move(700, 420, { steps: 3 });
+  await page.mouse.up();
+  await expect(undo).toBeEnabled({ timeout: 20_000 });
+  expectNoProblems(page);
+  await context.close();
+});

@@ -137,6 +137,23 @@ describe('placing', () => {
   });
 });
 
+describe('bringing heroes', () => {
+  const bring = (id: string, actor: string) => run({ type: 'encounter/addTokens', payload: { sceneId: scene.id, tokens: [tokenFromCharacter(character(id, 'Rook'), undefined, { x: 2.5, z: 2.5 }, { now: 1 })] } }, actor);
+  beforeEach(() => void run({ type: 'characters/add', payload: { character: character('c2', 'Rook'), ownerId: bob } }));
+
+  it('lets a player put their own hero on the board, once', () => {
+    expect(bring('c2', ann).verdict.ok).toBe(false);
+    expect(bring('c2', bob).verdict.ok).toBe(true);
+    expect(Object.values(encounter().scenes[scene.id].tokens).filter((token) => token.characterId === 'c2')).toHaveLength(1);
+    expect(bring('c2', bob).verdict.ok).toBe(false);
+  });
+
+  it('keeps players from adding creatures', () => {
+    const wolf = { ...tokenFromEntity(orc, { x: 3.5, z: 3.5 }, { now: 1 }), id: 'wolf' };
+    expect(run({ type: 'encounter/addTokens', payload: { sceneId: scene.id, tokens: [wolf] } }, bob).verdict.ok).toBe(false);
+  });
+});
+
 describe('moving', () => {
   it('walks its own figure, finds the way and uncovers what it passes', () => {
     expect(run({ type: 'encounter/move', payload: { id: hero.id, to: { x: 7.5, z: 4.5 } } }, bob).verdict).toMatchObject({ ok: false });

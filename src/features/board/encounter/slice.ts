@@ -20,6 +20,7 @@ import type {
 } from '../model/types';
 import type { EncounterActions } from './actions';
 import {
+  charactersOf,
   activeEntry,
   characterOf,
   controls,
@@ -455,6 +456,14 @@ function canPerform(slice: EncounterState, actor: Viewer, action: SessionAction,
       if (slice.rules.turnLock && turns.running && turns.mode === 'initiative' && active?.tokenId !== token.id)
         return refuse(`Wait for ${token.name}'s turn.`);
       return ALLOWED;
+    }
+    case 'encounter/addTokens': {
+      // A player brings their own hero, once, onto the board that everybody sees.
+      const { sceneId, tokens } = known.payload;
+      if (sceneId && sceneId !== scene.id) return refuse('Only the game master can do that.');
+      const present = new Set(Object.values(scene.tokens).map((token) => token.characterId));
+      const mine = tokens.every((token) => token.kind === 'character' && token.side === 'party' && !scene.tokens[token.id] && token.characterId && charactersOf(state)[token.characterId]?.ownerId === actor.id && !present.has(token.characterId));
+      return mine ? ALLOWED : refuse('You can only bring your own hero.');
     }
     case 'encounter/face':
     case 'encounter/useTurn':

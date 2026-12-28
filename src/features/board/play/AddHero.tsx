@@ -1,6 +1,6 @@
 import { UserPlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { allowed, dispatch, getSession } from '@/core/session';
+import { dispatch, getSession } from '@/core/session';
 import { useAssetUrl } from '@/core/storage';
 import type { Character } from '@/core/types/character';
 import { PickCharacter } from '@/features/online';
@@ -61,8 +61,10 @@ export function AddHero({ ruleset }: { ruleset: Ruleset }) {
   const at = useBoard();
   const [open, setOpen] = useState(false);
   useAwaited(at, ruleset);
-  if (!at || !allowed({ type: 'encounter/addTokens', payload: { sceneId: at.scene.id, tokens: [] } }).ok) return null;
+  if (!at || at.viewer.role === 'spectator') return null;
   const waiting = waitingFor(at);
+  // A player whose hero stands on the board has no use for it any more.
+  if (!at.isGm && !waiting.length && Object.values(charactersOf(at.session)).some((entry) => entry.ownerId === at.viewer.id)) return null;
   return (
     <>
       <Button
