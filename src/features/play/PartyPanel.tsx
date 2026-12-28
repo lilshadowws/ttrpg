@@ -21,7 +21,7 @@ export function PartyPanel() {
   const free = charactersOf(session, null);
   const anyone = Object.keys(sliceOf(session, 'characters')).length > 0;
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <PanelTitle
         action={
           isGm && (
@@ -41,7 +41,7 @@ export function PartyPanel() {
         const heroes = charactersOf(session, person.id);
         if (person.role === 'gm' && !heroes.length) return null;
         return (
-          <section key={person.id} className="grid gap-2">
+          <section key={person.id} className="grid grid-cols-[minmax(0,1fr)] gap-2">
             <PersonLine person={person} />
             {heroes.map((character) => (
               <HeroCard key={character.id} character={character} />
@@ -51,7 +51,7 @@ export function PartyPanel() {
         );
       })}
       {free.length > 0 && (
-        <section className="grid gap-2">
+        <section className="grid grid-cols-[minmax(0,1fr)] gap-2">
           <h3 className="text-sm font-semibold text-soft">Nobody plays them yet</h3>
           {free.map((character) => (
             <HeroCard key={character.id} character={character} />
