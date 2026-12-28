@@ -11,6 +11,7 @@ uniform mat4 uProjection;
 uniform mat4 uUnproject;
 uniform vec2 uTexel;
 uniform float uRadius;
+uniform int uCount;
 vec3 viewAt(vec2 uv) {
   float d = textureLod(tDepth, uv, 0.0).r;
   vec4 p = uUnproject * vec4(vec3(uv, d) * 2.0 - 1.0, 1.0);
@@ -29,16 +30,15 @@ void main() {
   float turn = interleaved(gl_FragCoord.xy) * 6.2831853;
   float reach = clamp(uRadius * uProjection[1][1] * 0.5 / max(-p.z, 0.1), 0.004, 0.16);
   float sum = 0.0;
-  const int COUNT = 14;
-  for (int i = 0; i < COUNT; i++) {
-    float f = (float(i) + 0.5) / float(COUNT);
+  for (int i = 0; i < uCount; i++) {
+    float f = (float(i) + 0.5) / float(uCount);
     float a = turn + float(i) * 2.3999632;
     vec2 o = vec2(cos(a), sin(a)) * reach * sqrt(f) * vec2(uTexel.x / uTexel.y, 1.0);
     vec3 v = viewAt(vUv + o) - p;
     float dist = length(v);
     sum += max(0.0, dot(n, v / max(dist, 1e-4)) - 0.12) * smoothstep(uRadius, 0.0, dist);
   }
-  float ao = clamp(1.0 - sum / float(COUNT) * 2.6, 0.0, 1.0);
+  float ao = clamp(1.0 - sum / float(uCount) * 2.6, 0.0, 1.0);
   color = vec4(ao, 0.0, 0.0, 1.0);
 }
 `;
@@ -67,6 +67,8 @@ void main() {
 export class Occlusion {
   radius = 0.55;
   strength = 0.8;
+  /** Looks around each point. */
+  samples = 14;
   private a: WebGLRenderTarget | null = null;
   private b: WebGLRenderTarget | null = null;
   private main = new ScreenPass(AO, {
@@ -75,6 +77,7 @@ export class Occlusion {
     uUnproject: { value: new Matrix4() },
     uTexel: { value: new Vector2() },
     uRadius: { value: 0.5 },
+    uCount: { value: 14 },
   });
   private blur = new ScreenPass(BLUR, {
     tInput: { value: null as Texture | null },
@@ -110,6 +113,7 @@ export class Occlusion {
     u.uUnproject.value.copy(camera.projectionMatrixInverse);
     u.uTexel.value.set(1 / a.width, 1 / a.height);
     u.uRadius.value = this.radius;
+    u.uCount.value = this.samples;
     this.main.render(renderer, a);
     const s = this.blur.uniforms;
     s.tDepth.value = depth;

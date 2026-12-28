@@ -7,6 +7,7 @@ import {
   Group,
   Mesh,
   MeshStandardMaterial,
+  type Object3D,
   type IUniform,
   type Texture,
 } from 'three';
@@ -152,6 +153,8 @@ const SIDES = [
 ] as const;
 
 export class Liquids {
+  /** What the water does not need to show upside down. */
+  readonly unmirrored: Object3D[] = [];
   readonly group = new Group();
   private readonly materials = new Map<string, MeshStandardMaterial>();
   private meshes: Mesh[] = [];
@@ -203,6 +206,7 @@ export class Liquids {
       if (mesh && kind === 'water' && level === waters[0].level) {
         this.mirror = this.stage.addReflection(mesh, { height: level, strength: 1, distortion: 1.4 });
         this.mirror.exclude(this.group);
+        for (const object of this.unmirrored) this.mirror.exclude(object);
       }
     }
   }

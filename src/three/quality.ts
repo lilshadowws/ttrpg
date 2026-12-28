@@ -11,6 +11,8 @@ export interface QualitySettings {
   level: QualityLevel;
   /** Highest device pixel ratio to draw at. */
   pixelRatio: number;
+  /** Most pixels in one picture, in millions. Keeps a 4K screen from asking four times the work. */
+  megapixels: number;
   /** Multisampling of the main picture. */
   samples: number;
   shadowMapSize: number;
@@ -27,6 +29,10 @@ export interface QualitySettings {
   reflectionScale: number;
   /** Contact shading in corners. */
   occlusion: boolean;
+  /** Looks around each point for it. Views with `rich` use it on medium as well. */
+  occlusionSamples: number;
+  /** Shadows that get softer with distance, in views with `rich`. */
+  softShadows: boolean;
   /** Multiplies how many blades of grass, pebbles and sparks are scattered. */
   density: number;
 }
@@ -35,6 +41,7 @@ export const QUALITY: Record<QualityLevel, QualitySettings> = {
   low: {
     level: 'low',
     pixelRatio: 1,
+    megapixels: 1.6,
     samples: 0,
     shadowMapSize: 1024,
     textureSize: 256,
@@ -45,11 +52,14 @@ export const QUALITY: Record<QualityLevel, QualitySettings> = {
     volumetricScale: 0.25,
     reflectionScale: 0,
     occlusion: false,
+    occlusionSamples: 0,
+    softShadows: false,
     density: 0.35,
   },
   medium: {
     level: 'medium',
     pixelRatio: 1.5,
+    megapixels: 2.6,
     samples: 2,
     shadowMapSize: 2048,
     textureSize: 512,
@@ -60,11 +70,14 @@ export const QUALITY: Record<QualityLevel, QualitySettings> = {
     volumetricScale: 0.35,
     reflectionScale: 0.35,
     occlusion: false,
+    occlusionSamples: 8,
+    softShadows: false,
     density: 0.65,
   },
   high: {
     level: 'high',
     pixelRatio: 2,
+    megapixels: 4.2,
     samples: 4,
     shadowMapSize: 2048,
     textureSize: 1024,
@@ -75,11 +88,14 @@ export const QUALITY: Record<QualityLevel, QualitySettings> = {
     volumetricScale: 0.5,
     reflectionScale: 0.6,
     occlusion: true,
+    occlusionSamples: 14,
+    softShadows: true,
     density: 1,
   },
   ultra: {
     level: 'ultra',
     pixelRatio: 2,
+    megapixels: 8.4,
     samples: 4,
     shadowMapSize: 4096,
     textureSize: 1024,
@@ -90,6 +106,8 @@ export const QUALITY: Record<QualityLevel, QualitySettings> = {
     volumetricScale: 0.5,
     reflectionScale: 1,
     occlusion: true,
+    occlusionSamples: 20,
+    softShadows: true,
     density: 1.4,
   },
 };

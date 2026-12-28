@@ -6,6 +6,7 @@ import { propDefOr } from '../model/catalog';
 import { terrainByCode, VOID } from '../model/terrain';
 import type { Board, Weather } from '../model/types';
 import type { BoardLook } from './look';
+import { shaftsFor, skyFor } from './skies';
 
 interface Air {
   kind: MoteKind;
@@ -88,8 +89,8 @@ export function lightFor(board: Board): Light {
   if (share.lava > 0.08) return { mood: 'volcano', key: 1, fill: 1, around: 1, exposure: 1.05 };
   if (share.snow > 0.35) return { mood: 'snow', key: 0.92, fill: 0.9, around: 0.9, exposure: 0.96 };
   const dull = weather === 'rain' || weather === 'storm' || weather === 'mist' ? 0.45 : 1;
-  if (share.green > 0.45 && trees / Math.max(1, board.ground.length) > 0.03) return { mood: 'forest', key: 0.92 * dull, fill: 1, around: 1, exposure: 1 };
-  return { mood: 'day', key: 0.92 * dull, fill: dull < 1 ? 1.1 : 0.95, around: dull < 1 ? 0.85 : 0.95, exposure: 1 };
+  if (share.green > 0.45 && trees / Math.max(1, board.ground.length) > 0.03) return { mood: 'forest', key: 0.92 * dull, fill: dull < 1 ? 1.25 : 1, around: dull < 1 ? 1.2 : 1, exposure: dull < 1 ? 1.08 : 1 };
+  return { mood: 'day', key: 0.92 * dull, fill: dull < 1 ? 1.1 : 0.95, around: dull < 1 ? 1.05 : 0.95, exposure: 1 };
 }
 
 export class Scenery {
@@ -101,6 +102,7 @@ export class Scenery {
   private next = 6;
   private light: Light = { mood: 'day', key: 1, fill: 1, around: 1, exposure: 1 };
   private strength = 1;
+  private board: Board | null = null;
   private readonly fogColor = new Color();
   private near = 1;
   private far = 1;
@@ -122,10 +124,11 @@ export class Scenery {
   set(board: Board) {
     const { ambience, width, depth } = board;
     const light = lightFor(board);
-    const key = [JSON.stringify(light), ambience.weather, width, depth].join('|');
+    const key = [JSON.stringify(light), JSON.stringify(ambience), width, depth].join('|');
     if (key === this.key) return;
     this.key = key;
     this.light = light;
+    this.board = board;
     this.look.uniforms.bdLift.value = ambience.time === 'underground' || ambience.time === 'night' ? 0.32 : 0.05;
     this.haze = HAZE[ambience.weather] ?? 1;
     this.storm = ambience.weather === 'storm';
@@ -152,6 +155,7 @@ export class Scenery {
   private apply() {
     const { stage, light } = this;
     stage.setMood(light.mood);
+    if (this.board) stage.setSky(skyFor(this.board, light.mood));
     stage.key.intensity *= light.key * this.strength;
     stage.fill.intensity *= light.fill * this.strength;
     stage.scene.environmentIntensity *= light.around * this.strength;
@@ -163,6 +167,22 @@ export class Scenery {
       this.far = fog.far;
     }
     this.base = stage.key.intensity;
+    this.shafts();
+  }
+
+  /** Sunlight that shows in the air between the trees, or in mist. The card spends its steps only near the ground. */
+  private shafts() {
+    const { stage, light, board } = this;
+    const shafts = board && shaftsFor(board, light.mood);
+    if (shafts) stage.addBeam(stage.key, { strength: (shafts.strength * this.strength) / Math.max(0.1, stage.volumetrics.strength), between: [this.floor, this.floor + shafts.top], settle: shafts.settle, forward: 0.5, haze: 0.8, distance: 400, open: true });
+    else stage.volumetrics.remove(stage.key);
+  }
+  private floor = 0;
+
+  /** How bright the day is, for things in the air that have no light of their own. */
+  get daylight(): number {
+    const { stage } = this;
+    return Math.min(1, 0.12 + stage.key.intensity * 0.17 + stage.fill.intensity * 0.12);
   }
 
   get mist(): Color {

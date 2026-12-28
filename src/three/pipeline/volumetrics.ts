@@ -38,6 +38,12 @@ export interface BeamOptions {
   haze?: number;
   /** How far a directional light is followed. Default 40 units. */
   distance?: number;
+  /** Directional lights: the air only shines between these heights. All steps are spent there, so few are enough. */
+  between?: [floor: number, top: number];
+  /** Directional lights: how fast the haze thins out above the floor, for mist that lies low. Default 0. */
+  settle?: number;
+  /** Directional lights: the air outside the shadow map counts as lit. Default false. */
+  open?: boolean;
 }
 
 type BeamLight = SpotLight | DirectionalLight;
@@ -62,9 +68,13 @@ float interleaved(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.067110
 
 const BEAM = /* glsl */ `
 ${COMMON}
+#ifndef RAW_DEPTH
 precision highp sampler2DShadow;
-uniform sampler3D tNoise;
 uniform sampler2DShadow tShadow;
+#else
+uniform sampler2D tShadow;
+#endif
+uniform sampler3D tNoise;
 uniform bool uHasShadow;
 uniform mat4 uShadowMatrix;
 uniform vec3 uPosition;
@@ -76,6 +86,9 @@ uniform float uRange;
 uniform float uForward;
 uniform float uHaze;
 uniform bool uSpot;
+uniform bool uOpen;
+uniform vec2 uBetween;
+uniform float uSettle;
 uniform int uSteps;
 
 bool coneSpan(vec3 o, vec3 d, inout float t0, inout float t1) {
@@ -106,8 +119,12 @@ float lit(vec3 p) {
   if (!uHasShadow) return 1.0;
   vec4 q = uShadowMatrix * vec4(p, 1.0);
   q.xyz /= q.w;
-  if (any(lessThan(q.xy, vec2(0.0))) || any(greaterThan(q.xy, vec2(1.0))) || q.z > 1.0) return uSpot ? 1.0 : 0.0;
+  if (any(lessThan(q.xy, vec2(0.0))) || any(greaterThan(q.xy, vec2(1.0))) || q.z > 1.0) return uSpot || uOpen ? 1.0 : 0.0;
+#ifdef RAW_DEPTH
+  return step(q.z - 0.0015, textureLod(tShadow, q.xy, 0.0).r);
+#else
   return texture(tShadow, vec3(q.xy, q.z - 0.0015));
+#endif
 }
 void main() {
   float depth = textureLod(tDepth, vUv, 0.0).r;
@@ -117,6 +134,13 @@ void main() {
   vec3 dir = way / reach;
   float t0 = 0.05, t1 = min(reach, uSpot ? 1e4 : uRange);
   if (uSpot && !coneSpan(uEye, dir, t0, t1)) discard;
+  if (!uSpot && uBetween.y > uBetween.x) {
+    float a = (uBetween.x - uEye.y) / dir.y, b = (uBetween.y - uEye.y) / dir.y;
+    if (abs(dir.y) > 1e-4) { t0 = max(t0, min(a, b)); t1 = min(t1, max(a, b)); }
+    else if (uEye.y > uBetween.y || uEye.y < uBetween.x) discard;
+    /* Along the ground the way never ends. The light of the far part is the haze of the scene already. */
+    t1 = min(t1, max(t0, 0.0) + 26.0);
+  }
   if (t0 >= t1) discard;
   float stepSize = (t1 - t0) / float(uSteps);
   float t = t0 + stepSize * interleaved(gl_FragCoord.xy);
@@ -132,6 +156,7 @@ void main() {
         float window = clamp(1.0 - pow(dist / uRange, 4.0), 0.0, 1.0);
         amount *= window * window / (1.0 + dist * dist * 0.035);
       }
+      if (uSettle > 0.0) amount *= exp(-max(p.y - uBetween.x, 0.0) * uSettle);
       if (uHaze > 0.0) {
         float n = textureLod(tNoise, p * 0.09 + vec3(uTime * 0.012, -uTime * 0.018, uTime * 0.008), 0.0).r * 0.65
           + textureLod(tNoise, p * 0.27 + vec3(-uTime * 0.02, -uTime * 0.03, 0.0), 0.0).r * 0.35;
@@ -194,7 +219,7 @@ void main() {
     sum += textureLod(tInput, uv, 0.0) * w;
     total += w;
   }
-  color = sum / max(total, 1e-4);
+  color = vec4(sum.rgb / max(total, 1e-4), here);
 }
 `;
 
@@ -269,10 +294,15 @@ export class Volumetrics {
       uForward: { value: 0.4 },
       uHaze: { value: 0.5 },
       uSpot: { value: true },
+      uOpen: { value: false },
+      uBetween: { value: new Vector2() },
+      uSettle: { value: 0 },
       uSteps: { value: 32 },
     },
     ADD,
   );
+  /** The same for shadow maps that are read as plain depth, as soft shadows need them. */
+  private raw = new ScreenPass(BEAM, this.beam.uniforms, { ...ADD, defines: { RAW_DEPTH: 1 } });
   private glow = new ScreenPass(
     GLOW,
     {
@@ -292,7 +322,7 @@ export class Volumetrics {
 
   /** Gives a spot or directional light a visible beam. The light should cast shadows. */
   addBeam(light: BeamLight, options: BeamOptions = {}) {
-    this.beams.set(light, { strength: 1, forward: 0.45, haze: 0.5, distance: 40, ...options });
+    this.beams.set(light, { strength: 1, forward: 0.45, haze: 0.5, distance: 40, between: [0, 0], settle: 0, open: false, ...options });
   }
 
   /** Gives a torch, candle or spell a round glow in the air. */
@@ -361,12 +391,15 @@ export class Volumetrics {
       u.uRange.value = spot ? light.distance || 40 : options.distance;
       u.uForward.value = options.forward;
       u.uHaze.value = options.haze;
+      u.uOpen.value = options.open;
+      u.uBetween.value.set(...options.between);
+      u.uSettle.value = options.settle;
       const map = light.castShadow ? light.shadow.map?.depthTexture : null;
       u.uHasShadow.value = Boolean(map);
       u.tShadow.value = map ?? null;
       u.uShadowMatrix.value.copy(light.shadow.matrix);
       if (!map) continue; // The first frame has no shadow map yet.
-      this.beam.render(renderer, target);
+      (map.compareFunction === null ? this.raw : this.beam).render(renderer, target);
     }
 
     const spots = this.glow.uniforms.uSpots.value;
@@ -405,6 +438,7 @@ export class Volumetrics {
     this.spare?.dispose();
     this.noise?.dispose();
     this.beam.dispose();
+    this.raw.dispose();
     this.glow.dispose();
     this.blur.dispose();
   }

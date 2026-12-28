@@ -432,6 +432,29 @@ if ( vGdWet > 0.0 && gdIsTop ) {
   gd.color += gd.color * web * 0.85 * smoothstep( 0.0, 0.12, vGdWet ) * ( 1.0 - smoothstep( 0.25, 0.9, vGdWet ) );
 }
 gd.color *= mix( vec3( 1.0 ), vec3( 0.5, 0.78, 0.86 ), smoothstep( 0.05, 0.8, vGdWet ) );
+if ( bdWet > 0.0 ) {
+  /* Rain: everything gets smoother, and water stands in the hollows with rings in it. */
+  gd.rough = mix( gd.rough, gd.rough * 0.62, bdWet );
+  if ( gdIsTop && vGdWet <= 0.0 && gdN.y > 0.93 ) {
+    float hollow = bdNoise( vBdPos.xz * 0.62 + 31.0 ) * 0.62 + bdNoise( vBdPos.xz * 2.3 ) * 0.26 + ( 1.0 - gd.ao ) * 0.3 + 0.05;
+    float pool = bdWet * smoothstep( 0.55, 0.64, hollow );
+    if ( pool > 0.0 ) {
+      vec2 bend = vec2( 0.0 );
+      for ( int i = 0; i < 2; i ++ ) {
+        vec2 q = vBdPos.xz * ( 3.1 + float( i ) * 1.6 ) + float( i ) * 5.7;
+        vec2 id = floor( q );
+        float beat = bdTime * 1.1 + bdHash( id + float( i ) ) * 7.0;
+        vec2 m = fract( q ) - 0.5 - ( vec2( bdHash( id + floor( beat ) ), bdHash( id + 9.0 + floor( beat ) ) ) - 0.5 ) * 0.4;
+        beat = fract( beat );
+        float r = length( m );
+        bend += m / max( r, 0.01 ) * sin( ( r - beat * 0.45 ) * 42.0 ) * smoothstep( 0.09, 0.0, abs( r - beat * 0.45 ) ) * ( 1.0 - beat ) * 0.35;
+      }
+      gd.color *= 1.0 - pool * 0.5;
+      gd.rough = mix( gd.rough, 0.05, pool );
+      gd.normal = normalize( mix( gd.normal, vec3( bend.x, 1.0, bend.y ), pool ) );
+    }
+  }
+}
 if ( gdIsTop ) mkAll( vBdPos.xz, gd.color, gdLight, gd.rough );
 diffuseColor = vec4( gd.color, 1.0 );
 `;
@@ -664,7 +687,9 @@ export class Ground {
   private buildChunk(cx: number, cz: number) {
     const key = `${cx},${cz}`;
     const old = this.chunks.get(key);
-    const geometry = chunkGeometry(this.board, this.field, cx, cz, this.fine);
+    // Very large boards are looked at from farther away, so their ground can do with fewer triangles.
+    const fine = this.board.ground.length > 2500 ? Math.min(4, this.fine) : this.fine;
+    const geometry = chunkGeometry(this.board, this.field, cx, cz, fine);
     if (!geometry) {
       if (old) {
         old.geometry.dispose();

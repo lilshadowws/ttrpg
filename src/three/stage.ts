@@ -1,4 +1,5 @@
 import {
+  BasicShadowMap,
   Color,
   DepthTexture,
   DirectionalLight,
@@ -38,7 +39,10 @@ import {
   type QualityChoice,
   type QualitySettings,
 } from './quality';
+import { GpuClock, judge, Pacer } from './pace';
 import { PlanarReflection, type ReflectionOptions } from './reflections';
+import { Sky, type SkyLook } from './sky';
+import { installSoftShadows } from './softShadows';
 import { onSurfaceReady } from './surfaces/bake';
 
 export interface StageOptions {
@@ -57,6 +61,12 @@ export interface StageOptions {
   far?: number;
   /** Draws only after invalidate(), for still pictures. Default false. */
   onDemand?: boolean;
+  /**
+   * For a large view that stays open for hours, such as the board: soft shadows and contact shading from medium
+   * quality on, and care for the graphics card. It draws no more often than needed, renews shadows less often than
+   * the picture, and slows down while nobody touches anything. Default false.
+   */
+  rich?: boolean;
 }
 
 type FrameHandler = (delta: number, time: number) => void;
@@ -107,6 +117,13 @@ export class Stage {
   private running = false;
   private dirty = true;
   private visible = true;
+  private sky: Sky | null = null;
+  private readonly clock: GpuClock;
+  private readonly pacer = new Pacer();
+  private shadowDue = 0;
+  /** Size of the picture compared to what the quality allows. Goes down while the card has too much to do. */
+  private scale = 1;
+  private tooLarge = 1.1;
   private slow = 0;
   private counted = 0;
   private pixelRatio = 1;
@@ -127,10 +144,19 @@ export class Stage {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
+    this.clock = new GpuClock(this.renderer.getContext() as WebGL2RenderingContext);
     this.camera = new PerspectiveCamera(options.fov ?? 38, 1, options.near ?? 0.1, options.far ?? 200);
     this.camera.position.set(6, 6, 9);
     this.camera.lookAt(0, 0, 0);
     this.quality = this.chooseQuality();
+    this.chooseShadows();
+    if (options.rich) {
+      const wake = () => this.wake();
+      for (const name of ['pointerdown', 'pointermove', 'wheel', 'keydown'] as const) {
+        window.addEventListener(name, wake, { passive: true });
+        this.cleanups.push(() => window.removeEventListener(name, wake));
+      }
+    }
     this.canvas.addEventListener('webglcontextlost', this.onLost);
     this.cleanups.push(
       () => this.canvas.removeEventListener('webglcontextlost', this.onLost),
@@ -150,10 +176,33 @@ export class Stage {
   setQuality(choice: QualityChoice) {
     this.quality = this.chooseQuality(this.options.quality ?? choice);
     this.slow = this.counted = 0;
+    this.scale = 1;
+    this.tooLarge = 1.1;
     this.applyQuality();
   }
 
+  /** Something moved or was touched: a calm view draws at full pace again. */
+  wake() {
+    this.pacer.wake();
+  }
+
+  /** How long the graphics card needs for one picture in milliseconds, if the browser tells, and what it draws. */
+  get effort(): { gpu: number | null; level: QualitySettings['level']; scale: number; pixels: number } {
+    return { gpu: this.clock.ms, level: this.quality.level, scale: this.scale, pixels: (this.main?.width ?? 0) * (this.main?.height ?? 0) };
+  }
+
+  private get soft() {
+    return this.options.rich === true && this.quality.softShadows;
+  }
+
+  private chooseShadows() {
+    if (this.soft) installSoftShadows();
+    this.renderer.shadowMap.type = this.soft ? BasicShadowMap : PCFShadowMap;
+    this.shadowDue = 0;
+  }
+
   private applyQuality() {
+    this.chooseShadows();
     const size = this.quality.shadowMapSize;
     this.scene.traverse((object) => {
       const light = object as DirectionalLight;
@@ -165,8 +214,18 @@ export class Stage {
         light.shadow.map = null;
       }
     });
+    this.softness();
+    this.clock.reset();
     this.resize(this.width, this.height);
   }
+
+  /** Soft shadows need to know how wide the light spreads: the size of the sun, in the scale of the shadow map. */
+  private softness() {
+    const { shadow } = this.key;
+    const { camera } = shadow;
+    shadow.radius = this.soft ? Math.min(0.95, (this.spread * 0.014 * (camera.far - camera.near)) / (camera.right - camera.left)) : this.spread;
+  }
+  private spread = 3;
 
   private addLights() {
     const area = this.options.shadowArea ?? 12;
@@ -189,7 +248,8 @@ export class Stage {
     this.key.color.set(m.key.color);
     this.key.intensity = m.key.intensity;
     this.key.position.set(...m.key.from).normalize().multiplyScalar((this.options.shadowArea ?? 12) * 2.2).add(this.key.target.position);
-    this.key.shadow.radius = m.key.softness;
+    this.spread = m.key.softness;
+    this.softness();
     this.fill.color.set(m.fill.sky);
     this.fill.groundColor.set(m.fill.ground);
     this.fill.intensity = m.fill.intensity;
@@ -199,6 +259,21 @@ export class Stage {
     if (background === undefined || background === 'mood') this.scene.background = new Color(m.fog?.color ?? m.sky[1]);
     else if (background !== 'transparent') this.scene.background = new Color(background);
     this.setGrade(m.grade);
+  }
+
+  /**
+   * Puts a sky behind the scene and lets it light everything, in place of the mood's plain surroundings. Call it after
+   * `setMood`, which brings the plain ones back. Null takes the sky away.
+   */
+  setSky(look: SkyLook | null) {
+    if (!look) {
+      this.sky?.dispose();
+      this.sky = null;
+      return;
+    }
+    if (!this.sky) this.scene.add((this.sky = new Sky()).mesh);
+    this.scene.environment = this.sky.set(this.renderer, look);
+    this.invalidate();
   }
 
   /** Moves the area that the key light shades, for example to where the camera looks. */
@@ -256,7 +331,8 @@ export class Stage {
   resize(width: number, height: number) {
     this.width = Math.max(1, Math.floor(width));
     this.height = Math.max(1, Math.floor(height));
-    this.pixelRatio = Math.min(globalThis.devicePixelRatio || 1, this.quality.pixelRatio);
+    const most = Math.sqrt((this.quality.megapixels * 1e6) / (this.width * this.height));
+    this.pixelRatio = Math.min(globalThis.devicePixelRatio || 1, this.quality.pixelRatio, Math.max(0.5, most)) * this.scale;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;
@@ -280,7 +356,8 @@ export class Stage {
     });
     this.bloom.setSize(w, h, this.quality.bloom ? this.quality.bloomLevels : 0);
     this.volumetrics.setSize(w, h, this.quality.volumetricSteps > 0 ? this.quality.volumetricScale : 0);
-    this.occlusion.setSize(w, h, this.quality.occlusion);
+    this.occlusion.samples = this.quality.occlusionSamples || 14;
+    this.occlusion.setSize(w, h, this.quality.occlusion || (this.options.rich === true && this.quality.occlusionSamples > 0));
     for (const reflection of this.reflections) reflection.setSize(w, h, this.quality.reflectionScale);
   }
 
@@ -293,7 +370,13 @@ export class Stage {
     scene.updateMatrixWorld();
     camera.updateMatrixWorld();
     // Shadows are worked out once per frame and shared by the mirror and the main picture.
-    renderer.shadowMap.needsUpdate = true;
+    // A rich view renews them 30 times a second at most: they are half of its triangles.
+    if (this.shadowDue <= this.time || !this.options.rich) {
+      renderer.shadowMap.needsUpdate = true;
+      this.shadowDue = this.time + (this.pacer.isCalm() ? 0.06 : 0.03);
+      this.softness();
+    }
+    this.sky?.update(this.time);
     for (const reflection of this.reflections) reflection.render(renderer, scene, camera);
     renderer.setRenderTarget(main);
     renderer.clear();
@@ -307,6 +390,9 @@ export class Stage {
       bloom: glow,
       bloomStrength: this.bloomStrength * this.bloom.gain * 1.6,
       volume,
+      depth,
+      near: camera.near,
+      far: camera.far,
       occlusion,
       occlusionStrength: this.occlusion.strength,
       time: this.time,
@@ -323,8 +409,8 @@ export class Stage {
     this.timer.update();
     const loop = (now: number) => {
       this.frame = requestAnimationFrame(loop);
+      if (!this.visible || (this.options.rich && !this.pacer.due(now))) return;
       this.timer.update(now);
-      if (!this.visible) return;
       const real = this.timer.getDelta();
       // The first picture can carry a time from before the start, so the step may never run backwards.
       const delta = Math.min(Math.max(real, 0), 0.1);
@@ -332,7 +418,9 @@ export class Stage {
       if (this.options.onDemand && !this.dirty) return;
       this.dirty = false;
       for (const handler of [...this.handlers]) handler(delta, this.time);
+      this.clock.begin();
       this.render();
+      this.clock.end();
       this.watchSpeed(real);
     };
     this.frame = requestAnimationFrame(loop);
@@ -349,7 +437,10 @@ export class Stage {
     if (visible) this.invalidate();
   }
 
-  /** With automatic quality: steps down when frames take too long for a while. */
+  /**
+   * With automatic quality: when pictures take too long, or the card has little time left, the picture first gets a
+   * little coarser, and then the level steps down. It gets finer again when there is room.
+   */
   private watchSpeed(seconds: number) {
     if ((this.options.quality ?? getQualityChoice()) !== 'auto' || this.options.onDemand) return;
     // The first second is spent on compiling shaders and says nothing about the speed.
@@ -357,12 +448,19 @@ export class Stage {
     this.counted++;
     this.slow += seconds;
     if (this.counted < 90) return;
-    const average = this.slow / this.counted;
+    const verdict = judge(this.clock.ms, (this.slow / this.counted) * 1000, this.options.rich === true && this.pacer.isCalm());
     this.counted = this.slow = 0;
-    if (average > 0.03 && this.quality.level !== 'low') {
-      this.quality = QUALITY[lowerQuality(this.quality.level)];
-      this.applyQuality();
-    }
+    if (verdict === 'smaller') {
+      this.tooLarge = this.scale;
+      if (this.scale > 0.75) this.scale *= 0.86;
+      else if (this.quality.level !== 'low') {
+        this.quality = QUALITY[lowerQuality(this.quality.level)];
+        this.scale = 1;
+        this.tooLarge = 1.1;
+      } else return;
+    } else if (verdict === 'larger' && this.scale < 1 && this.scale / 0.86 < this.tooLarge * 0.99) this.scale = Math.min(1, this.scale / 0.86);
+    else return;
+    this.applyQuality();
   }
 
   /** A picture of the view, for portraits, tokens and thumbnails. */
@@ -376,6 +474,7 @@ export class Stage {
       if (options.transparent) {
         this.scene.background = null;
         this.scene.fog = null;
+        if (this.sky) this.sky.mesh.visible = false;
       }
       this.resize(options.width / this.pixelRatio, options.height / this.pixelRatio);
       this.render();
@@ -389,6 +488,7 @@ export class Stage {
     } finally {
       this.scene.background = background;
       this.scene.fog = fog;
+      if (this.sky) this.sky.mesh.visible = true;
       if (ratio) this.resize(width, height);
       if (wasRunning) this.start();
     }
@@ -410,6 +510,8 @@ export class Stage {
     this.reflections.clear();
     this.handlers.clear();
     for (const environment of this.environments.values()) environment.dispose();
+    this.sky?.dispose();
+    this.clock.dispose();
     this.main?.depthTexture?.dispose();
     this.main?.dispose();
     this.key.shadow.map?.depthTexture?.dispose();

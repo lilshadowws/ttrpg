@@ -123,14 +123,36 @@ const SNOW = `$&
 const LAMPS = `$&
 reflectedLight.directDiffuse += bdLamp( vBdPos, normalize( vBdNormal ) ) * material.diffuseContribution * RECIPROCAL_PI;`;
 
+/**
+ * Thin things let light through: a leaf against the sun is brighter than one lit from the front, a candle shines through
+ * its own wax. Light that arrives on the far side comes out on this one, in the colour of the thing.
+ */
+const THIN = `$&
+{
+  float thMost = max( material.diffuseContribution.r, max( material.diffuseContribution.g, material.diffuseContribution.b ) );
+  vec3 thTint = material.diffuseContribution * ( 0.5 + material.diffuseContribution / max( thMost, 0.001 ) );
+  #if NUM_DIR_LIGHTS > 0
+    /* directLight still holds the sun, with its shadow. A crown of leaves shades itself, so part of it always gets through. */
+    vec3 thSun = mix( directionalLights[ 0 ].color, directLight.color, 0.72 );
+    vec3 thWay = directionalLights[ 0 ].direction;
+    float thThrough = pow( saturate( - dot( geometryViewDir, thWay ) * 0.9 + 0.1 ), 3.0 ) * 1.6 + saturate( - dot( normal, thWay ) ) * 0.55;
+    reflectedLight.directDiffuse += thSun * thThrough * bdThin * thTint * RECIPROCAL_PI;
+  #endif
+  reflectedLight.directDiffuse += bdLamp( vBdPos, - normalize( vBdNormal ) ) * 0.55 * bdThin * thTint * RECIPROCAL_PI;
+}`;
+
+/** How much light each material lets through, 0 to 1. */
+const THINNESS: Partial<Record<PropMaterial, number>> = { leaf: 0.8, blade: 0.8, cloth: 0.35, sailcloth: 0.5, paper: 0.5, thatch: 0.25, ice: 0.6, snow: 0.3, crystal: 0.5, slime: 0.7, skin: 0.35, bone: 0.12 };
+
 const VEIL = 'outgoingLight = bdUnder( outgoingLight, vBdPos, normalize( vBdNormal ) );\n$&';
 
 /** Walls between the camera and what it looks at sink, so that the rooms behind them stay visible. */
 const SINK: [string, string][] = [
-  ['#include <common>', '$&\nuniform vec4 bdFocus;\nuniform vec2 bdAhead;\nuniform float bdCut;'],
+  ['#include <common>', '$&\nuniform vec4 bdFocus;\nuniform vec2 bdAhead;\nuniform float bdCut;\nvarying float vBdSunk;'],
   [
     '#include <begin_vertex>',
     `$&
+    vBdSunk = 0.0;
     #ifdef USE_INSTANCING
     {
       vec3 sinkAt = instanceMatrix[3].xyz;
@@ -141,10 +163,17 @@ const SINK: [string, string][] = [
         * ( 1.0 - smoothstep( bdFocus.w * 0.8, bdFocus.w, sinkSide ) );
       float sinkTall = length( instanceMatrix[1].xyz );
       float sinkTop = min( bdCut, mix( 50.0, 0.42, sink ) ) / sinkTall;
+      vBdSunk = step( sinkTop, transformed.y );
       transformed.y = min( transformed.y, sinkTop );
     }
     #endif`,
   ],
+];
+
+/** Beams and plaster of a sunk wall end at the same height. One plain colour there keeps them from flickering through each other. */
+const CUT: [string, string][] = [
+  ['#include <common>', '$&\nvarying float vBdSunk;'],
+  ['#include <color_fragment>', '$&\nif ( vBdSunk > 0.999 ) diffuseColor.rgb = vec3( 0.075, 0.06, 0.05 );'],
 ];
 
 const wrapped = new WeakSet<Material>();
@@ -191,6 +220,8 @@ export class BoardLook {
     let material = this.materials.get(key);
     if (!material) {
       material = this.adopt(cloneWithPatches(propMaterial(name, wall ? 'world' : 'triplanar')), wall);
+      const thin = THINNESS[name];
+      if (thin) this.thin(material, thin);
       this.materials.set(key, material);
     }
     return material;
@@ -204,8 +235,20 @@ export class BoardLook {
       ['#include <lights_fragment_end>', LAMPS],
       ['#include <opaque_fragment>', VEIL],
     ];
-    if (sinks) patchMaterial(material, { id: 'sink', uniforms: this.uniforms, vertex: SINK });
+    if (sinks) patchMaterial(material, { id: 'sink', uniforms: this.uniforms, vertex: SINK, fragment: CUT });
     return patchMaterial(material, { id: 'board', uniforms: this.uniforms, vertex: VERTEX, fragment });
+  }
+
+  /** Lets light through a material that this look has adopted. */
+  thin<M extends Material>(material: M, amount: number): M {
+    return patchMaterial(material, {
+      id: 'thin',
+      uniforms: { bdThin: { value: amount } },
+      fragment: [
+        ['#include <common>', '$&\nuniform float bdThin;'],
+        ['#include <lights_fragment_end>', THIN],
+      ],
+    });
   }
 
   /** Lights a figure like the rest of the board. Its own shader changes stay. */

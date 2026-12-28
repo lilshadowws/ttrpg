@@ -10,6 +10,7 @@ import { terrainByCode, type TerrainDef } from '../model/terrain';
 import type { Board } from '../model/types';
 import type { HeightField } from './field';
 import type { BoardLook } from './look';
+import { regionOf } from './propLayer';
 
 interface Sprout {
   /** Copies in each cell. */
@@ -175,7 +176,7 @@ export class Growth {
     this.look = look;
     this.density = density;
     this.group.name = 'growth';
-    this.tuftMaterial = look.adopt(swaying(new MeshStandardMaterial({ roughness: 0.85, vertexColors: true, side: DoubleSide }), 1.4));
+    this.tuftMaterial = look.thin(look.adopt(swaying(new MeshStandardMaterial({ roughness: 0.85, vertexColors: true, side: DoubleSide }), 1.4)), 0.55);
   }
 
   /** Grows everything again when the ground or the big props changed. */
@@ -228,7 +229,7 @@ export class Growth {
           if (level > -Infinity && scatter !== 'reeds' && scatter !== 'shells') continue;
           if (level > -Infinity && level - y > 0.34) continue;
           const version = Math.floor(hash2(cell, i, which * 13 + 3) * (sprout.versions ?? 1));
-          const id = `${scatter}${which}|${version}`;
+          const id = `${scatter}${which}|${version}${regionOf(field, x, z)}`;
           let list = places.get(id);
           if (!list) places.set(id, (list = { sprout, version, at: [] }));
           list.at.push(x, y, z, hash2(cell, i, which * 13 + 4), hash2(cell, i, which * 13 + 5), hash2(cell, i, which * 13 + 6));
@@ -243,7 +244,7 @@ export class Growth {
     const parts: { geometry: BufferGeometry; material: MeshStandardMaterial; kind: PropMaterial | 'tuft' }[] =
       sprout.shape === 'tuft'
         ? [{ geometry: grassTuft(), material: this.tuftMaterial, kind: 'tuft' }]
-        : modelOf(`growth|${id}`, version * 19 + 3, sprout.shape).parts.map((part) => ({ geometry: part.geometry, material: this.look.part(part.material), kind: part.material }));
+        : modelOf(`growth|${id.split('@')[0]}`, version * 19 + 3, sprout.shape).parts.map((part) => ({ geometry: part.geometry, material: this.look.part(part.material), kind: part.material }));
     const matrix = new Matrix4();
     const color = new Color();
     const other = new Color();

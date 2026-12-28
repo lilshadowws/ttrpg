@@ -14,6 +14,13 @@ interface Crowd {
   movers: { group: Group; kind: Model['moving'][number]['kind']; axis: 'x' | 'y' | 'z'; speed: number; phase: number; rest: Matrix4 }[];
 }
 
+/** On large boards, copies are drawn in groups by region, so that those out of sight and out of the shadow's reach cost nothing. */
+const REGION = 28;
+const LARGE = 1800;
+export function regionOf(field: Pick<HeightField, 'width' | 'depth'>, x: number, z: number): string {
+  return field.width * field.depth > LARGE ? `@${Math.floor(x / REGION)},${Math.floor(z / REGION)}` : '';
+}
+
 const UP = new Vector3(0, 1, 0);
 
 /** Height of a prop's foot. Long ones, such as bridges, rest on both of their ends. */
@@ -69,7 +76,8 @@ export class PropLayer {
       const foot = propFoot(field, prop);
       this.feet.set(id, foot);
       const state = prop.state ?? propDefOr(prop.kind).states?.[0];
-      const { key, model } = propModel(prop.kind, prop.seed, state);
+      const { key: name, model } = propModel(prop.kind, prop.seed, state);
+      const key = name + regionOf(field, prop.x, prop.z);
       let heap = heaps.get(key);
       if (!heap) heaps.set(key, (heap = { model, at: [] }));
       const matrix = propMatrix(prop, foot);

@@ -10,6 +10,8 @@ uniform sampler2D tScene;
 uniform sampler2D tBloom;
 uniform sampler2D tVolume;
 uniform sampler2D tOcclusion;
+uniform sampler2D tDepth;
+uniform vec2 uNearFar;
 uniform vec2 uResolution;
 uniform float uBloom;
 uniform float uVolume;
@@ -56,11 +58,25 @@ vec3 toSrgb(vec3 c) {
   c = clamp(c, 0.0, 1.0);
   return mix(pow(c, vec3(1.0 / 2.4)) * 1.055 - 0.055, c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308))));
 }
-/* Volumetric light is drawn small. Four soft samples hide its pixels. */
+/* Volumetric light is drawn small, with its distance in alpha. Samples at another distance count little, so that the
+   air behind a branch does not spill over its edge. */
 vec4 softVolume(vec2 uv) {
-  vec2 t = 0.75 / vec2(textureSize(tVolume, 0));
-  return 0.25 * (texture(tVolume, uv + t * vec2(-1, -1)) + texture(tVolume, uv + t * vec2(1, -1))
-    + texture(tVolume, uv + t * vec2(-1, 1)) + texture(tVolume, uv + t * vec2(1, 1)));
+  vec2 size = vec2(textureSize(tVolume, 0));
+  float d = textureLod(tDepth, uv, 0.0).r;
+  float here = uNearFar.x * uNearFar.y / (uNearFar.y - d * (uNearFar.y - uNearFar.x));
+  vec2 p = uv * size - 0.5;
+  vec2 b = floor(p), f = p - b;
+  vec4 sum = vec4(0.0);
+  float total = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec2 o = vec2(i & 1, i >> 1);
+    vec4 v = texelFetch(tVolume, ivec2(clamp(b + o, vec2(0.0), size - 1.0)), 0);
+    vec2 near = mix(1.0 - f, f, o);
+    float w = near.x * near.y / (0.02 + abs(v.a - here) / here) + 1e-5;
+    sum += v * w;
+    total += w;
+  }
+  return sum / total;
 }
 vec4 sceneAt(vec2 uv) {
   vec4 c = texture(tScene, uv);
@@ -119,6 +135,8 @@ export class FinalPass {
     tBloom: { value: null as Texture | null },
     tVolume: { value: null as Texture | null },
     tOcclusion: { value: null as Texture | null },
+    tDepth: { value: null as Texture | null },
+    uNearFar: { value: new Vector2(0.1, 100) },
     uResolution: { value: new Vector2(1, 1) },
     uBloom: { value: 0 },
     uVolume: { value: 0 },
@@ -167,6 +185,9 @@ export class FinalPass {
       bloom: Texture | null;
       bloomStrength: number;
       volume: Texture | null;
+      depth: Texture;
+      near: number;
+      far: number;
       occlusion: Texture | null;
       occlusionStrength: number;
       time: number;
@@ -182,6 +203,8 @@ export class FinalPass {
     u.uBloom.value = input.bloom ? input.bloomStrength : 0;
     u.tVolume.value = input.volume;
     u.uVolume.value = input.volume ? 1 : 0;
+    u.tDepth.value = input.depth;
+    u.uNearFar.value.set(input.near, input.far);
     u.tOcclusion.value = input.occlusion;
     u.uOcclusion.value = input.occlusion ? input.occlusionStrength : 0;
     u.uTime.value = input.time;

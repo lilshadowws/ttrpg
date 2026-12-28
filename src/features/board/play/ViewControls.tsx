@@ -2,16 +2,25 @@ import { Box, Clapperboard, Eye, Map as MapIcon, Maximize, Minus, Plus } from 'l
 import { useEffect, useState } from 'react';
 import { usePref } from '@/core/storage';
 import { useShortcut } from '@/core/shortcuts';
+import { QUALITY_PREF, type QualityChoice } from '@/three/quality';
 import { IconButton, Menu } from '@/ui';
 import type { BoardView, WallMode } from '../engine/view';
 import { Float } from './parts';
 import { setBoardUi, useBoardUi } from './ui';
+
+const GRAPHICS: readonly { value: QualityChoice; label: string; hint: string }[] = [
+  { value: 'auto', label: 'Graphics: automatic', hint: 'As beautiful as your graphics card does with ease' },
+  { value: 'low', label: 'Graphics: light', hint: 'Cool and quiet, for a laptop on battery' },
+  { value: 'high', label: 'Graphics: beautiful', hint: 'Soft shadows and light in the air' },
+  { value: 'ultra', label: 'Graphics: everything', hint: 'For a strong graphics card' },
+];
 
 /** Zoom, the map view from above, and what is written on the board. Right edge, above the dice button. */
 export function ViewControls({ view, gridColor }: { view: BoardView; gridColor?: string }) {
   const [flat, setFlat] = useState(false);
   const [grid, setGrid] = usePref<'soft' | 'strong' | 'off'>('board.grid', 'soft');
   const [walls, setWalls] = usePref<WallMode>('board.walls', 'auto');
+  const [quality, setQuality] = usePref<QualityChoice>(QUALITY_PREF, 'auto');
   const { names, follow } = useBoardUi();
 
   useEffect(() => view.rig.setFlat(flat), [view, flat]);
@@ -45,6 +54,8 @@ export function ViewControls({ view, gridColor }: { view: BoardView; gridColor?:
           { label: 'Walls sink when in the way', checked: walls === 'auto', onSelect: () => setWalls(walls === 'auto' ? 'full' : 'auto') },
           { label: 'Low walls everywhere', checked: walls === 'low', onSelect: () => setWalls(walls === 'low' ? 'auto' : 'low') },
           { label: 'Camera follows the turns', checked: follow, onSelect: () => setBoardUi({ follow: !follow }) },
+          'line',
+          ...GRAPHICS.map(({ value, label, hint }) => ({ label, hint, checked: quality === value, onSelect: () => setQuality(value) })),
           'line',
           { label: 'Cinema', icon: Clapperboard, hint: 'Only the picture, for a screenshot or a big moment', onSelect: () => setBoardUi({ cinema: true }) },
         ]}

@@ -1,4 +1,5 @@
 export { Stage, type StageOptions } from './stage';
+export type { SkyLook } from './sky';
 export { StageView, type StageViewProps } from './StageView';
 export { FigureView, type FigureViewProps } from './FigureView';
 export { MOODS, mood, moodForGame, type Mood, type MoodName } from './moods';

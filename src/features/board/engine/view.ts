@@ -11,6 +11,7 @@ import type { Board, AreaEffect, EdgeKey, Id, Point, Prop, Scene, Zone } from '.
 import { edgeKey, nearestEdge, parseEdge, type Edge } from '../model/grid';
 import { lightsOf, sightGridOf, type PlacedLight } from '../model/sight';
 import { terrainByCode, terrainCode, VOID } from '../model/terrain';
+import { Air } from './air';
 import { Blanket } from './blanket';
 import { CameraRig } from './camera';
 import { Effects } from './effects';
@@ -85,6 +86,7 @@ export class BoardView {
   private readonly surroundings: Surroundings;
   private readonly flames = new Flames();
   private readonly blanket: Blanket;
+  private readonly air: Air;
   private readonly root = new Group();
   private readonly lampGroup = new Group();
   private readonly lamps: PointLight[] = [];
@@ -119,8 +121,11 @@ export class BoardView {
     this.props = new PropLayer(this.look);
     this.liquids = new Liquids(stage, this.look, this.marks, stage.quality.level === 'low' ? 2 : 4);
     this.growth = new Growth(this.look, stage.quality.density);
+    // Grass is too small to miss in the water, and there is a lot of it.
+    this.liquids.unmirrored.push(this.growth.group);
     this.surroundings = new Surroundings(stage);
     this.blanket = new Blanket(stage.quality.level === 'low' ? 2 : 5);
+    this.air = new Air(stage.quality.density);
     this.root.name = 'board';
     this.root.add(
       this.surroundings.group,
@@ -129,6 +134,7 @@ export class BoardView {
       this.props.group,
       this.growth.group,
       this.flames.mesh,
+      this.air.points,
       this.figures.group,
       this.effects.group,
       this.overlay.group,
@@ -164,6 +170,7 @@ export class BoardView {
 
   /** Shows a picture. A picture of another scene appears at once; changes to the same one are animated. */
   show(picture: Picture) {
+    this.stage.wake();
     const before = this.picture;
     const { scene } = picture;
     const fresh = !before || before.scene.id !== scene.id;
@@ -216,12 +223,14 @@ export class BoardView {
       this.mirrorFloor(polished);
       this.surroundings.set(board, field, board.ambience.table, !wet && polished === null);
       this.scenery.set(board);
+      this.air.daylight = this.scenery.daylight;
       this.blanket.tint(this.scenery.mist.clone().multiplyScalar(0.35), this.scenery.mist.clone().lerp(PALE, 0.22));
     }
     if (!old || old.grid !== board.grid) {
       const { grid } = board;
       this.marks.uniforms.mkGrid.value = grid.kind === 'none' || !grid.visible ? 0 : grid.kind === 'hex' ? 2 : 1;
     }
+    if (terrain || old.ambience !== board.ambience) this.air.setBoard(board, field);
     if (terrain || old.zones !== board.zones) this.zones(board);
     this.picturesque(board);
     return true;
@@ -466,6 +475,7 @@ export class BoardView {
     this.walls.update(delta);
     this.props.update(time);
     this.flames.update(time);
+    this.air.update(time);
     this.surroundings.update(time);
     this.figures.flat = rig.isFlat;
     this.figures.yaw = rig.now.yaw;
@@ -523,6 +533,7 @@ export class BoardView {
       if (at) all.push({ x: at.x + 0.3 * token.size, y: at.y, z: at.z, size: 0.11, color: token.light.color });
     }
     this.flames.set(all);
+    this.air.setFires(this.props.flames);
     const { focus } = this.rig;
     const near = [...all].sort((a, b) => Math.hypot(a.x - focus.x, a.z - focus.z) - Math.hypot(b.x - focus.x, b.z - focus.z));
     this.lamps.forEach((lamp, i) => {
@@ -539,7 +550,7 @@ export class BoardView {
   dispose() {
     for (const stop of this.stops) stop();
     this.stage.scene.remove(this.root);
-    for (const part of [this.surroundings, this.liquids, this.walls, this.props, this.growth, this.flames, this.figures, this.effects, this.overlay, this.blanket, this.scenery, this.marks, this.labels, this.look]) part.dispose();
+    for (const part of [this.surroundings, this.liquids, this.walls, this.props, this.growth, this.flames, this.air, this.figures, this.effects, this.overlay, this.blanket, this.scenery, this.marks, this.labels, this.look]) part.dispose();
     this.ground?.dispose();
     this.backdrop?.dispose();
   }
