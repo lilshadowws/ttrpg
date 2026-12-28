@@ -103,9 +103,9 @@ export function growFur(data: SculptData, f: Frame, look: HumanoidLook, fine: bo
     if (kind === 'fur') {
       // Velvet on the muzzle, the ears and around the eyes, long at the cheeks, the neck and the chest.
       if (onHead) {
-        if (onEar(q)) return 0.0042;
+        if (onEar(q)) return 0.0034;
         const front = sat(1.05 - hz);
-        return 0.0034 + 0.0105 * front + 0.013 * sat((Math.abs(hx) - 0.55) * 1.6) * sat(0.55 - hy) + (look.head.shape === 'cow' && hy > 0.55 && hz > 0 ? 0.012 : 0);
+        return 0.003 + 0.0055 * front + 0.017 * sat((Math.abs(hx) - 0.55) * 1.6) * sat(0.55 - hy) + (look.head.shape === 'cow' && hy > 0.55 && hz > 0 ? 0.012 : 0);
       }
       if (p[1]! > f.chestY && p[1]! < f.neckY + 0.05 * T) return 0.03;
       return p[1]! < f.ankle[1] || Math.abs(p[0]!) > back ? 0.008 : 0.022;
@@ -119,6 +119,7 @@ export function growFur(data: SculptData, f: Frame, look: HumanoidLook, fine: bo
         return size * lips * (pale ? 1.25 : 1) * sat(0.45 + eye * 1.3);
       }
       if (p[1]! < f.ankle[1] || Math.abs(p[0]!) > back) return 0.0075;
+      if (p[1]! > f.neckY - 0.01 * T) return pale ? 0.014 : 0.0105;
       return pale ? 0.021 : p[2]! < 0 ? 0.018 : 0.0145;
     }
     if (onHead) {

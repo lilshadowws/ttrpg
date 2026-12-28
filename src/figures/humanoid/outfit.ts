@@ -23,7 +23,7 @@ import { linearRgb } from '../sculpt/field';
 import { add3, arms, legs, mix3, torso, traps } from './body';
 import { chainWeights } from './extras';
 import { lighten, mixHex, shade } from './color';
-import { clamp, type Frame, lerp } from './frame';
+import { clamp, type Frame, lerp, onToes } from './frame';
 import type { HumanoidLook } from './types';
 
 /** Parts of the body that nobody can see under these clothes. They are left out to save time. */
@@ -329,7 +329,7 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
     );
   };
   const beast = ['hooves', 'bird', 'paws', 'claws', 'frog'].includes(look.extras.legs);
-  const hoofed = look.extras.legs === 'hooves' || look.extras.legs === 'bird';
+  const hoofed = onToes(look);
   const knee = f.knee[1];
   const mid = lerp(f.hip[1], knee, 0.62);
   const ankle = f.ankle[1] + 0.02 * T;

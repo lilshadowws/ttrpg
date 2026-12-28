@@ -61,7 +61,8 @@ const TEXTURE: Record<SkinTexture, Pick<Look, 'rough' | 'tex' | 'metal'>> = {
 
 export function tones(look: HumanoidLook): Tones {
   const s = look.skin;
-  const t = TEXTURE[s.texture];
+  // Amphibians are wet, but their skin has a grain. Slime alone would look like glass.
+  const t = look.head.shape === 'frog' && s.texture === 'slime' ? { rough: 0.34, tex: 'leather' as const } : TEXTURE[s.texture];
   const pattern = s.pattern === 'cracks' || s.pattern === 'runes' ? s.glow : 0;
   return {
     skin: { color: s.color, ...t },

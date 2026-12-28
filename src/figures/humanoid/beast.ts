@@ -134,6 +134,10 @@ export function beastHead(look: HumanoidLook, f: Frame, t: Tones, fine: boolean)
         }
     });
   };
+  /** Dark, bare lips on both jaws, so that the line of the mouth shows through the fur. */
+  const lips = (pts: V3[], r: number, color: Look = nose) => {
+    for (const more of [{}, jaw]) for (let i = 0; i + 1 < pts.length; i++) limb(pts[i]!, pts[i + 1]!, r, r, 0.012, { ...color, ...paint, ...more, ...M });
+  };
   const long = h.snout;
   switch (h.shape) {
     case 'cat': {
@@ -154,6 +158,7 @@ export function beastHead(look: HumanoidLook, f: Frame, t: Tones, fine: boolean)
       limb(p(0.04, -0.19, 1.3 + z), p(0.1, -0.165, 1.26 + z), 0.012, 0.024, 0.01, { ...inside, layer: 'nose', ...cut, ...M });
       // Pale around the mouth and over the eyes, a dark line at the inner corner.
       ball(p(0, -0.5, 0.95 + z), [0.36, 0.28, 0.45], 0.08, { ...second, ...paint });
+      lips([p(0, -0.46, 1.3 + z), p(0.16, -0.475, 1.18 + z), p(0.33, -0.43, 0.86 + z)], 0.04);
       whiskers(p(0.27, -0.31, 1.16 + z), 1.15, '#f4f0e6');
       eye(p(0.42, 0.1, 0.8), 0.275, [0.36, 0.06, 0.93], { tilt: 0.24, up: 0.62, low: 0.46, sunk: 0.55, lid: '#2a1d18' });
       break;
@@ -173,6 +178,7 @@ export function beastHead(look: HumanoidLook, f: Frame, t: Tones, fine: boolean)
       limb(p(0.34, -0.45, 0.12), p(0.075, -0.4, reach - 0.28), 0.2 * (1 + 0.2 * h.jaw), 0.1 * broad, 0.12, { ...second, ...jaw, ...M });
       ball(p(0, -0.4, reach - 0.24), [0.13 * broad, 0.09, 0.14], 0.08, { ...second, ...jaw });
       limb(p(0.36, -0.42, 0.62), p(0.12, -0.4, reach - 0.02), 0.09, 0.07, 0.05, { ...second, ...paint, ...M });
+      lips([p(0, -0.34, reach + 0.1), p(0.13 * broad, -0.345, reach - 0.1), p(0.3 * broad, -0.36, 0.95), p(0.42, -0.31, 0.6)], 0.05);
       ball(p(0, -0.09, reach + 0.03), [0.15 * broad, 0.105, 0.12], 0.035, { ...nose, layer: 'nose' });
       limb(p(0.045, -0.1, reach + 0.17), p(0.12, -0.085, reach + 0.11), 0.03, 0.022, 0.012, { ...inside, layer: 'nose', ...cut, ...M });
       limb(p(0, -0.16, reach + 0.12), p(0, -0.34, reach + 0.02), 0.014, 0.014, 0.02, cut);
@@ -195,7 +201,7 @@ export function beastHead(look: HumanoidLook, f: Frame, t: Tones, fine: boolean)
       limb(p(0.035, -0.15, reach + 0.13), p(0.07, -0.13, reach + 0.08), 0.016, 0.014, 0.01, { ...inside, layer: 'nose', ...cut, ...M });
       limb(p(0, -0.18, reach + 0.12), p(0, -0.36, reach - 0.02), 0.016, 0.018, 0.02, cut);
       ball(p(0, -0.32, reach - 0.3), [0.08, 0.05, 0.16], 0.04, { ...pink });
-      both((m) => solids.push({ color: '#e8c070', rough: 0.3, bone: 'head', geo: sweep([p(m * 0.034, -0.28, reach - 0.08), p(m * 0.034, -0.44, reach - 0.06), p(m * 0.034, -0.54, reach - 0.12)], [0.036 * rx, 0.034 * rx, 0.02 * rx], { sides: 6, steps: 2, flat: 0.5 }) }));
+      both((m) => solids.push({ color: '#e8c070', rough: 0.3, bone: 'head', geo: sweep([p(m * 0.03, -0.24, reach - 0.12), p(m * 0.03, -0.33, reach - 0.08), p(m * 0.03, -0.4, reach - 0.13)], [0.032 * rx, 0.03 * rx, 0.016 * rx], { sides: 6, steps: 2 }) }));
       whiskers(p(0.17, -0.22, reach - 0.12), 1.0, '#cfc4b8');
       eye(p(0.46, 0.12, 0.6), 0.19, [0.8, 0.22, 0.56], { tilt: 0.1, up: 0.8, low: 0.66, sunk: 0.25, rim: 1.24, lid: '#2a1c1a' });
       break;
@@ -347,6 +353,7 @@ export function beastHead(look: HumanoidLook, f: Frame, t: Tones, fine: boolean)
       tube([p(0.42, -0.38, 0.06), p(0.32, -0.48, 0.6), p(0.13, -0.47, reach - 0.04)], [0.27 * (1 + 0.2 * h.jaw), 0.22, 0.18], 0.16, { ...jaw, ...M });
       ball(p(0, -0.48, reach - 0.02), [0.27, 0.14, 0.24], 0.08, { ...jaw });
       ball(p(0, -0.46, reach + 0.16), [0.3, 0.14, 0.18], 0.03, { ...wet, ...paint, ...jaw });
+      lips([p(0.1, -0.4, reach + 0.2), p(0.36, -0.39, reach - 0.1), p(0.5, -0.36, reach - 0.5)], 0.045, wet);
       eye(p(0.54, 0.12, 0.6), 0.21, [0.84, 0.06, 0.54], { tilt: 0.06, up: 0.58, low: 0.46, sunk: 0.4, lid: shade(look.skin.color, 0.4) });
       break;
     }

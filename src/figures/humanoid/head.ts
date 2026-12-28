@@ -14,7 +14,7 @@ import { type BeastEye, beastHead, isBeast, lidGeometry } from './beast';
 import { add3 } from './body';
 import { mixHex } from './color';
 import { clamp, type Frame } from './frame';
-import type { EarShape, HumanoidLook } from './types';
+import type { EarShape, HeadShape, HumanoidLook } from './types';
 
 /** Where the painted face goes, in model units, seen from the front. */
 export interface FaceMap {
@@ -57,6 +57,9 @@ export interface Tones {
   horn: Look;
   claw: Look;
 }
+
+/** Necks that carry a long jaw are strong. */
+const THICK: Partial<Record<HeadShape, number>> = { cow: 1.5, wolf: 1.36, dragon: 1.34, lizard: 1.4, ape: 1.42, cat: 1.26, penguin: 1.5, frog: 1.5, owl: 1.4, rat: 1.3 };
 
 const mirrorX = (p: V3): V3 => [-p[0], p[1], p[2]];
 
@@ -191,8 +194,8 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean, real
     kind: 'limb',
     a: [0, f.neckY - 0.035 * f.T, -0.014 * f.T],
     b: p(0, h.shape === 'turtle' ? -0.2 : isBeast(h.shape) ? -0.3 : -0.5, isBeast(h.shape) ? -0.22 : -0.16),
-    ra: f.rNeck * (isBeast(h.shape) ? 1.16 : 1.08),
-    rb: f.rNeck * (isBeast(h.shape) ? 1.2 : 1),
+    ra: f.rNeck * (isBeast(h.shape) ? THICK[h.shape] ?? 1.16 : 1.08),
+    rb: f.rNeck * (isBeast(h.shape) ? (THICK[h.shape] ?? 1.16) * 1.04 : 1),
     blend: 0,
   } as Shape);
 
@@ -547,11 +550,13 @@ function ears(
 ) {
   if (kind === 'none') return;
   const rx = f.skullR[0];
-  const k = rx * (1 + 0.35 * size);
+  // Animal ears are large, and they stand out of the fur.
+  const k = rx * (1 + 0.35 * size) * (['cat', 'wolf', 'mouse', 'cow'].includes(kind) && isBeast(look.head.shape) ? 1.32 : 1);
   const wide =
     look.head.shape === 'human' || look.head.shape === 'insect' || look.head.shape === 'shade'
       ? 0.9
       : 0.86;
+  const lining = isBeast(look.head.shape) ? { ...t.flesh, color: mixHex(look.skin.color, '#d3a79b', 0.62), tex: 'leather' as const } : t.flesh;
   /** An ear from an outline: `u` runs out along `dir`, `v` across. The inside is hollowed out. */
   const flap = (
     base: V3,
@@ -589,7 +594,7 @@ function ears(
         mirror: true,
       },
       {
-        ...t.flesh,
+        ...lining,
         layer: 'head',
         bone: 'head',
         op: 'cut',

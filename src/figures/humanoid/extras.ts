@@ -711,8 +711,8 @@ export function bits(look: HumanoidLook, f: Frame, t: Tones, fine: boolean, onHe
         hoop(0.12 * rx, 0.026 * rx, 14, 5),
         p(
           0,
-          look.head.shape === 'cow' ? -0.62 : -0.44,
-          look.head.shape === 'cow' ? 1.62 + 0.24 * look.head.snout : 1.08,
+          look.head.shape === 'cow' ? -0.36 : -0.44,
+          look.head.shape === 'cow' ? 1.62 + 0.22 * look.head.snout : 1.08,
         ),
         [Math.PI / 2, 0, 0],
       ),

@@ -66,6 +66,25 @@ const UNIT_CM = 152.4;
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 
+/** Animals that stand on their toes: the heel is high up behind the shin, like a second knee. */
+export const onToes = (look: HumanoidLook) =>
+  ['hooves', 'bird'].includes(look.extras.legs) || (['paws', 'claws'].includes(look.extras.legs) && look.head.shape !== 'turtle');
+
+/** Where knee, heel and toes of an animal leg are. */
+export function beastLegs(look: HumanoidLook, legX: number, hipY: number, T: number, footSize: number): Pick<Frame, 'knee' | 'ankle' | 'toe'> {
+  const legs = look.extras.legs;
+  if (legs === 'hooves' || legs === 'bird')
+    return { knee: [legX * 1.18, hipY * 0.6, 0.075 * T], ankle: [legX * 1.22, hipY * 0.3, -0.068 * T], toe: [legX * 1.28, 0.03 * T, 0] };
+  if (onToes(look))
+    return { knee: [legX * 1.18, hipY * 0.58, 0.07 * T], ankle: [legX * 1.2, hipY * 0.25, -0.078 * T], toe: [legX * 1.32, 0.03 * T, 0.012 * T] };
+  const frog = legs === 'frog';
+  return {
+    knee: [legX * (frog ? 1.5 : 1.18), hipY * 0.56, 0.05 * T],
+    ankle: [legX * (frog ? 1.35 : 1.2), 0.085 * T, -0.042 * T],
+    toe: [legX * (frog ? 1.75 : 1.4), 0.024 * T, footSize * (frog ? 2.1 : 1.6)],
+  };
+}
+
 export function measure(look: HumanoidLook): Frame {
   const b = look.body;
   const H = clamp(look.heightCm, 45, 420) / UNIT_CM;
@@ -109,19 +128,7 @@ export function measure(look: HumanoidLook): Frame {
   let ankle: V3 = [legX * 1.2, 0.052 * T, -0.012 * T];
   let toe: V3 = [legX * 1.36, 0.022 * T, footSize * 1.9];
   const legs = look.extras.legs;
-  if (legs === 'hooves' || legs === 'bird') {
-    knee = [legX * 1.18, hipY * 0.6, 0.075 * T];
-    ankle = [legX * 1.22, hipY * 0.3, -0.068 * T];
-    toe = [legX * 1.28, 0.03 * T, 0.0];
-  } else if (legs === 'paws' || legs === 'claws' || legs === 'frog') {
-    knee = [legX * (legs === 'frog' ? 1.5 : 1.18), hipY * 0.56, 0.05 * T];
-    ankle = [legX * (legs === 'frog' ? 1.35 : 1.2), 0.085 * T, -0.042 * T];
-    toe = [
-      legX * (legs === 'frog' ? 1.75 : 1.4),
-      0.024 * T,
-      footSize * (legs === 'frog' ? 2.1 : 1.6),
-    ];
-  }
+  if (legs !== 'human' && legs !== 'machine') ({ knee, ankle, toe } = beastLegs(look, legX, hipY, T, footSize));
   return {
     H,
     headH,

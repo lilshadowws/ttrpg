@@ -1,7 +1,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { V3 } from '../../sculpt';
 import type { HandPose } from '../body';
-import { clamp, type Frame, lerp, measure } from '../frame';
+import { beastLegs, clamp, type Frame, lerp, measure } from '../frame';
 import type { HumanoidLook } from '../types';
 import { type BodyData, morph, pointOf, type Weights } from './data';
 
@@ -281,6 +281,7 @@ export function fitBody(body: BodyData, look: HumanoidLook, weights: Weights, ha
     knee: kneeTo.toArray(),
     ankle: ankleTo.toArray(),
     toe: [ankleTo.x + 0.1 * w, 0.022 * T, (J('l-foot-1').z - ankle.z) * k * footK * 1.05],
+    ...(['human', 'machine'].includes(look.extras.legs) ? {} : beastLegs(look, hipTo.x, hipTo.y, T, base.footSize)),
     shoulder: shoulderTo.toArray(),
     elbow: elbowTo.toArray(),
     wrist: wristTo.toArray(),

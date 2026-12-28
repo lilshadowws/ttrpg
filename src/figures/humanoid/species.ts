@@ -555,7 +555,7 @@ export const PEOPLES = new Map<string, People>([
     'dragonborn',
     {
       heightCm: 196,
-      body: { build: 0.3, muscle: 0.7, shoulders: 0.45, neck: 0.2, hands: 0.3, feet: 0.3 },
+      body: { headSize: 0.35, build: 0.3, muscle: 0.7, shoulders: 0.45, neck: 0.2, hands: 0.3, feet: 0.3 },
       skin: { color: '#a63d2f', second: '#e0b27a', texture: 'scales', pattern: 'belly' },
       head: { shape: 'dragon', ears: 'none', horns: 'swept', hornColor: '#e0d3b4', snout: 0 },
       face: { eyeColor: '#ffb300', pupils: 'slit', brows: 'none', blush: 0 },
@@ -653,7 +653,7 @@ export const PEOPLES = new Map<string, People>([
     'drakona',
     {
       heightCm: 192,
-      body: { build: 0.25, muscle: 0.6, shoulders: 0.35, hands: 0.3, feet: 0.3 },
+      body: { headSize: 0.35, build: 0.25, muscle: 0.6, shoulders: 0.35, hands: 0.3, feet: 0.3 },
       skin: { color: '#2f7f78', second: '#d8d09a', texture: 'scales', pattern: 'belly' },
       head: { shape: 'dragon', ears: 'none', horns: 'crown', hornColor: '#ded2b8' },
       face: { eyeColor: '#ffcf3a', pupils: 'slit', brows: 'none', blush: 0 },
@@ -988,7 +988,7 @@ export const PEOPLES = new Map<string, People>([
     'galapa',
     {
       heightCm: 170,
-      body: { build: 0.45, muscle: 0.35, belly: 0.25, legs: -0.4, hands: 0.2, feet: 0.3 },
+      body: { headSize: 0.3, build: 0.45, muscle: 0.35, belly: 0.25, legs: -0.4, hands: 0.2, feet: 0.3 },
       skin: { color: '#6f9a5a', second: '#d8d090', texture: 'scales', pattern: 'belly' },
       head: { shape: 'turtle', ears: 'none' },
       face: { eyeColor: '#c98a1c', brows: 'none', blush: 0, eyes: 'sleepy' },
@@ -1123,7 +1123,7 @@ export const PEOPLES = new Map<string, People>([
     'katari',
     {
       heightCm: 162,
-      body: { build: -0.35, muscle: 0.4, legs: 0.15, hands: 0.1 },
+      body: { headSize: 0.35, build: -0.35, muscle: 0.4, legs: 0.15, hands: 0.1 },
       skin: { color: '#d0935a', second: '#fff0dc', texture: 'fur', pattern: 'stripes' },
       head: { shape: 'cat', ears: 'cat' },
       face: {
@@ -1204,7 +1204,7 @@ export const PEOPLES = new Map<string, People>([
     'simiah',
     {
       heightCm: 165,
-      body: {
+      body: { headSize: 0.25,
         build: 0.2,
         muscle: 0.65,
         shoulders: 0.4,
@@ -1538,7 +1538,7 @@ export const PEOPLES = new Map<string, People>([
     'catfolk',
     {
       heightCm: 172,
-      body: { build: -0.2, muscle: 0.45 },
+      body: { headSize: 0.35, build: -0.2, muscle: 0.45 },
       skin: { color: '#c08a4a', second: '#f6e6cc', texture: 'fur', pattern: 'spots' },
       head: { shape: 'cat', ears: 'cat' },
       face: { eyeColor: '#7ac04a', pupils: 'slit', brows: 'none', blush: 0, eyeSize: 0.3 },
@@ -1563,7 +1563,7 @@ export const PEOPLES = new Map<string, People>([
     'lizardfolk',
     {
       heightCm: 188,
-      body: { build: 0.2, muscle: 0.6, shoulders: 0.3 },
+      body: { headSize: 0.35, build: 0.2, muscle: 0.6, shoulders: 0.3 },
       skin: { color: '#5f8a4a', second: '#d0c88a', texture: 'scales', pattern: 'belly' },
       head: { shape: 'lizard', ears: 'none', horns: 'none', snout: 0.3 },
       face: { eyeColor: '#e0a020', pupils: 'slit', brows: 'none', blush: 0 },
@@ -1618,7 +1618,7 @@ export const PEOPLES = new Map<string, People>([
     'gnoll',
     {
       heightCm: 205,
-      body: { build: -0.05, muscle: 0.6, shoulders: 0.35, neck: 0.1 },
+      body: { headSize: 0.35, build: -0.05, muscle: 0.6, shoulders: 0.35, neck: 0.1 },
       skin: { color: '#a8875a', second: '#4a3626', texture: 'fur', pattern: 'spots' },
       head: { shape: 'wolf', ears: 'wolf', snout: 0.1, teeth: 'fangs' },
       face: { eyeColor: '#e0b030', brows: 'none', blush: 0 },
@@ -1641,7 +1641,7 @@ export const PEOPLES = new Map<string, People>([
     'wolf-folk',
     {
       heightCm: 190,
-      body: { build: 0.15, muscle: 0.7, shoulders: 0.5 },
+      body: { headSize: 0.35, build: 0.15, muscle: 0.7, shoulders: 0.5 },
       skin: { color: '#6a6a72', second: '#c8c4bc', texture: 'fur', pattern: 'belly' },
       head: { shape: 'wolf', ears: 'wolf', teeth: 'fangs' },
       face: { eyeColor: '#e0b030', brows: 'none', blush: 0 },
@@ -1690,7 +1690,7 @@ export const PEOPLES = new Map<string, People>([
     'birdfolk',
     {
       heightCm: 165,
-      body: { build: -0.3, muscle: 0.3 },
+      body: { headSize: 0.35, build: -0.3, muscle: 0.3 },
       skin: { color: '#8a5a3a', second: '#f0e0c0', texture: 'feathers', pattern: 'belly' },
       head: { shape: 'owl', ears: 'none', hornColor: '#e0b050' },
       face: { eyeColor: '#f0a020', brows: 'none', blush: 0 },
