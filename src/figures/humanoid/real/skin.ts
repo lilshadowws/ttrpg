@@ -1,5 +1,5 @@
 import type { Frame } from '../frame';
-import { feminine } from './shape';
+import { feminine, linenOf } from './shape';
 import type { Look } from '../../sculpt';
 import { lookOf } from '../../sculpt/field';
 import type { LayerMesh } from '../../sculpt/mesher';
@@ -36,7 +36,6 @@ export function underwear(x: number, y: number, z: number, wear: { bareTorso: bo
 
 const TEETH: Look = { color: '#efe6d2', rough: 0.22 };
 const TONGUE: Look = { color: '#a8474c', rough: 0.3 };
-const LINEN = lookOf({ color: '#d9cfbd' });
 const byte = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255)));
 
 /** Where fine triangles pay off: eyes, lips, nose and ears first, then the rest of the face and the hands. */
@@ -121,6 +120,7 @@ export function skinMesh(body: BodyData, fit: FittedBody, look: HumanoidLook, we
       }
       mesh.normal = smoothNormals(mesh.position, mesh.index);
     }
+    const linen = lookOf({ color: linenOf(look) });
     const first = out.position.length / 3;
     const count = mesh.position.length / 3;
     const base = lookOf(part === 'teeth' ? TEETH : part === 'tongue' ? TONGUE : wear.skin);
@@ -149,7 +149,7 @@ export function skinMesh(body: BodyData, fit: FittedBody, look: HumanoidLook, we
       for (let k = 0; k < 3; k++) out.position.push(mesh.position[i * 3 + k]! + mesh.normal[i * 3 + k]! * puff);
       out.normal.push(mesh.normal[i * 3]!, mesh.normal[i * 3 + 1]!, mesh.normal[i * 3 + 2]!);
       // The shader paints underwear with a crisp edge. Files that are saved from the figure only have these colours.
-      const dyed = cloth > 0.5 ? LINEN : l;
+      const dyed = cloth > 0.5 ? linen : l;
       out.color.push(dyed.red, dyed.green, dyed.blue);
       out.surf.push(byte(l.rough), byte(l.metal), byte(l.glow), tex);
       out.canon!.push(x, y, z);

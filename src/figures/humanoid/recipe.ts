@@ -751,7 +751,7 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyDa
   const cell = (fine ? 0.0104 : 0.021) * size;
   const small = (fine ? 0.0074 : 0.0155) * size;
   // Animal heads have lips, nostrils and folds that a coarse grid would lose.
-  const head0 = isBeast(look.head.shape) ? (fine ? 0.005 : 0.0092) * size : small;
+  const head0 = isBeast(look.head.shape) || look.head.shape === 'skull' ? (fine ? 0.005 : 0.0092) * size : small;
   const input: SculptInput = {
     bones,
     shapes,

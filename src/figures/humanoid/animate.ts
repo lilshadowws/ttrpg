@@ -172,7 +172,7 @@ function poseOf(id: PoseId, h: Holding, spots: Spots): Stance {
     case 'heroic': {
       const main: ArmPose =
         h.main === 'blade'
-          ? { fwd: 2, out: 30, turn: -16, bend: 40 }
+          ? { fwd: 0, out: 36, turn: -46, bend: 42 }
           : h.main === 'pole'
             ? { fwd: 4, out: 24, turn: -30, bend: 84, roll: 22 }
             : HOLD[h.main];
@@ -207,7 +207,7 @@ function poseOf(id: PoseId, h: Holding, spots: Spots): Stance {
           head: [-6, 10, 0],
         },
         ...base,
-        ...(h.main === 'blade' ? [arm('R', { fwd: -6, out: 34, turn: -26, bend: 82 })] : []),
+        ...(h.main === 'blade' ? [arm('R', { fwd: -8, out: 42, turn: -44, bend: 76 })] : []),
         ...(offFree && h.main !== 'heavy' && h.main !== 'crossbow' && h.main !== 'bow'
           ? [arm(other, { fwd: 34, out: 22, turn: 14, bend: 66 })]
           : []),
@@ -229,7 +229,7 @@ function poseOf(id: PoseId, h: Holding, spots: Spots): Stance {
           : offFree && h.main !== 'heavy' && h.main !== 'crossbow'
             ? [arm(other, { fwd: 50, out: 10, turn: 30, bend: 70 })]
             : []),
-        ...(h.main === 'blade' ? [arm('R', { fwd: 20, out: 26, turn: -6, bend: 86 })] : []),
+        ...(h.main === 'blade' ? [arm('R', { fwd: 12, out: 40, turn: -40, bend: 78 })] : []),
         ...lute,
       );
     case 'casting':
@@ -306,7 +306,7 @@ function poseOf(id: PoseId, h: Holding, spots: Spots): Stance {
           'foot.R.pitch': 24,
         },
         ...base,
-        ...(h.main === 'blade' ? [arm('R', { fwd: 0, out: 24, turn: -14, bend: 74 })] : []),
+        ...(h.main === 'blade' ? [arm('R', { fwd: 0, out: 34, turn: -34, bend: 72 })] : []),
         ...(offFree && h.main !== 'heavy' && h.main !== 'crossbow'
           ? [arm(other, { fwd: 34, out: 26, turn: 10, bend: 74 })]
           : []),

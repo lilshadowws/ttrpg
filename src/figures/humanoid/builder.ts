@@ -27,6 +27,7 @@ import { lidGeometry } from './beast';
 import { type EyeFlash, makeEye } from './real/eyes';
 import { makeFlex } from './real/flex';
 import { dropPlates, makePlates } from './real/plates';
+import { linenOf } from './real/shape';
 import { addSkin, type SkinUniforms } from './real/skinMaterial';
 import { type Built, make } from './make';
 import type { Fur } from './real/fur';
@@ -316,7 +317,7 @@ export async function buildHumanoid(
       uRoots: { value: roots },
       uScalp: { value: strands?.scalp ?? 0 },
       uShadow: { value: look.hair.beard === 'none' ? 0 : 0.8 },
-      uUnder: { value: new Color('#d9cfbd') },
+      uUnder: { value: new Color(linenOf(look)) },
       uWear: { value: new Vector2(rest.under?.torso ? 1 : 0, rest.under?.hips ? 1 : 0) },
     };
     addSkin(material, skin);

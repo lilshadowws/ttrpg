@@ -1,6 +1,7 @@
 import { seeded } from '@/core/random';
 import type { SculptData, V3 } from '../../sculpt';
 import { linearRgb } from '../../sculpt/field';
+import { isBeast } from '../beast';
 import type { Frame } from '../frame';
 import { coversHair } from '../outfit';
 import type { BeardStyle, BrowShape, HeadShape, HairStyle, HumanoidLook } from '../types';
@@ -69,10 +70,12 @@ class Surface {
     private readonly data: SculptData,
     private readonly size: number,
     from: number,
+    /** Corners that hair does not notice, such as animal ears, which poke out between it. */
+    skip?: Uint8Array,
   ) {
     const { position } = data;
     for (let i = 0; i < position.length; i += 3) {
-      if (position[i + 1]! < from) continue;
+      if (position[i + 1]! < from || skip?.[i / 3]) continue;
       const key = this.key(Math.floor(position[i]! / size), Math.floor(position[i + 1]! / size), Math.floor(position[i + 2]! / size));
       const cell = this.cells.get(key);
       if (cell) cell.push(i);
@@ -134,6 +137,8 @@ interface Comb {
   hold: number;
   /** Distance to the head that it keeps. */
   gap: number;
+  /** How strongly it is drawn back to the head where it flies off. */
+  cling?: number;
   clump: number;
   /** Where along the hair the clump closes. */
   clumpAt: number;
@@ -201,12 +206,13 @@ function comb(style: HairStyle, c: V3, rnd: () => number, knots: Knot[], hat: bo
     case 'swept':
     case 'undercut': {
       const long = style === 'undercut' ? smooth(7.86, 7.96, c[1]) : smooth(7.45, 7.9, c[1]);
-      o.length = mix(style === 'undercut' ? 0.03 : cropped(0.4), 1.5, long);
-      o.flow = long > 0.4 ? unit([-0.45, 0.05, -1]) : natural;
-      o.lift = mix(0.2, (style === 'undercut' ? 0.22 : 0.4) + (style === 'undercut' ? 0.45 : 0.75) * front, long);
-      o.fall = 0.62;
-      o.hold = 0.9;
-      o.gap = mix(0.02, 0.17 + 0.16 * front, long);
+      o.length = mix(style === 'undercut' ? 0.03 : cropped(0.4), 1.15, long) * (0.88 + rnd() * 0.24);
+      o.flow = long > 0.4 ? unit([-0.35, -0.05, -1]) : natural;
+      o.lift = mix(0.2, 0.14 + (style === 'undercut' ? 0.45 : 0.6) * front, long);
+      o.fall = 0.95;
+      o.hold = 0.45;
+      o.cling = 0.6 * (1 - 0.6 * front);
+      o.gap = mix(0.02, 0.09 + 0.16 * front, long);
       o.clump = 0.7;
       break;
     }
@@ -323,7 +329,7 @@ function beardComb(kind: BeardStyle, c: V3, rnd: () => number): Comb | undefined
   if (lip) {
     if (kind === 'none') return undefined;
     const big = kind === 'moustache' || kind === 'mutton' || kind === 'wizard' || kind === 'long';
-    return { ...o, length: (big ? 0.62 : 0.34) - ax * 0.4, flow: unit([side * 1.1, kind === 'moustache' ? -0.22 : -0.55, 0.1]), lift: 0.3, fall: kind === 'moustache' ? 0 : 0.5, gap: 0.03, hold: 0.9, clump: 0.8 };
+    return { ...o, length: (big ? 0.52 : 0.34) - ax * 0.4, flow: unit([side * 1.1, kind === 'moustache' ? -0.22 : -0.55, 0.1]), lift: 0.3, fall: kind === 'moustache' ? 0 : 0.5, gap: 0.03, hold: 0.9, clump: 0.8 };
   }
   switch (kind) {
     case 'goatee':
@@ -339,7 +345,7 @@ function beardComb(kind: BeardStyle, c: V3, rnd: () => number): Comb | undefined
     case 'wizard':
       return { ...o, length: mix(0.35, 3.3, chin ** 1.5) + j(0.2), flow: unit([-c[0] * 0.6, -1, 0.15]), gap: 0.07, curl: 0.035, turns: 0.8 };
     case 'forked':
-      return { ...o, length: mix(0.35, 1.5, chin), flow: unit([side * 0.3, -1, 0.15]), gap: 0.05, fall: 0.5, clump: 0.8 };
+      return { ...o, length: mix(0.35, 1.3, chin), flow: unit([side * 0.14, -1, 0.15]), gap: 0.05, fall: 0.5, clump: 0.8 };
     case 'braided':
       return chin > 0.2
         ? { ...o, length: 1.9, gap: 0.05, clump: 0.85, clumpAt: 0.3, knot: { at: [side * 0.13, 5.98, 1.42], out: [side * 0.1, -1, 0.2], kind: 'braid', r: 0.095, length: 1.5 } }
@@ -368,11 +374,12 @@ export function browAt(kind: Exclude<BrowShape, 'none'>, t: number): { x: number
 }
 
 /** Neutral places for a sculpted head, and which corners belong to its skin rather than to horns, eyes or a hat. */
-function skullMap(look: HumanoidLook, f: Frame, data: SculptData): { canon: Float32Array; onHead: Uint8Array } {
+function skullMap(look: HumanoidLook, f: Frame, data: SculptData): { canon: Float32Array; onHead: Uint8Array; onEar: Uint8Array } {
   const { position, color, skinIndex, skinWeight, bones, surf } = data;
   const count = position.length / 3;
   const canon = new Float32Array(count * 3);
   const onHead = new Uint8Array(count);
+  const onEar = new Uint8Array(count);
   const head = bones.findIndex((b) => b.name === 'head');
   const colors = [look.skin.color, look.skin.second].map((c) => linearRgb(c).map(Math.sqrt));
   for (let i = 0; i < count; i++) {
@@ -380,9 +387,21 @@ function skullMap(look: HumanoidLook, f: Frame, data: SculptData): { canon: Floa
     let share = 0;
     for (let k = 0; k < 4; k++) if (skinIndex[i * 4 + k] === head) share += skinWeight[i * 4 + k]!;
     const near = colors.some((c) => Math.hypot(...c.map((v, k) => v - color[i * 4 + k]! / 255)) < 0.16);
-    onHead[i] = share > 0.4 && near && surf[i * 4 + 2]! < 90 ? 1 : 0;
+    // Hair does not grow on the ears that stand out of the skull.
+    const q = [0, 1, 2].map((k) => (position[i * 3 + k]! - f.skull[k]!) / f.skullR[k]!) as P;
+    const ear = look.head.ears !== 'none' && q[2] < 0.45 && q[1] > -0.1 && len(q) > (Math.abs(q[0]) > 0.35 ? 1.12 : 1.3);
+    onEar[i] = ear && share > 0.4 ? 1 : 0;
+    onHead[i] = !ear && share > 0.4 && near && surf[i * 4 + 2]! < 90 ? 1 : 0;
   }
-  return { canon, onHead };
+  // Nor right beside them, where it would be pushed up along the ear.
+  const ears: number[] = [];
+  for (let i = 0; i < count; i++) if (onEar[i]) ears.push(i);
+  const some = ears.filter((_, n) => n % Math.ceil(ears.length / 120) === 0);
+  const room = (0.34 * f.skullR[0]) ** 2;
+  if (some.length)
+    for (let i = 0; i < count; i++)
+      if (onHead[i] && some.some((e) => (position[e * 3]! - position[i * 3]!) ** 2 + (position[e * 3 + 1]! - position[i * 3 + 1]!) ** 2 + (position[e * 3 + 2]! - position[i * 3 + 2]!) ** 2 < room)) onHead[i] = 0;
+  return { canon, onHead, onEar };
 }
 
 export function growStrands(look: HumanoidLook, f: Frame, data: SculptData, fine: boolean): Strands | undefined {
@@ -390,7 +409,7 @@ export function growStrands(look: HumanoidLook, f: Frame, data: SculptData, fine
   const S = f.headH / 2.33;
   const human = look.head.shape === 'human' && data.canon !== undefined;
   // A sculpted head has no neutral body behind it, so places on it are measured from the middle of its skull.
-  const { canon, onHead } = human ? { canon: data.canon!, onHead: undefined } : skullMap(look, f, data);
+  const { canon, onHead, onEar } = human ? { canon: data.canon!, onHead: undefined, onEar: undefined } : skullMap(look, f, data);
   const blink = data.blink ?? new Float32Array(position.length);
   const rnd = seeded(look.seed + 71);
   const SKIN = 15;
@@ -443,7 +462,7 @@ export function growStrands(look: HumanoidLook, f: Frame, data: SculptData, fine
     return along(plain(c), rest, sat(1.4 - far * 1.4));
   };
 
-  const surface = new Surface(data, 0.3 * S, f.neckY - 6 * S);
+  const surface = new Surface(data, 0.3 * S, f.neckY - 6 * S, onEar);
   const hat = coversHair(look.outfit.hat);
 
   // ------------------------------------------------------------------ Roots, spread evenly over the skin
@@ -605,13 +624,14 @@ export function growStrands(look: HumanoidLook, f: Frame, data: SculptData, fine
       const keep = o.hold > 0 ? sat(1 - gone / S / (o.hold * 0.9)) : 0;
       let to: P = near ? flat(o.flow, hit.n) : [...o.flow];
       // Nothing hangs into the eyes: hair in front of the face goes around it.
-      if (c[1] < 7.75 && c[2] > 0.95 && c[1] > 6.2 && Math.abs(c[0]) < 0.72 && o.length > 1.3) {
+      if (c[1] < 7.75 && c[2] > 0.95 && c[1] > 6.2 && Math.abs(c[0]) < 0.72 && o.length > 1.3 && root.c[1] > 7) {
         const away = Math.sign(c[0] || root.c[0] || 1);
         to = along(to, [away, 0, -0.6], 1.6);
         d = unit(along(d, [away, 0, -0.5], 0.9));
       }
       d = unit(along(d, to, 0.35 * keep));
       d = unit(along(d, [0, -1, 0], o.fall * (0.25 + t * 0.6) * (step / (0.12 * S)) * 0.55));
+      if (o.cling && hit) d = unit(along(d, hit.n, -o.cling * sat((hit.d - o.gap * S) / (0.25 * S))));
       p = along(p, d, step);
       gone += step;
       // Hair from higher up lies on top of the hair below it.
@@ -730,7 +750,16 @@ export function growStrands(look: HumanoidLook, f: Frame, data: SculptData, fine
     const wild = style === 'dreads' ? 84 : knots.length ? 420 : 520;
     const count = style === 'dreads' ? 15000 : style === 'afro' ? 26000 : 24000;
     const shaved = style === 'undercut' || style === 'mohawk';
-    cover(scalp, (c) => comb(style, c, rnd, knots, hat), Math.round(wild * (fine ? 1 : 0.4)), Math.round(count * many), hair, shaved ? 0.75 : 0.8);
+    // An animal keeps its face free, and scales and feathers do not go together with stubble.
+    const animal = isBeast(look.head.shape);
+    const coated = look.skin.texture === 'scales' || look.skin.texture === 'feathers';
+    const area = (c: P) => scalp(c) * (animal ? smooth(1.0, 0.72, c[2]) : 1);
+    const how = (c: P) => {
+      const o = comb(style, c, rnd, knots, hat);
+      if (!o || (coated && o.length < 0.12)) return undefined;
+      return animal && !o.knot && o.length > 1.3 ? { ...o, length: Math.min(1.15, o.length * 0.4) * (0.8 + rnd() * 0.4), lift: 0.12, cling: 0.8, gap: o.gap * 0.6, fall: 0.8, flow: unit([c[0] * 0.8, -0.35, -1]) } : o;
+    };
+    cover(area, how, Math.round(wild * (fine ? 1 : 0.4)), Math.round(count * many), hair, shaved ? 0.75 : 0.8);
     if (starts.length)
       for (const knot of knots) {
         const at = place(knot.at);

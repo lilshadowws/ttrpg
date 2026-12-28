@@ -168,9 +168,10 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean, real
     ...skin,
     bone: 'neck',
     kind: 'limb',
-    a: [0, f.neckY - 0.035 * f.T, -0.014 * f.T],
+    // A thick animal neck gets slimmer where it goes into the clothes.
+    a: isBeast(h.shape) ? [0, f.neckY - 0.02 * f.T, 0.006 * f.T] : [0, f.neckY - 0.035 * f.T, -0.014 * f.T],
     b: p(0, h.shape === 'turtle' ? -0.2 : isBeast(h.shape) ? -0.3 : -0.5, isBeast(h.shape) ? -0.22 : -0.16),
-    ra: f.rNeck * (isBeast(h.shape) ? THICK[h.shape] ?? 1.16 : 1.08),
+    ra: f.rNeck * (isBeast(h.shape) ? 0.98 : 1.08),
     rb: f.rNeck * (isBeast(h.shape) ? (THICK[h.shape] ?? 1.16) * 1.04 : 1),
     blend: 0,
   } as Shape);
@@ -360,19 +361,35 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean, real
       break;
     }
     case 'skull': {
-      ball(p(0, 0.2, -0.08), [0.95, 0.78, 0.96], 0.3);
-      ball(p(0, -0.12, 0.4), [0.72, 0.5, 0.6], 0.3);
-      limb(p(0.5, -0.24, 0.42), p(0.66, -0.12, -0.05), 0.13, 0.1, 0.12, M);
-      limb(p(0.42, -0.6, 0.1), p(0.12, -0.84, 0.66), 0.13, 0.15, 0.12, M);
-      limb(p(-0.18, -0.52, 0.8), p(0.18, -0.52, 0.8), 0.17, 0.17, 0.12);
-      ball(p(0.36, 0.02, 0.92), [0.26, 0.24, 0.42], 0.06, { ...t.dark, op: 'cut', ...M });
-      ball(p(0, -0.26, 0.98), [0.1, 0.13, 0.2], 0.05, { ...t.dark, op: 'cut' });
-      for (let i = -3; i <= 3; i++) {
-        const w = 0.09;
-        ball(p(i * 0.085, -0.62, 0.92 - Math.abs(i) * 0.03), [w * 0.5, 0.085, 0.05], 0.01, {
-          color: '#f3ecd6',
-          rough: 0.4,
-        });
+      const jaw = { layer: 'jaw' } as const;
+      const tooth = { color: '#efe4c4', rough: 0.35 } as const;
+      // The vault, pinched at the temples, and the brow.
+      ball(p(0, 0.24, -0.16), [0.9, 0.76, 0.98], 0.2);
+      ball(p(0, 0.22, 0.38), [0.7, 0.56, 0.5], 0.3);
+      ball(p(0.86, 0.02, 0.42), [0.2, 0.36, 0.34], 0.14, { op: 'cut', ...M });
+      limb(p(0.12, 0.2, 0.86), p(0.58, 0.18, 0.62), 0.1, 0.09, 0.14, M);
+      // Cheek bones, with an arch that runs back to the ear.
+      limb(p(0.3, -0.24, 0.72), p(0.6, -0.2, 0.56), 0.13, 0.13, 0.1, M);
+      limb(p(0.6, -0.2, 0.54), p(0.72, -0.14, -0.04), 0.09, 0.07, 0.07, M);
+      limb(p(0.6, -0.16, 0.56), p(0.6, 0.2, 0.58), 0.08, 0.08, 0.07, M);
+      // The nose bone and the upper jaw.
+      limb(p(0, 0.16, 0.82), p(0, -0.08, 0.94), 0.12, 0.08, 0.09);
+      ball(p(0, -0.36, 0.56), [0.36, 0.24, 0.34], 0.14);
+      // Hollows.
+      ball(p(0.34, 0.0, 0.92), [0.225, 0.2, 0.5], 0.06, { ...t.dark, op: 'cut', ...M });
+      limb(p(0.04, -0.15, 0.94), p(0.085, -0.29, 0.92), 0.06, 0.08, 0.03, { ...t.dark, op: 'cut', ...M });
+      ball(p(0.5, -0.46, 0.5), [0.16, 0.14, 0.26], 0.08, { op: 'cut', ...M });
+      // The lower jaw hangs on its own and leaves a gap.
+      limb(p(0.6, -0.3, -0.02), p(0.54, -0.72, 0.08), 0.1, 0.12, 0.08, { ...jaw, ...M });
+      limb(p(0.54, -0.72, 0.08), p(0.16, -0.92, 0.72), 0.12, 0.13, 0.1, { ...jaw, ...M });
+      limb(p(-0.16, -0.92, 0.74), p(0.16, -0.92, 0.74), 0.13, 0.13, 0.08, jaw);
+      ball(p(0, -0.99, 0.78), [0.2, 0.1, 0.12], 0.08, jaw);
+      for (let i = 0; i < 7; i++) {
+        const a = (i + 0.5) * 0.2;
+        const [x, z] = [Math.sin(a) * 0.36, 0.5 + Math.cos(a) * 0.37];
+        const w = i < 2 ? 0.05 : i === 2 ? 0.045 : 0.052;
+        limb(p(x, -0.54, z), p(x, -0.645 - (i === 2 ? 0.02 : 0), z + 0.01), w, w * 0.8, 0.012, { ...tooth, ...M });
+        limb(p(x * 0.93, -0.83, z - 0.02), p(x * 0.93, -0.72, z - 0.02), w * 0.95, w * 0.78, 0.012, { ...jaw, ...tooth, ...M });
       }
       solids.push(
         ...[1, -1].map((m) => ({
@@ -380,7 +397,7 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean, real
           glow: Math.max(0.6, look.face.eyeGlow),
           rough: 0.4,
           bone: 'head',
-          geo: place(orb(0.085 * rx, 6, 8), p(m * 0.36, 0.01, 0.72)),
+          geo: place(orb(0.085 * rx, 6, 8), p(m * 0.34, 0.0, 0.7)),
         })),
       );
       face.none = true;

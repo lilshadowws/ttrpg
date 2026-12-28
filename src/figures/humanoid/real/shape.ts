@@ -114,3 +114,6 @@ export function weightsOf(look: HumanoidLook): Weights {
   add('mouth-laugh-lines-in', face.age * 0.5);
   return w;
 }
+
+/** Underwear is linen, or the colour of the loincloth where that is all the figure wears. */
+export const linenOf = (look: HumanoidLook) => (look.outfit.style === 'none' ? look.outfit.primary : '#d9cfbd');
