@@ -645,7 +645,7 @@ const DaggerheartFront: SheetPage = ({ desk }) => {
             <FeatureList desk={desk} features={cls.length ? [...kind, ...other] : kind} />
           </Box>
           <Box label="Domain cards">
-            <p style={{ fontSize: '8pt', minHeight: '6mm' }}>
+            <div style={{ fontSize: '8pt', minHeight: '6mm' }}>
               {sheet.powers.flatMap((group) =>
                 optionsIn(ruleset, group.collection, group.ids).map((option, i) => (
                   <span key={option.id}>
@@ -654,7 +654,7 @@ const DaggerheartFront: SheetPage = ({ desk }) => {
                   </span>
                 )),
               )}
-            </p>
+            </div>
           </Box>
         </div>
       </div>
@@ -954,14 +954,14 @@ function SpellNames({ desk }: { desk: Desk }) {
   const list = desk.sheet.powers.flatMap((group) => optionsIn(desk.ruleset, group.collection, group.ids).map((option) => ({ option, group })));
   if (!list.length) return null;
   return (
-    <p style={{ fontSize: '8pt', paddingBottom: '1mm' }}>
+    <div style={{ fontSize: '8pt', paddingBottom: '1mm' }}>
       {list.slice(0, 40).map(({ option, group }, i) => (
         <span key={option.id}>
           {i > 0 && ', '}
           <OptionWord desk={desk} collection={group.collection} option={option} />
         </span>
       ))}
-    </p>
+    </div>
   );
 }
 
