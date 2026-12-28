@@ -6,12 +6,13 @@ import {
   Matrix4,
   Mesh,
   MeshStandardMaterial,
+  type Object3D,
   SkinnedMesh,
   TorusGeometry,
   Vector3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import type { BufferAttribute } from 'three';
+import type { Bone, BufferAttribute } from 'three';
 import type { ModelHint } from '@/rules/types';
 import { seeded, seedFrom } from '@/core/random';
 import { createFigureMaterial, type FigureMaterial, geometryOf, makeMesh, sculpt, type SculptData, type SculptMesh } from '../sculpt';
@@ -163,6 +164,20 @@ function direct(g: BufferGeometry) {
 }
 const isLeg = (n: string) => /^(thigh|shin|leg|foot|toe|calf|knee|ankle|hoof)/.test(n);
 
+/** A copy that shares shapes and materials, with the shadow material that three.js leaves out. */
+function twinOf(source: Object3D): Object3D {
+  const copy = source.clone();
+  const from: Object3D[] = [];
+  source.traverse((o) => from.push(o));
+  let i = 0;
+  copy.traverse((o) => {
+    const { customDepthMaterial, customDistanceMaterial } = from[i++];
+    if (customDepthMaterial) o.customDepthMaterial = customDepthMaterial;
+    if (customDistanceMaterial) o.customDistanceMaterial = customDistanceMaterial;
+  });
+  return copy;
+}
+
 interface PersonFigure {
   group: Group;
   figure: HumanoidFigure;
@@ -190,7 +205,9 @@ async function buildPerson(p: Person, hint: ModelHint, id: string, options: Figu
     mesh.geometry = part(base, names, (n) => !drop(n));
     own.push({ dispose: () => mesh.geometry.dispose() });
   }
-  if ((p.head || p.headless) && figure.face) figure.face.visible = false;
+  // Eyes, the painted face and strands of hair are not part of the skin. They hang from the head.
+  const onHead = bones.head.children.filter((o) => !(o as Bone).isBone);
+  if (p.head || p.headless) for (const o of onHead) o.visible = false;
 
   const at = (name: string) => {
     const i = names.indexOf(name);
@@ -227,15 +244,14 @@ async function buildPerson(p: Person, hint: ModelHint, id: string, options: Figu
     first.castShadow = first.receiveShadow = true;
     first.bind(mesh.skeleton, new Matrix4());
     mesh.add(twin, first);
-    if (figure.face) {
-      const face = figure.face;
-      const offset = (k: number) => new Matrix4().makeTranslation(-shoulder.x, -shoulder.y, -shoulder.z).multiply(put(k)).multiply(new Matrix4().makeTranslation(shoulder.x, shoulder.y, shoulder.z));
-      const other = new Mesh(face.geometry, face.material);
-      other.renderOrder = 1;
-      other.applyMatrix4(offset(-1));
-      face.applyMatrix4(offset(1));
-      bones.head.add(other);
-    }
+    const beside = (k: number, parts: Object3D[]) => {
+      const group = new Group();
+      group.applyMatrix4(new Matrix4().makeTranslation(-shoulder.x, -shoulder.y, -shoulder.z).multiply(put(k)).multiply(new Matrix4().makeTranslation(shoulder.x, shoulder.y, shoulder.z)));
+      if (parts.length) group.add(...parts);
+      bones.head.add(group);
+    };
+    beside(-1, onHead.map(twinOf));
+    beside(1, onHead);
     own.push({ dispose: () => { g.dispose(); twin.geometry.dispose(); first.geometry.dispose(); rest.dispose(); } });
   }
   for (let i = 1; i <= p.moreArms; i++) {
