@@ -1,4 +1,4 @@
-import { Copy, Download, FileUp, ImageUp, Printer, Swords, Trash2 } from 'lucide-react';
+import { Copy, Download, FileUp, ImageUp, Plus, Printer, Swords, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { GamePicker } from '@/app/GamePicker';
@@ -66,6 +66,9 @@ function Shelf({ gameId }: { gameId: string }) {
         title="Boards"
         actions={
           <>
+            <Button icon={Plus} onClick={() => setParams({ show: shelf.find((board) => board.kind === 'blank')?.key ?? '' }, { replace: true })}>
+              New board
+            </Button>
             <Button icon={FileUp} onClick={() => void pickFile(OPENABLE).then((file) => file && openFile(file))}>
               Open a file
             </Button>

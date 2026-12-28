@@ -89,6 +89,7 @@ const GROUND: Record<TerrainId, LayerSpec> = {
   fungus: { surface: 'moss', colors: ['#8f63a8', '#4d3466', '#cb92cf'], bumps: 1.3 },
   seabed: { surface: 'sand', colors: ['#9fb79d', '#678471', '#cdd6b4'], bumps: 1.3 },
   web: { surface: 'stone', colors: ['#85827b', '#514f49', '#a29f95'], pattern: 'web', bumps: 0.8 },
+  'old-road': { surface: 'cobble', colors: ['#8f8674', '#5b5344', '#6f6a4a'], bumps: 0.35 },
 };
 
 const CLIFFS: Record<TerrainDef['cliff'], LayerSpec> = {

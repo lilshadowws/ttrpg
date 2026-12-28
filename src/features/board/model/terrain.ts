@@ -66,6 +66,7 @@ export const TERRAINS = [
   { code: 39, id: 'fungus', name: 'Fungal carpet', group: 'strange', color: '#75548a', cliff: 'rock', move: 'normal', scatter: 'sprouts' },
   { code: 40, id: 'seabed', name: 'Sea bed', group: 'water', color: '#87a08a', cliff: 'sand', move: 'normal', scatter: 'shells' },
   { code: 41, id: 'web', name: 'Webbed ground', group: 'danger', color: '#a7a69c', cliff: 'rock', move: 'difficult' },
+  { code: 42, id: 'old-road', name: 'Old road', group: 'nature', color: '#8b8371', cliff: 'earth', move: 'normal' },
 ] as const satisfies readonly TerrainDef[];
 
 export type TerrainId = (typeof TERRAINS)[number]['id'];

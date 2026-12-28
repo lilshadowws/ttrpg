@@ -23,7 +23,7 @@ export const STEP = 0.5;
 export const MIN_STEPS = -8;
 export const MAX_STEPS = 24;
 export const MIN_BOARD = 8;
-export const MAX_BOARD = 64;
+export const MAX_BOARD = 96;
 
 export interface Point {
   x: number;

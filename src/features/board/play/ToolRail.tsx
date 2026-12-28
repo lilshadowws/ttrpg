@@ -1,4 +1,4 @@
-import { CircleDashed, CloudFog, Eraser, Hammer, MousePointer2, PenLine, Radio, Ruler, UserPlus, X } from 'lucide-react';
+import { CircleDashed, CloudFog, Eraser, Hammer, MousePointer2, PenLine, Radio, Ruler, PawPrint, X } from 'lucide-react';
 import { newId } from '@/core/ids';
 import { dispatch } from '@/core/session';
 import { openSessionTab } from '@/core/shell';
@@ -8,6 +8,7 @@ import { Button, Checkbox, ColorField, cx, IconButton, NumberStepper, Segmented,
 import type { AreaLook, AreaShape } from '../model/types';
 import { Tools } from '../editor/Tools';
 import { draftSize, insideOf, openHarm } from './combat';
+import { AddHero } from './AddHero';
 import { director } from './director';
 import { useBoard, type Now } from './now';
 import { Float } from './parts';
@@ -30,7 +31,7 @@ const TOOLS: ToolInfo[] = [
   { tool: 'point', label: 'Point', help: 'Show everyone a place. Alt and click does the same', keys: 't', icon: Radio },
   { tool: 'draw', label: 'Draw', help: 'Draw on the board', keys: 'n', icon: PenLine },
   { tool: 'fog', label: 'Fog', help: 'Uncover what the players may see', keys: 'o', icon: CloudFog, gm: true },
-  { tool: 'place', label: 'Creatures', help: 'Put creatures on the board', keys: 'k', icon: UserPlus, gm: true },
+  { tool: 'place', label: 'Creatures', help: 'Put creatures on the board', keys: 'k', icon: PawPrint, gm: true },
   { tool: 'build', label: 'Build', help: 'Change the board while you play', keys: 'x', icon: Hammer, gm: true },
 ];
 
@@ -51,30 +52,24 @@ export function ToolRail({ ruleset }: { ruleset: Ruleset }) {
   const mayDraw = at.isGm || at.encounter.rules.playersDraw;
   const tools = TOOLS.filter((one) => (at.isGm || !one.gm) && (one.tool !== 'draw' || mayDraw));
   return (
-    <div className="pointer-events-none absolute top-24 bottom-24 left-3 z-10 flex items-start gap-2">
-      <Float role="toolbar" aria-label="Tools" aria-orientation="vertical" className="grid gap-1 p-1.5">
-        {tools.map((one) => (
-          <ToolButton key={one.tool} info={one} active={tool === one.tool || (one.tool === 'draw' && tool === 'erase')} />
-        ))}
-      </Float>
-      {tool === 'build' && at.isGm && <Tools live ruleset={ruleset} onTurn={(back) => director()?.drafter.turn(back)} />}
-      <Options at={at} tool={tool} ruleset={ruleset} />
+    <div className="pointer-events-none absolute top-20 bottom-24 left-3 z-10 flex flex-col items-start gap-2">
+      <AddHero ruleset={ruleset} />
+      <div className="flex min-h-0 flex-1 items-start gap-2">
+        <Float role="toolbar" aria-label="Tools" aria-orientation="vertical" className="grid gap-1 p-1.5">
+          {tools.map((one) => (
+            <ToolButton key={one.tool} info={one} active={tool === one.tool || (one.tool === 'draw' && tool === 'erase')} />
+          ))}
+        </Float>
+        {tool === 'build' && at.isGm && <Tools live ruleset={ruleset} onTurn={(back) => director()?.drafter.turn(back)} onFinish={() => director()?.drafter.finish()} />}
+        <Options at={at} tool={tool} ruleset={ruleset} />
+      </div>
     </div>
   );
 }
 
 function ToolButton({ info, active }: { info: ToolInfo; active: boolean }) {
   useShortcut(info.keys, info.help, () => choose(info.tool), { group: 'Board' });
-  return (
-    <IconButton
-      icon={info.icon}
-      label={info.label}
-      active={active}
-      data-tip={`${info.label} (${info.keys.toUpperCase()}). ${info.help}`}
-      data-tip-place="right"
-      onClick={() => choose(info.tool)}
-    />
-  );
+  return <IconButton icon={info.icon} label={info.label} active={active} data-tip={`${info.label} (${info.keys.toUpperCase()}). ${info.help}`} data-tip-place="right" onClick={() => choose(info.tool)} />;
 }
 
 function Options({ at, tool, ruleset }: { at: Now; tool: Tool; ruleset: Ruleset }) {
@@ -167,7 +162,13 @@ function AreaOptions({ at, ruleset }: { at: Now; ruleset: Ruleset }) {
     <Box title={spell ? area.name : 'Area'} onClose={() => pickTool('move')}>
       {!area.at && (
         <p className="text-sm text-soft">
-          {area.anchored ? 'Point where it goes and click.' : area.shape === 'circle' ? 'Click where the middle is.' : area.shape === 'square' ? 'Press where the middle is and pull to turn it.' : 'Press where it starts and pull to turn it.'}
+          {area.anchored
+            ? 'Point where it goes and click.'
+            : area.shape === 'circle'
+              ? 'Click where the middle is.'
+              : area.shape === 'square'
+                ? 'Press where the middle is and pull to turn it.'
+                : 'Press where it starts and pull to turn it.'}
         </p>
       )}
       {!spell && (

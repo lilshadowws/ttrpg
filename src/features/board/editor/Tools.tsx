@@ -1,4 +1,4 @@
-import { ArrowUpFromLine, Brush, Copy, DoorOpen, Eraser, Fence, Flame, MapPin, MousePointer2, PaintBucket, RotateCw, Square, SquareDashed, Trees, X } from 'lucide-react';
+import { ArrowUpFromLine, Brush, Copy, DoorOpen, Eraser, Fence, Flame, MapPin, MousePointer2, RotateCw, Route, Square, SquareDashed, Trees, X } from 'lucide-react';
 import { useDeferredValue, useMemo, useState, type ReactNode } from 'react';
 import { GiMonsterGrasp } from 'react-icons/gi';
 import { useShortcut } from '@/core/shortcuts';
@@ -6,7 +6,8 @@ import { PackNotice } from '@/features/settings/PackNotice';
 import type { Ruleset } from '@/rules/types';
 import { Button, Checkbox, ColorField, cx, IconButton, NumberStepper, SearchInput, Segmented, Select, Slider, Switch, TextInput, type IconType } from '@/ui';
 import { OPENING_KINDS, OPENINGS, PROP_GROUPS, propDefOr, PROPS, WALL_KINDS, WALLS } from '../model/catalog';
-import { TERRAINS, type TerrainDef, type TerrainId } from '../model/terrain';
+import { PATH_KINDS, PATH_SIDES, pathKind, type PathGroup, type PathKindId } from '../model/paths';
+import { TERRAINS, terrainByCode, terrainCode, type TerrainDef, type TerrainId } from '../model/terrain';
 import type { Id, Zone } from '../model/types';
 import { CREATURE_ICONS } from '../panel/icons';
 import { Float } from '../play/parts';
@@ -23,8 +24,9 @@ interface ToolInfo {
 const TOOLS: readonly ToolInfo[] = [
   { tool: 'choose', label: 'Choose', help: 'Choose things, move and turn them', keys: '1', icon: MousePointer2 },
   { tool: 'ground', label: 'Ground', help: 'Paint grass, stone, water and more', keys: '2', icon: Brush },
-  { tool: 'height', label: 'Height', help: 'Raise hills and dig pits', keys: '3', icon: ArrowUpFromLine },
-  { tool: 'room', label: 'Room', help: 'Pull up a room with walls and a floor', keys: '4', icon: Square },
+  { tool: 'path', label: 'Paths', help: 'Roads, rivers, corridors and ravines along a smooth line', keys: 'p', icon: Route },
+  { tool: 'height', label: 'Height', help: 'Hills, hollows and pits', keys: '3', icon: ArrowUpFromLine },
+  { tool: 'room', label: 'Room', help: 'Pull up a room or a cave with walls and a floor', keys: '4', icon: Square },
   { tool: 'wall', label: 'Walls', help: 'Draw walls, fences and hedges', keys: '5', icon: Fence },
   { tool: 'door', label: 'Doors', help: 'Put doors and windows into walls', keys: '6', icon: DoorOpen },
   { tool: 'thing', label: 'Things', help: 'Trees, furniture, traps, treasure', keys: '7', icon: Trees },
@@ -36,7 +38,7 @@ const TOOLS: readonly ToolInfo[] = [
 ];
 
 /** The tools at the left edge and the settings of the one in hand. */
-export function Tools({ ruleset, live, onTurn }: { ruleset: Ruleset; live?: boolean; onTurn: (back?: boolean) => void }) {
+export function Tools({ ruleset, live, onTurn, onFinish }: { ruleset: Ruleset; live?: boolean; onTurn: (back?: boolean) => void; onFinish: () => void }) {
   const tool = useDraft((now) => now.tool);
   const tools = live ? TOOLS.filter((one) => one.tool !== 'creature') : TOOLS;
   return (
@@ -46,7 +48,7 @@ export function Tools({ ruleset, live, onTurn }: { ruleset: Ruleset; live?: bool
           <Tool key={one.tool} info={one} active={one.tool === tool} live={live} />
         ))}
       </Float>
-      {tool !== 'choose' && <Options info={TOOLS.find((one) => one.tool === tool)!} ruleset={ruleset} live={live} onTurn={onTurn} />}
+      {tool !== 'choose' && <Options info={TOOLS.find((one) => one.tool === tool)!} ruleset={ruleset} live={live} onTurn={onTurn} onFinish={onFinish} />}
     </>
   );
 }
@@ -58,7 +60,7 @@ function Tool({ info, active, live }: { info: ToolInfo; active: boolean; live?: 
   return <IconButton icon={info.icon} label={info.label} active={active} data-tip={`${info.label}${works ? ` (${info.keys.toUpperCase()})` : ''}. ${info.help}`} data-tip-place="right" onClick={() => pickTool(info.tool)} />;
 }
 
-function Options({ info, ruleset, live, onTurn }: { info: ToolInfo; ruleset: Ruleset; live?: boolean; onTurn: (back?: boolean) => void }) {
+function Options({ info, ruleset, live, onTurn, onFinish }: { info: ToolInfo; ruleset: Ruleset; live?: boolean; onTurn: (back?: boolean) => void; onFinish: () => void }) {
   return (
     <Float className="flex max-h-full w-76 animate-rise flex-col" role="group" aria-label={info.label}>
       <div className="flex items-center justify-between gap-2 pt-3 pr-2 pl-4">
@@ -67,6 +69,7 @@ function Options({ info, ruleset, live, onTurn }: { info: ToolInfo; ruleset: Rul
       </div>
       <div className="grid min-h-0 content-start gap-4 overflow-y-auto px-4 pt-2 pb-4">
         {info.tool === 'ground' && <Ground />}
+        {info.tool === 'path' && <Paths onFinish={onFinish} />}
         {info.tool === 'height' && <Height />}
         {info.tool === 'room' && <Room />}
         {info.tool === 'wall' && <Walls />}
@@ -145,9 +148,10 @@ function Ground() {
         value={shape}
         onChange={(next) => set('ground', { shape: next })}
         options={[
-          { value: 'brush', label: 'Brush', icon: Brush },
-          { value: 'box', label: 'Box', icon: SquareDashed },
-          { value: 'fill', label: 'Fill', icon: PaintBucket },
+          { value: 'brush', label: 'Brush' },
+          { value: 'box', label: 'Box' },
+          { value: 'round', label: 'Round' },
+          { value: 'fill', label: 'Fill' },
         ]}
       />
       {shape === 'brush' && <Size value={size} onChange={(next) => set('ground', { size: next })} />}
@@ -156,8 +160,68 @@ function Ground() {
   );
 }
 
+const PATH_GROUPS: { id: PathGroup; name: string }[] = [
+  { id: 'way', name: 'Ways' },
+  { id: 'water', name: 'Rivers' },
+  { id: 'land', name: 'Land' },
+];
+const PATHS = PATH_KINDS.map((one) => ({ ...one, color: one.ground ? terrainByCode(terrainCode(one.ground)).color : '#6f8f4a' }));
+
+function Paths({ onFinish }: { onFinish: () => void }) {
+  const { kind, width, winding, closed, even, bridge, side } = useDraft((now) => now.path);
+  const points = useDraft((now) => now.course.length);
+  const chosen = pathKind(kind);
+  const choose = (id: PathKindId) => {
+    const next = pathKind(id);
+    set('path', { kind: id, width: next.width, side: next.side ?? (chosen.side ? 'none' : side) });
+  };
+  return (
+    <>
+      {points ? (
+        <div className="grid gap-2 rounded-control bg-raised p-3">
+          <p className="text-sm">{points === 1 ? 'Click where it goes next.' : 'Click on, or finish with a double click or Enter. Backspace takes the last point back.'}</p>
+          <div className="flex gap-2">
+            <Button size="sm" variant="primary" className="flex-1" disabled={points < 2} onClick={onFinish}>
+              Finish
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => useDraft.setState({ course: [] })}>
+              Never mind
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Help>Draw it in one go, or click from point to point.</Help>
+      )}
+      <div className="flex items-center justify-between gap-2">
+        <span>Width in squares</span>
+        <NumberStepper compact label="Width in squares" value={width} min={1} max={15} onChange={(next) => set('path', { width: next })} />
+      </div>
+      <div className="flex items-center gap-3">
+        <span>Winding</span>
+        <Slider label="How much it winds" min={0} max={1} step={0.1} value={winding} onChange={(next) => set('path', { winding: next })} />
+      </div>
+      <div>
+        <Switch label="Join both ends" checked={closed} onChange={(next) => set('path', { closed: next })} />
+        {chosen.group === 'way' && <Switch label="Bridges over water" checked={bridge} onChange={(next) => set('path', { bridge: next })} />}
+        {chosen.group === 'way' && <Switch label="Level out bumps" checked={even} onChange={(next) => set('path', { even: next })} />}
+      </div>
+      {PATH_GROUPS.map((group) => (
+        <div key={group.id} className="grid gap-1">
+          <h3 className="text-sm text-faint">{group.name}</h3>
+          <Kinds label={group.name} value={kind} onChange={choose} options={PATHS.filter((one) => one.group === group.id)} />
+        </div>
+      ))}
+      <div className="grid gap-1">
+        <h3 className="text-sm text-faint">On both sides</h3>
+        <Kinds label="On both sides" value={side} onChange={(next) => set('path', { side: next })} options={PATH_SIDES} />
+      </div>
+    </>
+  );
+}
+
 function Height() {
-  const { mode, size } = useDraft((now) => now.height);
+  const { mode, size, steps } = useDraft((now) => now.height);
+  const mound = mode === 'hill' || mode === 'hollow';
   return (
     <>
       <Kinds
@@ -170,10 +234,19 @@ function Height() {
           { id: 'level', name: 'Level off' },
           { id: 'smooth', name: 'Smooth' },
           { id: 'roughen', name: 'Roughen' },
+          { id: 'hill', name: 'Whole hill' },
+          { id: 'hollow', name: 'Whole hollow' },
         ]}
       />
-      <Size value={size} onChange={(next) => set('height', { size: next })} />
-      <Help>{mode === 'level' ? 'Everything you paint becomes as high as the place where you start.' : 'Each stroke goes one step, half as high as a square is wide.'}</Help>
+      {mound ? (
+        <div className="flex items-center justify-between gap-2">
+          <span>{mode === 'hill' ? 'Steps high' : 'Steps deep'}</span>
+          <NumberStepper compact label="Steps" value={steps} min={1} max={8} onChange={(next) => set('height', { steps: next })} />
+        </div>
+      ) : (
+        <Size value={size} onChange={(next) => set('height', { size: next })} />
+      )}
+      <Help>{mound ? 'Pull from one corner to the other. It rises or falls in terraces that can be walked.' : mode === 'level' ? 'Everything you paint becomes as high as the place where you start.' : 'Each stroke goes one step, half as high as a square is wide.'}</Help>
     </>
   );
 }
@@ -181,9 +254,22 @@ function Height() {
 const WALL_LIST = WALL_KINDS.map((id) => WALLS[id]);
 
 function Room() {
-  const { floor, wall } = useDraft((now) => now.room);
+  const { floor, wall, shape } = useDraft((now) => now.room);
   return (
     <>
+      <Segmented
+        full
+        size="sm"
+        label="Shape"
+        value={shape}
+        onChange={(next) => set('room', { shape: next })}
+        options={[
+          { value: 'box', label: 'Box' },
+          { value: 'round', label: 'Round' },
+          { value: 'cave', label: 'Cave' },
+          { value: 'cross', label: 'Cross' },
+        ]}
+      />
       <Help>Pull from one corner to the other. Rooms that touch share their wall.</Help>
       <Kinds label="Walls" value={wall} onChange={(next) => set('room', { wall: next })} options={WALL_LIST} />
       <Terrains value={floor} onChange={(next) => set('room', { floor: next })} />
@@ -203,10 +289,11 @@ function Walls() {
         onChange={(next) => set('wall', { shape: next })}
         options={[
           { value: 'line', label: 'Line' },
+          { value: 'free', label: 'By hand' },
           { value: 'box', label: 'Box' },
         ]}
       />
-      <Help>Pull along the lines of the grid.{shape === 'line' && ' Hold Shift for a straight wall.'}</Help>
+      <Help>{shape === 'free' ? 'The wall follows your pointer along the lines of the grid.' : 'Pull along the lines of the grid.'}{shape === 'line' && ' Hold Shift for a straight wall.'}</Help>
       <Switch label="Take walls away" checked={remove} onChange={(next) => set('wall', { remove: next })} />
       {!remove && <Kinds label="Kind of wall" value={kind} onChange={(next) => set('wall', { kind: next })} options={WALL_LIST} />}
     </>

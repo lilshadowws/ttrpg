@@ -76,6 +76,8 @@ export class Director {
   private litKey: unknown[] = [];
   private inside: readonly Id[] = [];
   private sent = 0;
+  /** A figure that was just put down and is not on this device yet. */
+  private awaited: Id | null = null;
   private lastTurn: Id | null | undefined = undefined;
   private watch: { key: unknown[]; watched: Uint8Array | null } = { key: [], watched: null };
   private extra: Mark[] = [];
@@ -128,6 +130,11 @@ export class Director {
       if (hero) this.visit(hero.id);
     }
     const present = (id: Id) => scene.tokens[id] !== undefined;
+    if (this.awaited && present(this.awaited)) {
+      const id = this.awaited;
+      this.awaited = null;
+      queueMicrotask(() => this.visit(id));
+    }
     const { selected, targets } = boardUi();
     if (!selected.every(present) || !targets.every(present)) setBoardUi({ selected: selected.filter(present), targets: targets.filter(present) });
     this.takeTurns(at);
@@ -949,7 +956,11 @@ export class Director {
   /** Turns the camera to a figure and chooses it. */
   visit(id: Id, choose = true) {
     const token = this.at?.scene.tokens[id];
-    if (!token) return;
+    if (!token) {
+      // On its way to this board: the camera goes there when it arrives.
+      this.awaited = id;
+      return;
+    }
     this.view.rig.look(token.x, token.z, Math.min(this.view.rig.goal.distance, 14));
     if (choose) select([id]);
   }

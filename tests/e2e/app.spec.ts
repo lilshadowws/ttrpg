@@ -83,10 +83,10 @@ test('a board is drawn, saved, and played on', async ({ browser }) => {
   await page.getByRole('button', { name: /^Redo/ }).click();
   await expect(undo).toBeEnabled();
 
-  await page.getByRole('button', { name: 'The place' }).click();
+  await page.getByRole('button', { name: 'Size and place' }).click();
   await page.getByRole('textbox', { name: 'Name' }).fill('The stone hut');
   await page.getByRole('button', { name: 'Done' }).click();
-  await page.getByRole('button', { name: 'Play on it' }).click();
+  await page.getByRole('button', { name: 'Add heroes and play' }).click();
   const setup = page.getByRole('dialog', { name: 'Set up a table' });
   await expect(setup.getByText('The stone hut')).toBeVisible();
   await setup.getByRole('button', { name: 'Open the table' }).click();

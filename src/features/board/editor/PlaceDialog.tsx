@@ -4,6 +4,8 @@ import { pickFile } from '@/core/files';
 import { Button, Chip, Dialog, Field, NumberStepper, Segmented, Select, Slider, Switch, TextArea, TextInput } from '@/ui';
 import { PictureBoard } from '../library/PictureBoard';
 import { resizeBoard } from '../model/board';
+import { cutOut, shapeCells, type Shape } from '../model/paths';
+import { randomSeed } from '@/core/random';
 import { MAX_BOARD, MIN_BOARD, type Ambience, type Backdrop, type Board, type GridSettings, type TableStyle } from '../model/types';
 import { TIMES, WEATHERS } from '../panel/PlacePart';
 import { change, useDraft } from './draft';
@@ -147,30 +149,57 @@ function SizePart({ board }: { board: Board }) {
     const flat = edge === 'west' || edge === 'east';
     change({ replace: resizeBoard(board, board.width + (flat ? by : 0), board.depth + (flat ? 0 : by), edge === 'west' ? by : 0, edge === 'north' ? by : 0) });
   };
+  // The drawing stays in the middle when the whole size is chosen.
+  const resize = (width: number, depth: number) => change({ replace: resizeBoard(board, width, depth, Math.floor((width - board.width) / 2), Math.floor((depth - board.depth) / 2)) });
+  const cut = (shape: Shape) => change(cutOut(board, shapeCells(board, { x: 0, z: 0, width: board.width, depth: board.depth }, shape, randomSeed())));
   const feet = board.grid.cellFeet;
   return (
     <section>
-      <h3 className="font-semibold">Size</h3>
+      <h3 className="font-semibold">Size and shape</h3>
       <p className="nums mt-1 text-sm text-soft">
-        {board.width} by {board.depth} squares, {board.width * feet} by {board.depth * feet} feet. Add rows on any side, or cut them off.
+        {board.width} by {board.depth} squares, {board.width * feet} by {board.depth * feet} feet. One board can have up to {MAX_BOARD} by {MAX_BOARD}.
       </p>
-      <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
+        <Field label="Width">
+          <NumberStepper value={board.width} min={MIN_BOARD} max={MAX_BOARD} onChange={(width) => resize(width, board.depth)} />
+        </Field>
+        <Field label="Depth">
+          <NumberStepper value={board.depth} min={MIN_BOARD} max={MAX_BOARD} onChange={(depth) => resize(board.width, depth)} />
+        </Field>
+      </div>
+      <p className="mt-4 text-sm text-soft">Add rows on one side, or cut them off.</p>
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
         {EDGES.map(({ edge, label }) => {
           const size = edge === 'west' || edge === 'east' ? board.width : board.depth;
           return (
             <div key={edge} className="flex items-center justify-between gap-2 rounded-control bg-raised py-1 pr-1 pl-3">
               <span>{label}</span>
               <span className="flex">
+                <Button size="sm" variant="ghost" className="nums" aria-label={`${label}: five rows less`} disabled={size - 5 < MIN_BOARD} onClick={() => grow(edge, -5)}>
+                  −5
+                </Button>
                 <Button size="sm" variant="ghost" className="nums" aria-label={`${label}: one row less`} disabled={size <= MIN_BOARD} onClick={() => grow(edge, -1)}>
                   −1
                 </Button>
                 <Button size="sm" variant="ghost" className="nums" aria-label={`${label}: one row more`} disabled={size >= MAX_BOARD} onClick={() => grow(edge, 1)}>
                   +1
                 </Button>
+                <Button size="sm" variant="ghost" className="nums" aria-label={`${label}: five rows more`} disabled={size + 5 > MAX_BOARD} onClick={() => grow(edge, 5)}>
+                  +5
+                </Button>
               </span>
             </div>
           );
         })}
+      </div>
+      <p className="mt-4 text-sm text-soft">Cut off the corners. What lay there goes with them, and Undo brings it back.</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button size="sm" onClick={() => cut('round')}>
+          Round board
+        </Button>
+        <Button size="sm" onClick={() => cut('cave')}>
+          Ragged coast
+        </Button>
       </div>
     </section>
   );

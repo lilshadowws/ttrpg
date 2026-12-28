@@ -1,11 +1,12 @@
 /** The board that is being drawn, what was done to it, and how the tools are set. */
 import { create } from 'zustand';
-import type { Board, BoardPatch, Id, LightSpec, OpeningKind, WallKind } from '../model/types';
+import type { Board, BoardPatch, Id, LightSpec, OpeningKind, Point, WallKind } from '../model/types';
 import { applyPatch, invertPatch, isEmptyPatch, mergePatches } from '../model/board';
 import type { HeightMode, Stamp } from '../model/edit';
+import type { PathKindId, PathSide, Shape } from '../model/paths';
 import type { TerrainId } from '../model/terrain';
 
-export type DraftTool = 'choose' | 'ground' | 'height' | 'room' | 'wall' | 'door' | 'thing' | 'creature' | 'light' | 'note' | 'copy' | 'erase';
+export type DraftTool = 'choose' | 'ground' | 'path' | 'height' | 'room' | 'wall' | 'door' | 'thing' | 'creature' | 'light' | 'note' | 'copy' | 'erase';
 
 /** Something on the board that is chosen, to be moved, turned or described. */
 export interface Picked {
@@ -15,10 +16,12 @@ export interface Picked {
 
 export interface ToolSettings {
   tool: DraftTool;
-  ground: { terrain: TerrainId; shape: 'brush' | 'box' | 'fill'; size: number };
-  height: { mode: HeightMode; size: number };
-  room: { floor: TerrainId; wall: WallKind };
-  wall: { kind: WallKind; shape: 'line' | 'box'; remove: boolean };
+  ground: { terrain: TerrainId; shape: 'brush' | 'box' | 'round' | 'fill'; size: number };
+  path: { kind: PathKindId; width: number; winding: number; closed: boolean; even: boolean; bridge: boolean; side: PathSide };
+  /** 'hill' and 'hollow' are pulled up in one piece, the others are painted. */
+  height: { mode: HeightMode | 'hill' | 'hollow'; size: number; steps: number };
+  room: { floor: TerrainId; wall: WallKind; shape: Shape };
+  wall: { kind: WallKind; shape: 'line' | 'free' | 'box'; remove: boolean };
   door: { opening: OpeningKind; locked: boolean; secret: boolean };
   thing: { kind: string; many: boolean; size: number; rot: number; scale: number };
   creature: { id: string; side: 'foe' | 'ally' | 'neutral'; hidden: boolean };
@@ -36,6 +39,8 @@ interface Draft extends ToolSettings {
   future: readonly BoardPatch[];
   picked: Picked | null;
   stamp: Stamp | null;
+  /** Points of the path that is being laid with clicks. */
+  course: readonly Point[];
 }
 
 export const useDraft = create<Draft>(() => ({
@@ -45,10 +50,12 @@ export const useDraft = create<Draft>(() => ({
   future: [],
   picked: null,
   stamp: null,
+  course: [],
   tool: 'ground',
   ground: { terrain: 'grass', shape: 'brush', size: 3 },
-  height: { mode: 'raise', size: 3 },
-  room: { floor: 'flagstone', wall: 'stone' },
+  path: { kind: 'gravel', width: 2, winding: 0.3, closed: false, even: true, bridge: true, side: 'none' },
+  height: { mode: 'raise', size: 3, steps: 3 },
+  room: { floor: 'flagstone', wall: 'stone', shape: 'box' },
   wall: { kind: 'stone', shape: 'line', remove: false },
   door: { opening: 'door', locked: false, secret: false },
   thing: { kind: 'oak', many: false, size: 5, rot: 0, scale: 1 },
@@ -70,14 +77,14 @@ export function set<K extends Part>(part: K, patch: Partial<ToolSettings[K]>): v
 }
 
 export function pickTool(tool: DraftTool): void {
-  useDraft.setState({ tool, picked: null });
+  useDraft.setState({ tool, picked: null, course: [] });
 }
 
 export const pick = (picked: Picked | null): void => useDraft.setState({ picked });
 
 export function openDraft(board: Board): void {
   stroke = null;
-  useDraft.setState({ board, send: null, past: [], future: [], picked: null, tool: 'ground' });
+  useDraft.setState({ board, send: null, past: [], future: [], picked: null, course: [], tool: 'ground' });
 }
 
 /** Draws on a board that is being played on. Called again whenever that board changed. */
@@ -85,7 +92,7 @@ export function followBoard(board: Board, send: (patch: BoardPatch) => void): vo
   const now = draft();
   // What is being drawn right now goes first; the table takes it as a patch afterwards.
   if (stroke || (now.board === board && now.send)) return;
-  useDraft.setState({ board, send, past: [], future: [], ...(now.board?.id === board.id && now.send ? {} : { picked: null, stamp: null, tool: 'choose' }) });
+  useDraft.setState({ board, send, past: [], future: [], ...(now.board?.id === board.id && now.send ? {} : { picked: null, stamp: null, course: [], tool: 'choose' }) });
 }
 
 let stroke: { before: Board; patch: BoardPatch } | null = null;

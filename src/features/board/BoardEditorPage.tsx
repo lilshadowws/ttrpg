@@ -156,7 +156,7 @@ function Editor({ first }: { first: Board }) {
         </Float>
         <Float className="flex items-center gap-1 p-1.5">
           <Button size="sm" variant="ghost" icon={MapPinned} onClick={() => setPlace(true)}>
-            The place
+            Size and place
           </Button>
           <Menu
             label="More"
@@ -169,12 +169,12 @@ function Editor({ first }: { first: Board }) {
             ]}
           />
           <Button size="sm" variant="primary" icon={Swords} onClick={() => void keepNow().then(() => navigate(`/play?board=${first.id}`))}>
-            Play on it
+            Add heroes and play
           </Button>
         </Float>
       </div>
       <div className="pointer-events-none absolute top-20 bottom-3 left-3 z-10 flex items-start gap-2">
-        <Tools ruleset={ruleset} onTurn={turn} />
+        <Tools ruleset={ruleset} onTurn={turn} onFinish={() => drafter.current?.finish()} />
       </div>
       <div className="pointer-events-none absolute top-20 right-16 bottom-3 z-10 flex items-start">
         <Chosen ruleset={ruleset} onTurn={turn} />

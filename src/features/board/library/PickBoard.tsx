@@ -5,9 +5,10 @@ import { useSessionValue } from '@/core/session';
 import { sliceOf } from '@/core/session/engine';
 import { pickFile } from '@/core/files';
 import { usePref } from '@/core/storage';
-import { Button, Dialog, NumberStepper, Segmented, Spinner, Switch, toast } from '@/ui';
-import { resizeBoard } from '../model/board';
-import { MAX_BOARD, MIN_BOARD, type Board, type TimeOfDay } from '../model/types';
+import { Button, Dialog, Segmented, Spinner, Switch, toast } from '@/ui';
+import type { Board, TimeOfDay } from '../model/types';
+import { dressBlank, type BlankOptions } from '../makers/blank';
+import { BlankPart } from './BlankPart';
 import { Gallery, mapKey, useShelf } from './Gallery';
 import { PictureBoard } from './PictureBoard';
 import { fitOf, type ShelfBoard } from './shelf';
@@ -109,16 +110,18 @@ function Heroes({ on, onChange }: { on: boolean; onChange: (on: boolean) => void
 
 /** The chosen board, large, with the few things that can be changed before it is used. */
 export function Preview({ board, busy, action = 'Put it on the table', options, more, onPut }: { board: ShelfBoard; busy?: boolean; action?: string; options?: React.ReactNode; /** Other things to do with the board as it is shown. */ more?: (board: Board) => React.ReactNode; onPut: (board: Board) => void }) {
-  const [seed, setSeed] = useState<number | undefined>(() => (board.kind === 'maker' ? randomSeed() : undefined));
+  const [seed, setSeed] = useState<number | undefined>(() => (board.kind === 'maker' || board.kind === 'blank' ? randomSeed() : undefined));
   const [time, setTime] = useState<TimeOfDay | null>(null);
-  const [size, setSize] = useState({ width: board.width, depth: board.depth });
+  const [blank, setBlank] = useState<BlankOptions>({ width: board.width, depth: board.depth, shape: 'box', features: [], growth: 'none' });
   const drawn = useMemo(() => {
-    let made = board.make(seed);
-    if (board.kind === 'blank' && (size.width !== made.width || size.depth !== made.depth)) made = resizeBoard(made, size.width, size.depth);
+    let made = board.make(board.kind === 'blank' ? undefined : seed);
+    if (board.kind === 'blank') made = dressBlank(made, blank, seed ?? 1);
     if (time) made = { ...made, ambience: { ...made.ambience, time } };
     return made;
-  }, [board, seed, time, size]);
+  }, [board, seed, time, blank]);
   const feet = drawn.grid.cellFeet;
+  // An empty board only looks different another time when something lies on it.
+  const loose = board.kind === 'blank' && (blank.features.length > 0 || blank.growth !== 'none' || blank.shape === 'island' || blank.shape === 'sky');
   const outside = drawn.ambience.time !== 'underground';
   return (
     <>
@@ -126,7 +129,7 @@ export function Preview({ board, busy, action = 'Put it on the table', options, 
         <div className="paper plaque bg-panel p-2.5 shadow-card">
           <MapPicture
             soon
-            id={`${mapKey(board, seed)}:${time ?? ''}:${size.width}x${size.depth}`}
+            id={`${mapKey(board, seed)}:${time ?? ''}:${board.kind === 'blank' ? JSON.stringify(blank) : ''}`}
             make={() => drawn}
             scale={16}
             label={`Map of ${board.name}`}
@@ -141,18 +144,7 @@ export function Preview({ board, busy, action = 'Put it on the table', options, 
             {drawn.width} by {drawn.depth} squares, {drawn.width * feet} by {drawn.depth * feet} feet
           </p>
         </div>
-        {board.kind === 'blank' && (
-          <div className="grid grid-cols-2 gap-3">
-            <label className="grid gap-1 text-sm">
-              Width
-              <NumberStepper label="Width in squares" value={size.width} min={MIN_BOARD} max={MAX_BOARD} onChange={(width) => setSize({ ...size, width })} />
-            </label>
-            <label className="grid gap-1 text-sm">
-              Depth
-              <NumberStepper label="Depth in squares" value={size.depth} min={MIN_BOARD} max={MAX_BOARD} onChange={(depth) => setSize({ ...size, depth })} />
-            </label>
-          </div>
-        )}
+        {board.kind === 'blank' && <BlankPart options={blank} feet={feet} onChange={setBlank} />}
         {outside && <Segmented full size="sm" label="Time of day" options={TIMES} value={drawn.ambience.time} onChange={setTime} />}
         {options}
       </div>
@@ -160,7 +152,7 @@ export function Preview({ board, busy, action = 'Put it on the table', options, 
         <Button variant="primary" size="lg" className="flex-1" disabled={busy} onClick={() => onPut(drawn)}>
           {action}
         </Button>
-        {board.shuffles && (
+        {(board.shuffles || loose) && (
           <Button size="lg" icon={Shuffle} aria-label="Lay it out differently" data-tip="Lay it out differently" onClick={() => setSeed(randomSeed())}>
             {board.kind === 'maker' && 'Another one'}
           </Button>

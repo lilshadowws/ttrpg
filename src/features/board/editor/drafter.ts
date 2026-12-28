@@ -10,6 +10,7 @@ import type { BoardView } from '../engine/view';
 import { OPENINGS, propDefOr } from '../model/catalog';
 import { cutStamp, drawRoom, eraseCells, floodCells, hangOnWall, makeProp, paint, pathCells, placeStamp, scatterProps, sculptHeight, setOpening, setWalls, turnStamp } from '../model/edit';
 import { brushCells, cellIndex, clampTo, edgeEnds, edgesBetweenCorners, inside, nearestCorner, parseEdge, rectCells, rectEdges, rectFrom, round2, snap } from '../model/grid';
+import { cornerTrail, drawMound, drawPath, drawShapedRoom, pathArea, shapeCells, smoothLine, trailEdges, type PathOptions, type Shape } from '../model/paths';
 import { terrainCode } from '../model/terrain';
 import type { Board, Point, Prop, RosterEntry, Scene, Token, Zone } from '../model/types';
 import { begin, cancel, change, draft, end, pick, removePicked, set, useDraft, type Picked } from './draft';
@@ -19,6 +20,7 @@ const AWAY = '#ff6f5e';
 const START = '#4fa3ff';
 const GHOST = 'ghost';
 const LINE = 'draft:line';
+const COURSE = 'draft:course';
 
 export class Drafter {
   /** What the pointer does with a tool in hand. */
@@ -32,6 +34,8 @@ export class Drafter {
   private ghost: Prop | null = null;
   private wanted = true;
   private working = false;
+  /** Decides how a path winds. A new one for every path, and the same while it is laid. */
+  private seed = randomSeed();
   private readonly changed: (() => void) | undefined;
 
   /** With `changed` somebody else shows the board: they are told when to look at `shown()` and `marks()` again. */
@@ -62,6 +66,8 @@ export class Drafter {
     this.ghost = null;
     this.hovered = null;
     this.edge(null);
+    this.view.line(COURSE, null);
+    if (draft().course.length) useDraft.setState({ course: [] });
     this.view.setPreview([]);
   }
 
@@ -116,6 +122,7 @@ export class Drafter {
     if (!board) return [];
     const starts = board.starts.map((p) => cellIndex(board, Math.floor(p.x), Math.floor(p.z)));
     const marks: Mark[] = [];
+    if (tool !== 'path') this.view.line(COURSE, null);
     if (starts.length) marks.push({ color: START, alpha: tool === 'note' ? 0.7 : 0.35, cells: starts });
     if (this.area.length) marks.push({ color: this.takesAway() ? AWAY : PAINT, alpha: 0.5, cells: this.area.map((c) => cellIndex(board, c.x, c.z)) });
     const at = picked && placeOf(board, picked);
@@ -136,7 +143,7 @@ export class Drafter {
 
   private takesAway() {
     const { tool } = draft();
-    return tool === 'erase' || (tool === 'height' && draft().height.mode === 'lower');
+    return tool === 'erase' || (tool === 'height' && (draft().height.mode === 'lower' || draft().height.mode === 'hollow'));
   }
 
   private mark(cells: readonly Point[]) {
@@ -160,8 +167,9 @@ export class Drafter {
       this.mark([]);
       return;
     }
-    if (tool === 'ground') this.mark(now.ground.shape === 'fill' ? floodCells(board, cell) : brush(board, cell, now.ground.shape === 'box' ? 1 : now.ground.size));
-    else if (tool === 'height') this.mark(brush(board, cell, now.height.size));
+    if (tool === 'ground') this.mark(now.ground.shape === 'fill' ? floodCells(board, cell) : brush(board, cell, now.ground.shape === 'brush' ? now.ground.size : 1));
+    else if (tool === 'path') this.lay(board, [...now.course, at.hit]);
+    else if (tool === 'height') this.mark(brush(board, cell, isMound(now.height.mode) ? 1 : now.height.size));
     else if (tool === 'erase') this.mark(brush(board, cell, now.erase.size));
     else if (tool === 'room' || (tool === 'copy' && !now.stamp)) this.mark([cell]);
     else if (tool === 'copy' && now.stamp) this.mark(rectCells(board, { ...stampAt(now.stamp, cell), width: now.stamp.width, depth: now.stamp.depth }));
@@ -201,11 +209,13 @@ export class Drafter {
     const first = cellOf(at);
     if (tool === 'ground') {
       if (now.ground.shape === 'fill') return null;
-      if (now.ground.shape === 'box') return this.box(at, (cells, b) => change(paint(b, cells, terrainCode(now.ground.terrain))));
+      if (now.ground.shape !== 'brush') return this.box(at, (cells, b) => change(paint(b, cells, terrainCode(now.ground.terrain))), now.ground.shape);
       return this.stroke(at, now.ground.size, (cells, b) => change(paint(b, cells, terrainCode(now.ground.terrain))));
     }
+    if (tool === 'path') return this.scribble(at);
     if (tool === 'height') {
-      const { mode, size } = now.height;
+      const { mode, size, steps } = now.height;
+      if (isMound(mode)) return this.box(at, (cells, b) => change(drawMound(b, cells, mode === 'hill' ? steps : -steps)), 'cave');
       const level = inside(board, first.x, first.z) ? board.height[cellIndex(board, first.x, first.z)] : 0;
       const seed = randomSeed();
       return this.stroke(at, size, (cells, b) => change(sculptHeight(b, cells, mode, { level, seed })));
@@ -213,7 +223,11 @@ export class Drafter {
     if (tool === 'erase') return this.stroke(at, now.erase.size, (cells, b) => change(eraseCells(b, cells, now.erase)));
     if (tool === 'thing' && now.thing.many) return this.stroke(at, now.thing.size, (cells, b) => change(scatterProps(b, cells, [now.thing.kind], { seed: randomSeed(), density: 0.8 })));
     if (tool === 'note' && now.note.what === 'zone') return this.zone(board, at);
-    if (tool === 'room') return this.box(at, (_cells, b, rect) => change(drawRoom(b, rect, { floor: terrainCode(now.room.floor), wall: now.room.wall })));
+    if (tool === 'room') {
+      const { shape, wall } = now.room;
+      const floor = terrainCode(now.room.floor);
+      return this.box(at, (cells, b, rect) => change(shape === 'box' ? drawRoom(b, rect, { floor, wall }) : drawShapedRoom(b, cells, { floor, wall })), shape);
+    }
     if (tool === 'copy' && !now.stamp) return this.box(at, (_cells, b, rect) => useDraft.setState({ stamp: cutStamp(b, rect) }));
     if (tool === 'wall') return this.fence(at);
     return null;
@@ -248,7 +262,8 @@ export class Drafter {
   }
 
   /** Pulls up a rectangle and does the work when it is let go. */
-  private box(from: Pointed, work: (cells: Point[], board: Board, rect: ReturnType<typeof rectFrom>) => void): Pull {
+  private box(from: Pointed, work: (cells: Point[], board: Board, rect: ReturnType<typeof rectFrom>) => void, shape: Shape = 'box'): Pull {
+    const seed = randomSeed();
     const a = cellOf(from);
     let rect = rectFrom(a, a);
     return {
@@ -259,18 +274,95 @@ export class Drafter {
         const b = cellOf(at);
         const hold = (value: number, most: number) => Math.min(most - 1, Math.max(0, value));
         rect = rectFrom({ x: hold(a.x, board.width), z: hold(a.z, board.depth) }, { x: hold(b.x, board.width), z: hold(b.z, board.depth) });
-        this.mark(rectCells(board, rect));
+        this.mark(shapeCells(board, rect, shape, seed));
       },
       end: () => {
         const { board } = draft();
         this.mark([]);
-        if (board) work(rectCells(board, rect), board, rect);
+        if (board) work(shapeCells(board, rect, shape, seed), board, rect);
       },
       cancel: () => this.mark([]),
     };
   }
 
+  /* ----------------------------------------------------------------- paths */
+
+  private pathOptions(): PathOptions {
+    return { ...draft().path, seed: this.seed };
+  }
+
+  /** Shows where the path would go. */
+  private lay(board: Board, points: readonly Point[]) {
+    const options = this.pathOptions();
+    const line = smoothLine(points, options);
+    this.view.line(COURSE, line.length > 1 ? { points: line, color: PAINT, width: 0.1 } : null);
+    if (line.length > 1) this.mark(pathArea(board, points, options));
+    else this.mark(points.length ? brush(board, { x: Math.floor(points[0].x), z: Math.floor(points[0].z) }, options.width) : []);
+  }
+
+  /** Lays the path that was set out with clicks. */
+  finish() {
+    const { board, course } = draft();
+    if (board && course.length > 1) change(drawPath(board, course, this.pathOptions()));
+    this.dropCourse();
+  }
+
+  private dropCourse() {
+    this.seed = randomSeed();
+    useDraft.setState({ course: [] });
+    this.view.line(COURSE, null);
+    this.mark([]);
+  }
+
+  /** A path drawn in one go, by hand. The trembling of the hand is taken out. */
+  private scribble(from: Pointed): Pull {
+    const points: Point[] = [{ x: from.hit.x, z: from.hit.z }];
+    const { course } = draft();
+    return {
+      move: (at) => {
+        const { board } = draft();
+        if (!board || !at.hit.ground) return;
+        const p = { x: at.hit.x, z: at.hit.z };
+        const last = points[points.length - 1];
+        if (Math.hypot(p.x - last.x, p.z - last.z) > 1.4) points.push(p);
+        this.lay(board, [...course, ...points, p]);
+      },
+      end: (at) => {
+        const { board } = draft();
+        const last = points[points.length - 1];
+        if (Math.hypot(at.hit.x - last.x, at.hit.z - last.z) > 0.6) points.push({ x: at.hit.x, z: at.hit.z });
+        const all = [...course, ...points];
+        if (board && all.length > 1) change(drawPath(board, all, this.pathOptions()));
+        this.dropCourse();
+      },
+      cancel: () => {
+        this.view.line(COURSE, null);
+        this.mark([]);
+      },
+    };
+  }
+
+  /** A wall that follows the pointer from corner to corner. */
+  private freeFence(from: Pointed): Pull {
+    const { wall } = draft();
+    let trail = cornerTrail([from.hit]);
+    return {
+      instant: true,
+      move: (at) => {
+        trail = cornerTrail([...trail, at.hit]);
+        this.view.line(LINE, trail.length > 1 ? { points: trail, color: wall.remove ? AWAY : PAINT } : null);
+      },
+      end: () => {
+        this.edge(null);
+        const { board } = draft();
+        if (board && trail.length > 1) change(setWalls(board, trailEdges(trail), wall.remove ? null : wall.kind));
+      },
+      cancel: () => this.edge(null),
+    };
+  }
+
   private fence(from: Pointed): Pull {
+    if (draft().wall.shape === 'free') return this.freeFence(from);
     const a = nearestCorner(from.hit);
     const { wall } = draft();
     let b = a;
@@ -334,7 +426,7 @@ export class Drafter {
     };
   }
 
-  private readonly click = (at: Pointed) => {
+  private readonly click = (at: Pointed, count = 1) => {
     const { board, tool, ...now } = draft();
     if (!board) return;
     if (tool === 'choose') {
@@ -343,6 +435,7 @@ export class Drafter {
       pick(picked);
       return;
     }
+    if (tool === 'path' && at.hit.ground) return this.waypoint(board, at, count);
     const cell = cellOf(at);
     if (!at.hit.ground || !inside(board, cell.x, cell.z)) return;
     const middle = { x: cell.x + 0.5, z: cell.z + 0.5 };
@@ -377,6 +470,15 @@ export class Drafter {
     if (tool === 'copy' && now.stamp) change(placeStamp(board, now.stamp, stampAt(now.stamp, cell)));
   };
 
+  /** One more point of the path. A second click at the same place ends it there. */
+  private waypoint(board: Board, at: Pointed, count: number) {
+    const { course } = draft();
+    if (count > 1 && course.length > 1) return this.finish();
+    const next = [...course, { x: round2(at.hit.x), z: round2(at.hit.z) }];
+    useDraft.setState({ course: next });
+    this.lay(board, next);
+  }
+
   private door(board: Board, at: Pointed) {
     const key = at.hit.wall ?? at.hit.edge;
     if (!key) return;
@@ -399,6 +501,7 @@ export class Drafter {
 
   private readonly menu = (at: Pointed) => {
     // The right button chooses with every tool, so that a wrong thing is quickly put right.
+    if (draft().course.length) return this.finish();
     const picked = this.under(at);
     useDraft.setState({ tool: 'choose', picked });
   };
@@ -432,6 +535,16 @@ export class Drafter {
 
   private readonly key = (event: KeyboardEvent): boolean => {
     if (event.ctrlKey || event.metaKey) return false;
+    const { course } = draft();
+    if (course.length) {
+      if (event.key === 'Enter') this.finish();
+      else if (event.key === 'Escape') this.dropCourse();
+      else if (event.key === 'Backspace') {
+        useDraft.setState({ course: course.slice(0, -1) });
+        this.refresh();
+      } else return false;
+      return true;
+    }
     if (event.key === 'Escape') {
       const { picked, stamp, tool } = draft();
       if (picked) pick(null);
@@ -455,6 +568,8 @@ export class Drafter {
 }
 
 /* ----------------------------------------------------------------- helpers */
+
+const isMound = (mode: string): mode is 'hill' | 'hollow' => mode === 'hill' || mode === 'hollow';
 
 const cellOf = (at: Pointed): Point => ({ x: Math.floor(at.hit.x), z: Math.floor(at.hit.z) });
 
