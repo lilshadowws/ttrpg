@@ -373,6 +373,10 @@ export function browAt(kind: Exclude<BrowShape, 'none'>, t: number): { x: number
   };
 }
 
+/** Down to where a hat holds the hair, as a height on the neutral head. */
+const hatLine = (hat: HumanoidLook['outfit']['hat']) =>
+  hat === 'hood' ? 6 : hat === 'helm' || hat === 'winged-helm' || hat === 'horned-helm' || hat === 'great-helm' ? 6.95 : 7.86;
+
 /** Neutral places for a sculpted head, and which corners belong to its skin rather than to horns, eyes or a hat. */
 function skullMap(look: HumanoidLook, f: Frame, data: SculptData): { canon: Float32Array; onHead: Uint8Array; onEar: Uint8Array } {
   const { position, color, skinIndex, skinWeight, bones, surf } = data;
@@ -462,8 +466,21 @@ export function growStrands(look: HumanoidLook, f: Frame, data: SculptData, fine
     return along(plain(c), rest, sat(1.4 - far * 1.4));
   };
 
-  const surface = new Surface(data, 0.3 * S, f.neckY - 6 * S, onEar);
   const hat = coversHair(look.outfit.hat);
+  // Hair goes under a hat, so it must not feel it. Where the hat sits it stays pressed to the head.
+  const skip = new Uint8Array(canon.length / 3);
+  const headBone = data.bones.findIndex((b) => b.name === 'head');
+  for (let i = 0; i < skip.length; i++) {
+    if (onEar?.[i]) skip[i] = 1;
+    else if (hat && !(onHead ? onHead[i] === 1 : surf[i * 4 + 3] === SKIN)) {
+      let share = 0;
+      for (let k = 0; k < 4; k++) if (data.skinIndex[i * 4 + k] === headBone) share += data.skinWeight[i * 4 + k]!;
+      if (share > 0.4) skip[i] = 1;
+    }
+  }
+  const surface = new Surface(data, 0.3 * S, f.neckY - 6 * S, skip);
+  const animal = isBeast(look.head.shape);
+  const brim = hat ? hatLine(look.outfit.hat) : Infinity;
 
   // ------------------------------------------------------------------ Roots, spread evenly over the skin
   interface Root {
@@ -541,11 +558,13 @@ export function growStrands(look: HumanoidLook, f: Frame, data: SculptData, fine
     const h = 0.12 * S;
     const path: P[] = [root.p];
     let p = root.p;
-    let d = unit(along(flat(o.flow, root.n), root.n, o.lift));
-    const whole = o.length * S;
+    const under = root.c[1] > brim;
+    let d = unit(along(flat(o.flow, root.n), root.n, under ? 0.05 : o.lift));
+    const whole = (look.outfit.hat === 'hood' ? Math.min(0.75, o.length) : o.length) * S;
     let gone = 0;
     const settle = (q: P, room: number): P => {
       const hit = surface.at(q);
+      if (hit && toCanon(q)[1] > brim) return along(q, hit.n, Math.min(room, 0.025 * S) - hit.d);
       if (hit && hit.d < room) return along(q, hit.n, room - hit.d);
       return q;
     };
@@ -746,17 +765,19 @@ export function growStrands(look: HumanoidLook, f: Frame, data: SculptData, fine
   };
   const knots = knotted();
   const many = fine ? 1 : 0.14;
-  if (style !== 'bald') {
+  if (style !== 'bald' && !(animal && look.outfit.hat === 'hood')) {
     const wild = style === 'dreads' ? 84 : knots.length ? 420 : 520;
     const count = style === 'dreads' ? 15000 : style === 'afro' ? 26000 : 24000;
     const shaved = style === 'undercut' || style === 'mohawk';
     // An animal keeps its face free, and scales and feathers do not go together with stubble.
-    const animal = isBeast(look.head.shape);
     const coated = look.skin.texture === 'scales' || look.skin.texture === 'feathers';
     const area = (c: P) => scalp(c) * (animal ? smooth(1.0, 0.72, c[2]) : 1);
     const how = (c: P) => {
       const o = comb(style, c, rnd, knots, hat);
       if (!o || (coated && o.length < 0.12)) return undefined;
+      // What starts high under a hat would only push through its front.
+      if (hat && c[1] > Math.max(7.5, brim) + 0.1 && c[2] > 0.8 && !o.knot && look.outfit.hat !== 'hood') return undefined;
+      if (c[1] > brim) Object.assign(o, { curl: Math.min(o.curl, 0.03), frizz: Math.min(o.frizz, 0.012), lift: Math.min(o.lift, 0.2), gap: look.outfit.hat === 'hood' ? 0.02 : o.gap });
       return animal && !o.knot && o.length > 1.3 ? { ...o, length: Math.min(1.15, o.length * 0.4) * (0.8 + rnd() * 0.4), lift: 0.12, cling: 0.8, gap: o.gap * 0.6, fall: 0.8, flow: unit([c[0] * 0.8, -0.35, -1]) } : o;
     };
     cover(area, how, Math.round(wild * (fine ? 1 : 0.4)), Math.round(count * many), hair, shaved ? 0.75 : 0.8);

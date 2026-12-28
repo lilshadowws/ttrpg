@@ -378,6 +378,8 @@ export function outfit(look: HumanoidLook, f: Frame, fine: boolean): Clothes {
   const arm = /upper|fore|hand/;
   /** A rolled hem that follows the clothes around the neck. */
   const collar = (l: Look, r = 0.011, layer = 'shirt') => {
+    // A hood lies over it.
+    if (o.hat === 'hood') return;
     const hit = probe(
       shapes.filter((s) => s.layer === layer && s.op !== 'cut' && !arm.test(s.bone)),
     );
@@ -2258,7 +2260,7 @@ export function hat(
   /** A pointed cap that bends over. */
   const cone = (l: Look, y: number, r: number, h: number, lean: V3, layer = 'hat') => {
     const pts = [
-      p(0, y, -0.03),
+      p(0, y, 0.02),
       p(lean[0] * 0.12, y + h * 0.42, -0.03 + lean[2] * 0.14),
       p(lean[0] * 0.5, y + h * 0.8, lean[2] * 0.52),
       p(lean[0], y + h * lean[1], lean[2]),
@@ -2281,7 +2283,7 @@ export function hat(
           ...H,
           kind: 'ball',
           at: p(0, 0.06, -0.12),
-          r: [rx * 1.24, ry * 1.2, rz * 1.22],
+          r: [rx * 1.36, ry * 1.24, rz * 1.28],
           blend: 0,
         },
         {
@@ -2301,8 +2303,8 @@ export function hat(
           kind: 'cone',
           a: [0, f.neckY - 0.02 * T, -0.014 * T],
           b: p(0, -0.7, -0.1),
-          ra: f.rNeck * 1.5 + 0.036 * T,
-          rb: rx * 0.94,
+          ra: f.rNeck * 1.5 + 0.048 * T,
+          rb: rx * 1.08,
           round: 0.02 * T,
           blend: 0.2 * rx,
         },
@@ -2324,8 +2326,8 @@ export function hat(
           kind: 'cone',
           a: [0, f.shoulderY - 0.025 * T, -0.006],
           b: [0, f.neckY + 0.03 * T, -0.01 * T],
-          ra: 0.11 * T * f.bulk,
-          rb: f.rNeck * 1.4 + 0.024 * T,
+          ra: 0.12 * T * f.bulk,
+          rb: f.rNeck * 1.4 + 0.04 * T,
           round: 0.01 * T,
           scale: [1, 1, 0.86],
           blend: 0.05 * T,
@@ -2336,7 +2338,7 @@ export function hat(
           op: 'cut',
           kind: 'ball',
           at: p(0, -0.1, 0.92),
-          r: [rx * 0.9, ry * 0.98, rz * 1.02],
+          r: [rx * 0.98, ry * 1.0, rz * 1.02],
           blend: 0.03 * rx,
         },
         {
@@ -2345,20 +2347,20 @@ export function hat(
           op: 'paint',
           kind: 'ball',
           at: p(0, -0.1, 0.92),
-          r: [rx * 0.99, ry * 1.07, rz * 1.11],
+          r: [rx * 1.07, ry * 1.09, rz * 1.11],
           blend: 0.01 * rx,
         },
       );
       break;
     }
     case 'wizard':
-      cone(main, 0.42, 1.04, 2.5, [0.42, 0.92, -0.7]);
+      cone(main, 0.42, 1.12, 2.5, [0.42, 0.92, -0.7]);
       brim(0.44, 0.92, 0.82, (a) => 0.16 * Math.cos(a * 2) - 0.05, main);
       solid(trim, closed(rim(0.46, 0.17), 0.075 * rx));
       solid(metal, place(gem(0.15 * rx, 0.2 * rx, 5, 0.5), p(0, 0.56, 1.06), [Math.PI / 2, 0, 0]));
       break;
     case 'witch':
-      cone(main, 0.42, 1.02, 2.2, [-0.75, 0.86, -0.4]);
+      cone(main, 0.42, 1.12, 2.2, [-0.75, 0.86, -0.4]);
       brim(0.42, 0.92, 1.06, (a) => 0.12 * Math.cos(a * 2) - 0.14, main);
       solid(trim, closed(rim(0.46, 0.17), 0.1 * rx));
       solid(
@@ -2389,7 +2391,7 @@ export function hat(
       );
       break;
     case 'pointed-cap':
-      cone(main, 0.34, 1.12, 2.1, [0.72, 0.8, -0.5]);
+      cone(main, 0.34, 1.16, 2.1, [0.72, 0.8, -0.5]);
       add({
         ...trim,
         ...H,
