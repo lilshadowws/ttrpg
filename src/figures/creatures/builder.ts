@@ -3,6 +3,7 @@ import {
   Color,
   CylinderGeometry,
   Group,
+  MathUtils,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
@@ -148,6 +149,47 @@ function part(source: BufferGeometry, names: string[], keep: (bone: string) => b
   g.boundingSphere = source.boundingSphere?.clone() ?? null;
   return g;
 }
+/** Splits off what follows the named bones even a little. `pull` moves that part, less and less towards the seam, so that no gap opens. */
+function parted(source: BufferGeometry, names: string[], keep: (bone: string) => boolean): { still: BufferGeometry; pull(by: Matrix4): BufferGeometry } {
+  const index = source.getIndex()!;
+  const si = source.getAttribute('skinIndex');
+  const sw = source.getAttribute('skinWeight');
+  const by = names.map(keep);
+  const share = new Float32Array(si.count);
+  for (let i = 0; i < si.count; i++) {
+    let own = 0;
+    let all = 0;
+    for (let k = 0; k < 4; k++) {
+      const v = sw.getComponent(i, k);
+      all += v;
+      if (by[si.getComponent(i, k)]) own += v;
+    }
+    share[i] = all > 0 ? MathUtils.smoothstep(own / all, 0.02, 0.9) : 0;
+  }
+  const inside: number[] = [];
+  const outside: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    (share[a] + share[b] + share[c] > 0 ? inside : outside).push(a, b, c);
+  }
+  const still = new BufferGeometry();
+  for (const [name, attribute] of Object.entries(source.attributes)) still.setAttribute(name, attribute);
+  still.setIndex(outside);
+  still.boundingSphere = source.boundingSphere?.clone() ?? null;
+  return {
+    still,
+    pull(matrix) {
+      const out = moved(still, matrix);
+      out.setIndex(inside);
+      for (const name of ['position', 'normal']) {
+        const from = source.getAttribute(name);
+        const to = out.getAttribute(name);
+        for (let i = 0; i < from.count; i++) for (let k = 0; k < 3; k++) to.setComponent(i, k, MathUtils.lerp(from.getComponent(i, k), to.getComponent(i, k), share[i]));
+      }
+      return out;
+    },
+  };
+}
 const looked = new WeakSet<BufferGeometry>();
 /** Gives a direction to corners that have none, such as the root of a wing. They would glow white. */
 function direct(g: BufferGeometry) {
@@ -229,21 +271,19 @@ async function buildPerson(p: Person, hint: ModelHint, id: string, options: Figu
   }
   if (p.twoHeads) {
     // A second head beside the first.
-    const g = part(base, names, (n) => headBones.has(n) || n === 'neck');
-    const twin = new SkinnedMesh(g, mesh.material);
-    twin.castShadow = twin.receiveShadow = true;
     const shoulder = at('head');
     const w = Math.max(0.09, at('upper.L').x * 0.62);
     const put = (k: number) => new Matrix4().makeTranslation(k * w, shoulder.y, shoulder.z).multiply(new Matrix4().makeRotationZ(-k * 0.2)).multiply(new Matrix4().makeTranslation(0, -shoulder.y, -shoulder.z));
-    twin.bind(mesh.skeleton, new Matrix4());
-    // Drawn with the same bones, moved to the side in the resting pose.
-    twin.geometry = moved(g, put(-1));
-    const rest = part(base, names, (n) => !(headBones.has(n) || n === 'neck'));
-    mesh.geometry = rest;
-    const first = new SkinnedMesh(moved(g, put(1)), mesh.material);
-    first.castShadow = first.receiveShadow = true;
-    first.bind(mesh.skeleton, new Matrix4());
-    mesh.add(twin, first);
+    // Drawn with the same bones, pulled to the side in the resting pose.
+    const { still, pull } = parted(base, names, (n) => headBones.has(n) || n === 'neck');
+    const heads = [-1, 1].map((k) => {
+      const head = new SkinnedMesh(pull(put(k)), mesh.material);
+      head.castShadow = head.receiveShadow = true;
+      head.bind(mesh.skeleton, new Matrix4());
+      return head;
+    });
+    mesh.geometry = still;
+    mesh.add(...heads);
     const beside = (k: number, parts: Object3D[]) => {
       const group = new Group();
       group.applyMatrix4(new Matrix4().makeTranslation(-shoulder.x, -shoulder.y, -shoulder.z).multiply(put(k)).multiply(new Matrix4().makeTranslation(shoulder.x, shoulder.y, shoulder.z)));
@@ -252,7 +292,7 @@ async function buildPerson(p: Person, hint: ModelHint, id: string, options: Figu
     };
     beside(-1, onHead.map(twinOf));
     beside(1, onHead);
-    own.push({ dispose: () => { g.dispose(); twin.geometry.dispose(); first.geometry.dispose(); rest.dispose(); } });
+    own.push({ dispose: () => { still.dispose(); for (const head of heads) head.geometry.dispose(); } });
   }
   for (let i = 1; i <= p.moreArms; i++) {
     // Each pair hangs a little lower and further out than the one above it.
