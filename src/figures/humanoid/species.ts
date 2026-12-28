@@ -1565,7 +1565,7 @@ export const PEOPLES = new Map<string, People>([
       heightCm: 188,
       body: { build: 0.2, muscle: 0.6, shoulders: 0.3 },
       skin: { color: '#5f8a4a', second: '#d0c88a', texture: 'scales', pattern: 'belly' },
-      head: { shape: 'dragon', ears: 'none', horns: 'none', snout: 0.3 },
+      head: { shape: 'lizard', ears: 'none', horns: 'none', snout: 0.3 },
       face: { eyeColor: '#e0a020', pupils: 'slit', brows: 'none', blush: 0 },
       hair: { style: 'bald' },
       extras: { tail: 'lizard', legs: 'claws', bits: ['spines'] },

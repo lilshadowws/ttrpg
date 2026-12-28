@@ -159,7 +159,7 @@ export interface EyeFlash {
 }
 
 /** One eye, looking forward, with a radius of 1. */
-export function makeEye(look: HumanoidLook, side: 0 | 1, flash: EyeFlash): Mesh<BufferGeometry, MeshPhysicalMaterial> {
+export function makeEye(look: HumanoidLook, side: 0 | 1, flash: EyeFlash, beast = false): Mesh<BufferGeometry, MeshPhysicalMaterial> {
   const { face } = look;
   const material = new MeshPhysicalMaterial({ roughness: 0.045, metalness: 0, ior: 1.376 });
   const blank = face.pupils === 'none';
@@ -167,7 +167,7 @@ export function makeEye(look: HumanoidLook, side: 0 | 1, flash: EyeFlash): Mesh<
     id: 'eye:v1',
     uniforms: {
       uIris: { value: new Color(side === 1 && face.eyeColor2 ? face.eyeColor2 : face.eyeColor) },
-      uWhite: { value: new Color(face.eyeWhite).multiplyScalar(0.86) },
+      uWhite: { value: beast ? new Color(face.eyeWhite).lerp(new Color('#24160e'), 0.86) : new Color(face.eyeWhite).multiplyScalar(0.86) },
       uPupil: { value: blank ? 0 : face.pupils === 'round' ? 0.34 : 0.42 },
       uShape: { value: SHAPES[face.pupils] },
       uShine: { value: face.eyeGlow * 2.6 },

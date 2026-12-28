@@ -10,6 +10,7 @@ import {
   type V3,
 } from '../sculpt';
 import { add3, arms, feet, hands, legs, mix3, torso, traps } from './body';
+import type { BeastEye } from './beast';
 import { bits, parts, shell, tail, wings } from './extras';
 import { clamp, type Frame, lerp, measure, skeleton } from './frame';
 import { type Carry, CARRY, gear, handFor } from './gear';
@@ -34,7 +35,7 @@ export interface Recipe {
   /** Where the painted face goes, or nothing for helmets and faceless heads. */
   face?: { map: FaceMap; drape: DrapeData };
   /** Real eyeballs, left and right, when the head is a real one. */
-  eyes?: { at: V3; r: number }[];
+  eyes?: (Pick<BeastEye, 'at' | 'r'> & Partial<BeastEye>)[];
   /** A helmet or mask hides the whole head. */
   covered: boolean;
   carry: { main: Carry; off: Carry };
@@ -666,12 +667,12 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyDa
   const g = gear(look, f, fine);
   const glove = cover.gloves;
   const paw =
-    ['cat', 'wolf', 'rat', 'dragon', 'cow', 'ape'].includes(look.head.shape) ||
+    ['cat', 'wolf', 'rat', 'dragon', 'lizard', 'cow', 'ape'].includes(look.head.shape) ||
     look.skin.texture === 'scales';
   const hand = hands(f, glove ?? t.skin, {
     left: g.left,
     right: g.right,
-    fingers: ['frog', 'turtle', 'dragon', 'penguin', 'duck', 'owl', 'machine', 'cat'].includes(
+    fingers: ['frog', 'turtle', 'dragon', 'lizard', 'penguin', 'duck', 'owl', 'machine', 'cat'].includes(
       look.head.shape,
     )
       ? 3
@@ -713,7 +714,7 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyDa
     tail(look, f, t, fine),
     wings(look, f, t, fine),
     shell(look, f, t, fine),
-    bits(look, f, t, fine),
+    bits(look, f, t, fine, top.settle),
   ];
   const all = parts();
   for (const e of extra) {
@@ -746,15 +747,18 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyDa
   const size = clamp(T, 0.42, 2.6) ** 0.8;
   const cell = (fine ? 0.0104 : 0.021) * size;
   const small = (fine ? 0.0074 : 0.0155) * size;
+  // Animal heads have lips, nostrils and folds that a coarse grid would lose.
+  const head0 = top.eyes ? 0.005 * size : small;
   const input: SculptInput = {
     bones,
     shapes,
     solids,
     cell,
     cells: {
-      head: small,
-      nose: small,
-      beak: small,
+      head: head0,
+      jaw: head0,
+      nose: top.eyes ? 0.0036 * size : small,
+      beak: head0,
       hands: (fine ? 0.0056 : 0.0135) * size,
       hat: small * 1.15,
       cuff: small * 1.15,
@@ -835,7 +839,7 @@ export function humanoidRecipe(look: HumanoidLook, detail: Detail, body?: BodyDa
       off: look.gear.main === 'lute' ? 'empty' : CARRY[look.gear.off],
     },
     chains: { tail: chain('tail'), cape: chain('cape'), wings: chain('wing') },
-    ...(realHead && fit && !cap.hidesFace ? { eyes: fit.eyes } : {}),
+    ...(realHead && fit && !cap.hidesFace ? { eyes: fit.eyes } : top.eyes && !cap.hidesFace ? { eyes: top.eyes } : {}),
     height: f.H,
     ...(body ? { under: { torso: !cover.torso && feminine(look) > 0.3, hips: cover.legs < 0.3 } } : {}),
     radius: clamp(Math.max(f.shoulder[0] * 1.5, 0.22 * T), 0.16, 1.2),

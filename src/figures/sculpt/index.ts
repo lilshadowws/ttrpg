@@ -5,6 +5,7 @@ import type { RawGeometry, SculptData, SculptInput, Shape, Solid } from './types
 export type * from './types';
 export {
   createFigureMaterial,
+  type FigureUniforms,
   type FigureMaterial,
   type FigureMaterialOptions,
   figureMaterial,

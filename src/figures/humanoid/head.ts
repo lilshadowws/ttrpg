@@ -3,13 +3,16 @@ import {
   orb,
   place,
   probe,
+  type RawGeometry,
   type Shape,
   type Solid,
   spike,
   sweep,
   type V3,
 } from '../sculpt';
+import { type BeastEye, beastHead, isBeast, lidGeometry } from './beast';
 import { add3 } from './body';
+import { mixHex } from './color';
 import { clamp, type Frame } from './frame';
 import type { EarShape, HumanoidLook } from './types';
 
@@ -39,6 +42,10 @@ export interface HeadParts {
   shapes: Shape[];
   solids: Solid[];
   face: FaceMap;
+  /** Real eyeballs of an animal head, left and right by turns. */
+  eyes?: BeastEye[];
+  /** Moves a place onto the surface of an animal head. */
+  settle?: (at: V3) => V3;
 }
 
 export interface Tones {
@@ -183,13 +190,30 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean, real
     bone: 'neck',
     kind: 'limb',
     a: [0, f.neckY - 0.035 * f.T, -0.014 * f.T],
-    b: p(0, h.shape === 'turtle' ? -0.2 : -0.5, -0.16),
-    ra: f.rNeck * 1.08,
-    rb: f.rNeck,
+    b: p(0, h.shape === 'turtle' ? -0.2 : isBeast(h.shape) ? -0.3 : -0.5, isBeast(h.shape) ? -0.22 : -0.16),
+    ra: f.rNeck * (isBeast(h.shape) ? 1.16 : 1.08),
+    rb: f.rNeck * (isBeast(h.shape) ? 1.2 : 1),
     blend: 0,
   } as Shape);
 
-  switch (real ? 'real' : h.shape) {
+  let sockets: BeastEye[] | undefined;
+  if (!real && isBeast(h.shape)) {
+    const made = beastHead(look, f, t, fine);
+    shapes.push(...made.shapes);
+    solids.push(...made.solids);
+    sockets = made.eyes;
+    face.none = true;
+    face.ballEyes = true;
+    if (!fine) {
+      // From afar the eyes are part of the figure.
+      for (const [i, s] of sockets.entries()) {
+        const iris = i % 2 && look.face.eyeColor2 ? look.face.eyeColor2 : look.face.eyeColor;
+        solids.push({ color: '#ffffff', rough: 0.06, glow: look.face.eyeGlow, bone: 'head', geo: eyeball(s.at, s.dir, s.r, iris, mixHex(look.face.eyeWhite, '#20140e', 0.8), look.face.pupils, false) });
+        for (const [from, to] of [[s.up, 1.9], [-s.low, -1.5]] as const) solids.push({ color: s.lid, rough: 0.5, bone: 'head', geo: turned(lidGeometry(from, to, false), s) });
+      }
+    }
+  }
+  switch (real || sockets ? 'real' : h.shape) {
     case 'human':
     case 'shade':
     case 'insect': {
@@ -228,234 +252,6 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean, real
       limb(p(0, -0.02, 0.9), p(0, -0.31, 0.98 + 0.1 * nose), 0.06, 0.092 * nose, 0.12);
       ball(p(0.085 * nose, -0.34, 0.95 + 0.04 * nose), 0.07 * nose, 0.07, M);
       limb(p(-0.13, -0.575, 0.83), p(0.13, -0.575, 0.83), 0.05, 0.05, 0.1);
-      break;
-    }
-    case 'cat':
-    case 'wolf':
-    case 'rat': {
-      const long = h.shape === 'cat' ? 0.12 : h.shape === 'wolf' ? 0.62 : 0.5;
-      const reach = 0.98 + long * (1 + 0.6 * h.snout) + 0.1 * h.snout;
-      const thin = h.shape === 'rat' ? 0.72 : 1;
-      ball(p(0, 0.14, -0.04), [1.0, 0.84, 0.94], 0.3);
-      ball(p(0, -0.12, 0.28), [0.88, 0.7, 0.68], 0.35);
-      ball(p(0.52, -0.34, 0.26), 0.44 * (1 + 0.2 * h.cheeks) * thin, 0.3, M);
-      limb(p(0, 0.02, 0.8), p(0, -0.24, reach), 0.24 * thin, 0.15, 0.2);
-      limb(p(0, -0.3, 0.6), p(0, -0.42, reach - 0.12), 0.42 * thin, 0.22, 0.2);
-      ball(p(0.13, -0.42, reach - 0.06), [0.2, 0.17, 0.18], 0.08, { ...second, ...M });
-      ball(p(0, -0.6, reach - 0.24), [0.2, 0.14, 0.2], 0.1, { ...second });
-      ball(p(0, -0.23, reach + 0.1), [0.115, 0.075, 0.08], 0, {
-        ...t.flesh,
-        layer: 'nose',
-        rough: 0.3,
-      });
-      face.eyeX = 0.44;
-      face.eyeY = 0.1;
-      face.eyeR = 0.23;
-      face.noseY = -0.18;
-      face.mouthY = -0.38;
-      face.mouthW = 0.24;
-      face.paintMouth = false;
-      if (fine) {
-        const line = { color: '#2a1a18', rough: 0.7, bone: 'head' };
-        const z = cz + (reach + 0.09) * rz;
-        for (const m of [1, -1]) {
-          solids.push({
-            ...line,
-            geo: sweep(
-              [
-                [0, cy - 0.33 * ry, z],
-                [m * 0.05 * rx, cy - 0.46 * ry, z + 0.02 * rz],
-                [m * 0.19 * rx, cy - 0.5 * ry, z - 0.06 * rz],
-                [m * 0.32 * rx, cy - 0.42 * ry, z - 0.24 * rz],
-              ],
-              [0.014 * rx, 0.018 * rx, 0.016 * rx, 0.006 * rx],
-              { sides: 5, steps: 3 },
-            ),
-          });
-        }
-      }
-      break;
-    }
-    case 'dragon': {
-      const reach = 1.42 + 0.3 * h.snout;
-      ball(p(0, 0.18, -0.12), [0.88, 0.74, 0.96], 0.3);
-      ball(p(0.46, -0.28, 0.02), 0.44 * (1 + 0.2 * h.jaw), 0.3, M);
-      limb(p(0, 0.0, 0.42), p(0, -0.2, reach), 0.54, 0.32, 0.25, { scale: [1, 0.86, 1] });
-      ball(p(0.18, -0.16, reach + 0.04), [0.18, 0.13, 0.17], 0.12, M);
-      limb(p(0, -0.52, 0.2), p(0, -0.55, reach - 0.2), 0.42 * (1 + 0.15 * h.jaw), 0.24, 0.05, {
-        scale: [1, 0.72, 1],
-      });
-      limb(
-        p(0.24, 0.3, 0.72),
-        p(0.66, 0.34, 0.05),
-        0.13 * (1 + 0.5 * h.brow),
-        0.15 * (1 + 0.5 * h.brow),
-        0.14,
-        M,
-      );
-      ball(p(0.15, -0.06, reach + 0.24), 0.052, 0.03, { ...t.dark, op: 'cut', ...M });
-      shapes.push({
-        ...second,
-        op: 'paint',
-        kind: 'limb',
-        a: p(0, -0.78, 0.0),
-        b: p(0, -0.72, reach),
-        ra: 0.36 * rx,
-        rb: 0.24 * rx,
-        blend: 0.12 * rx,
-      } as Shape);
-      eyes(p(0.55, 0.12, 0.54), 0.2, [0.72, 0.1, 0.68]);
-      face.none = true;
-      if (h.teeth !== 'none') {
-        for (const m of [1, -1]) {
-          for (const [z, l] of [
-            [reach - 0.02, 0.24],
-            [reach - 0.3, 0.17],
-            [reach - 0.58, 0.13],
-          ] as const) {
-            const x = 0.21 + (reach - z) * 0.18;
-            const a = p(m * x, -0.36, z);
-            solids.push({
-              ...t.claw,
-              color: '#f4ead2',
-              bone: 'head',
-              geo: spike(a, add3(a, [m * 0.03, -l, 0.03], rx), 0.055 * rx),
-            });
-          }
-        }
-      }
-      break;
-    }
-    case 'frog': {
-      const wide = 1.22 + 0.12 * h.jaw;
-      ball(p(0, -0.1, 0.05), [wide, 0.72, 1.06], 0.3);
-      ball(p(0, -0.34, 0.16), [wide * 0.96, 0.52, 1.06], 0.26, second);
-      ball(p(0.62, 0.44, 0.3), 0.42, 0.24, M);
-      eyes(p(0.68, 0.52, 0.44), 0.36, [0.56, 0.16, 0.8], 0.1, 0.06);
-      crease(
-        [
-          p(-wide * 0.98, -0.1, 0.3),
-          p(-wide * 0.82, -0.24, 0.7),
-          p(-wide * 0.44, -0.29, 1.0),
-          p(0, -0.3, 1.12),
-          p(wide * 0.44, -0.29, 1.0),
-          p(wide * 0.82, -0.24, 0.7),
-          p(wide * 0.98, -0.1, 0.3),
-        ],
-        0.03,
-      );
-      ball(p(0.13, -0.02, 1.08), 0.032, 0.02, { ...t.dark, op: 'cut', ...M });
-      face.none = true;
-      break;
-    }
-    case 'turtle': {
-      ball(p(0, 0.08, -0.04), [0.86, 0.78, 0.98], 0.3);
-      limb(p(0, -0.12, 0.42), p(0, -0.26, 1.04 + 0.2 * h.snout), 0.56, 0.3, 0.3);
-      ball(p(0.4, -0.36, 0.2), 0.36, 0.3, M);
-      limb(
-        p(0, -0.16, 1.1 + 0.2 * h.snout),
-        p(0, -0.44, 1.3 + 0.2 * h.snout),
-        0.2,
-        0.05,
-        0.12,
-        second,
-      );
-      limb(p(0, -0.52, 0.4), p(0, -0.5, 1.0 + 0.2 * h.snout), 0.32, 0.18, 0.04, second);
-      limb(p(0.2, 0.28, 0.76), p(0.56, 0.26, 0.42), 0.1, 0.12, 0.14, M);
-      eyes(p(0.5, 0.08, 0.66), 0.2, [0.62, 0.05, 0.78], 0.45);
-      ball(p(0.08, -0.12, 1.3 + 0.2 * h.snout), 0.03, 0.02, { ...t.dark, op: 'cut', ...M });
-      for (let i = 0; i < 3; i++) {
-        shapes.push({
-          ...skin,
-          bone: 'neck',
-          kind: 'torus',
-          at: [0, f.neckY + 0.012 * f.T * (i * 1.6 + 1), -0.014 * f.T],
-          R: f.rNeck * 0.92,
-          r: 0.011 * f.T,
-          blend: 0.012 * f.T,
-        } as Shape);
-      }
-      face.none = true;
-      break;
-    }
-    case 'ape': {
-      ball(p(0, 0.16, -0.08), [0.98, 0.8, 0.94], 0.3);
-      ball(p(0, -0.16, 0.24), [0.86, 0.7, 0.7], 0.35);
-      ball(p(0, -0.42, 0.66), [0.66, 0.42, 0.5 + 0.12 * h.snout], 0.24);
-      limb(
-        p(-0.38, 0.14, 0.78),
-        p(0.38, 0.14, 0.78),
-        0.15 * (1 + 0.5 * h.brow),
-        0.15 * (1 + 0.5 * h.brow),
-        0.18,
-      );
-      ball(p(0, -0.4, 1.0), [0.66, 0.46, 0.44], 0.1, { ...second, op: 'paint' });
-      ball(p(0.32, 0.0, 0.92), [0.36, 0.26, 0.4], 0.1, { ...second, op: 'paint', ...M });
-      limb(
-        p(-0.07, -0.2, 1.06),
-        p(0.07, -0.2, 1.06),
-        0.1 * (1 + 0.3 * h.nose),
-        0.1 * (1 + 0.3 * h.nose),
-        0.08,
-        second,
-      );
-      ball(p(0.08, -0.22, 1.2), 0.04, 0.02, { ...t.dark, op: 'cut', ...M });
-      ball(p(0.31, -0.02, 0.66), 0.2, 0.06, M);
-      face.eyeX = 0.32;
-      face.eyeY = 0.08;
-      face.eyeR = 0.16;
-      face.mouthY = -0.5;
-      face.mouthW = 0.42;
-      break;
-    }
-    case 'cow': {
-      const reach = 1.12 + 0.24 * h.snout;
-      ball(p(0, 0.18, -0.06), [0.95, 0.76, 0.92], 0.3);
-      limb(p(0, 0.0, 0.42), p(0, -0.44, reach), 0.62, 0.42, 0.3);
-      ball(p(0.4, -0.34, 0.3), 0.42 * (1 + 0.2 * h.jaw), 0.3, M);
-      ball(p(0, -0.42, reach + 0.18), [0.46, 0.3, 0.3], 0.12, { ...t.flesh, layer: 'head' });
-      ball(p(0.2, -0.36, reach + 0.46), [0.085, 0.07, 0.07], 0.04, { ...t.dark, op: 'cut', ...M });
-      crease(
-        [
-          p(-0.5, -0.54, reach - 0.1),
-          p(-0.3, -0.6, reach + 0.24),
-          p(0, -0.62, reach + 0.38),
-          p(0.3, -0.6, reach + 0.24),
-          p(0.5, -0.54, reach - 0.1),
-        ],
-        0.022,
-      );
-      limb(p(0.22, 0.26, 0.76), p(0.62, 0.22, 0.4), 0.12 * (1 + 0.4 * h.brow), 0.12, 0.14, M);
-      eyes(p(0.53, 0.06, 0.6), 0.18, [0.6, 0.02, 0.8], 0.35);
-      face.none = true;
-      break;
-    }
-    case 'penguin':
-    case 'duck':
-    case 'owl': {
-      ball(p(0, 0.02, 0), [0.98, 0.92, 0.98], 0.3);
-      ball(p(0, -0.44, 0.02), [0.84, 0.6, 0.82], 0.4);
-      const beak = { ...t.horn, layer: 'beak', bone: 'head' } as const;
-      if (h.shape === 'penguin') {
-        const l = 0.44 * (1 + 0.4 * h.snout);
-        ball(p(0.4, -0.06, 0.66), [0.4, 0.46, 0.5], 0.1, { ...second, op: 'paint', ...M });
-        ball(p(0, -0.62, 0.7), [0.62, 0.4, 0.6], 0.1, { ...second, op: 'paint' });
-        limb(p(0, -0.16, 0.86), p(0, -0.24, 1.02 + l), 0.22, 0.06, 0, beak);
-        limb(p(0, -0.27, 0.8), p(0, -0.31, 0.92 + l), 0.17, 0.05, 0.02, beak);
-        eyes(p(0.42, 0.06, 0.8), 0.13, [0.42, 0.04, 0.9], 0);
-      } else if (h.shape === 'duck') {
-        const l = 1.2 + 0.24 * h.snout;
-        ball(p(0, -0.2, l), [0.42, 0.13, 0.52], 0, { ...beak });
-        ball(p(0, -0.09, l - 0.24), [0.26, 0.17, 0.3], 0.14, { ...beak });
-        ball(p(0, -0.33, l - 0.06), [0.36, 0.08, 0.42], 0.03, { ...beak });
-        ball(p(0.09, -0.02, l - 0.02), 0.03, 0.01, { ...t.dark, layer: 'beak', op: 'cut', ...M });
-        eyes(p(0.48, 0.16, 0.7), 0.17, [0.5, 0.04, 0.86], 0.15);
-      } else {
-        ball(p(0.42, 0.02, 0.62), [0.5, 0.52, 0.34], 0.12, { ...second, ...M });
-        limb(p(0, 0.02, 1.0), p(0, -0.26, 1.16), 0.13, 0.03, 0, beak);
-        eyes(p(0.42, 0.04, 0.84), 0.29, [0.22, 0.02, 0.97], -0.2);
-      }
-      face.none = true;
       break;
     }
     case 'machine': {
@@ -618,7 +414,17 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean, real
   }
 
   if (!real || !['round', 'big-round', 'pointed', 'long', 'huge'].includes(h.ears)) ears(h.ears, h.earSize, look, f, t, shapes, p);
-  horns(look, f, t, solids, shapes, p, fine);
+  let settle: HeadParts['settle'];
+  if (sockets) {
+    const skull = probe(shapes.filter((s) => s.layer === 'head' && s.op !== 'paint' && s.kind !== 'plate'));
+    const mid = p(0, 0.1, -0.1);
+    settle = (at) => {
+      const d = norm([at[0] - mid[0], at[1] - mid[1], at[2] - mid[2]]);
+      const hit = skull(add3(mid, d, 3 * rx), [-d[0], -d[1], -d[2]], 3 * rx);
+      return hit ? add3(hit, d, -0.03 * rx) : at;
+    };
+  }
+  horns(look, f, t, solids, shapes, settle ? (x, y, z) => settle(p(x, y, z)) : p, fine);
   if (h.teeth === 'tusks' || h.teeth === 'big-tusks') {
     const big = h.teeth === 'big-tusks' ? 1.6 : 1;
     const z = h.shape === 'human' ? 0.8 : 1.0;
@@ -636,7 +442,25 @@ export function head(look: HumanoidLook, f: Frame, t: Tones, fine: boolean, real
       });
     }
   }
-  return { shapes, solids, face };
+  return { shapes, solids, face, ...(sockets && fine ? { eyes: sockets } : {}), ...(settle ? { settle } : {}) };
+}
+
+/** Puts a lid that was made around the origin, looking along +Z, onto its eye. */
+function turned(g: RawGeometry, s: BeastEye): RawGeometry {
+  const z = norm(s.dir);
+  const x0 = norm([z[2], 0, -z[0]]);
+  const y0: V3 = [z[1] * x0[2] - z[2] * x0[1], z[2] * x0[0] - z[0] * x0[2], z[0] * x0[1] - z[1] * x0[0]];
+  const [c, n] = [Math.cos(s.tilt), Math.sin(s.tilt)];
+  const x = [0, 1, 2].map((k) => x0[k]! * c + y0[k]! * n);
+  const y = [0, 1, 2].map((k) => y0[k]! * c - x0[k]! * n);
+  const position: number[] = [];
+  const normal: number[] = [];
+  for (let i = 0; i < g.position.length; i += 3)
+    for (const k of [0, 1, 2] as const) {
+      position.push(s.at[k] + (x[k]! * g.position[i]! + y[k]! * g.position[i + 1]! + z[k] * g.position[i + 2]!) * s.r);
+      normal.push(x[k]! * g.normal[i]! + y[k]! * g.normal[i + 1]! + z[k] * g.normal[i + 2]!);
+    }
+  return { position, normal, index: g.index };
 }
 
 /** An eyeball whose colours run in rings around the direction it looks. */
